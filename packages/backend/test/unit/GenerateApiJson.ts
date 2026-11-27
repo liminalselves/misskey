@@ -16,6 +16,7 @@ function runGenerator(fail: boolean) {
 	mkdirSync(join(directory, 'built'));
 	const script = source
 		.replace("import { execa } from 'execa';", 'const execa = async () => {};')
+		.replace("await import('reflect-metadata');", '')
 		.replace("await import('../built/config.js')", '({ loadConfig: () => ({}) })')
 		.replace("await import('../built/gen-spec.js')", `({ genOpenapiSpec: () => {
 			setInterval(() => {}, 10_000);

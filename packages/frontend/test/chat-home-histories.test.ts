@@ -17,7 +17,7 @@ const { disposeMock, onMock } = vi.hoisted(() => ({
 vi.mock('@@/js/locale.js', () => ({ locale: {} }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(), formatApiError: vi.fn() }));
 vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'me1', policies: { chatAvailability: 'available' } }) }));
-vi.mock('@/accounts.js', () => ({ updateCurrentAccountPartial: vi.fn() }));
+vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/stream.js', () => ({
 	useStream: () => ({
 		useChannel: () => ({

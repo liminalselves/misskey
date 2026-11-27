@@ -11,7 +11,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 vi.mock('@@/js/locale.js', () => ({ locale: {} }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(), formatApiError: vi.fn() }));
 vi.mock('@/i.js', () => ({ ensureSignin: () => ({ id: 'user1' }) }));
-vi.mock('@/accounts.js', () => ({ updateCurrentAccountPartial: vi.fn() }));
+vi.mock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 vi.mock('@/stream.js', () => ({ useStream: () => ({ useChannel: () => ({ on: vi.fn(), dispose: vi.fn() }) }) }));
 vi.mock('@/components/MkDriveFileThumbnail.vue', () => ({ default: { render: () => null } }));
 
