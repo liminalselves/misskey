@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { createHash } from 'node:crypto';
 import ms from 'ms';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import * as Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 import type { UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -14,7 +16,11 @@ import { AgentService } from '@/core/AgentService.js';
 import { IdService } from '@/core/IdService.js';
 import { MetaService } from '@/core/MetaService.js';
 import { NotificationService } from '@/core/NotificationService.js';
-import { issueAgentCreditGrant } from './_issue-grant.js';
+import { issueAgentCreditGrant, type CreditGrantItem } from './_issue-grant.js';
+
+const IDEMPOTENCY_KEY_PREFIX = 'agentCreditBatch:idem:';
+const IDEMPOTENCY_PENDING_TTL_SECONDS = 300;
+const IDEMPOTENCY_DONE_TTL_SECONDS = 24 * 60 * 60;
 
 export const meta = {
 	tags: ['admin', 'agents'],
@@ -23,6 +29,20 @@ export const meta = {
 	requireModerator: true,
 	kind: 'write:admin',
 	limit: { duration: ms('1hour'), max: 20 },
+	errors: {
+		idempotencyConflict: {
+			message: 'Idempotency key does not match the request payload.',
+			code: 'IDEMPOTENCY_KEY_CONFLICT',
+			id: 'c3d2a7b4-8d19-4c7e-9f2a-3f56e8c12a90',
+			httpStatusCode: 409,
+		},
+		idempotencyInProgress: {
+			message: 'A request with this idempotency key is already in progress.',
+			code: 'IDEMPOTENCY_IN_PROGRESS',
+			id: '4c8e1d93-2a65-4e92-b10e-7b9d6c21a4f1',
+			httpStatusCode: 409,
+		},
+	},
 	res: {
 		type: 'object',
 		optional: false, nullable: false,
@@ -58,6 +78,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
+		idempotencyKey: { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$', nullable: true },
 		items: {
 			type: 'array', minItems: 1, maxItems: 200,
 			items: {
@@ -86,6 +107,28 @@ type GrantResult = {
 	error?: { code: string; message: string };
 };
 
+type BatchResponse = {
+	results: GrantResult[];
+	successCount: number;
+	failCount: number;
+};
+
+type StoredIdempotencyRecord = {
+	state: 'pending' | 'done';
+	hash: string;
+	response?: BatchResponse;
+};
+
+function hashBatchItems(items: readonly CreditGrantItem[]): string {
+	const normalized = items.map(item => ({
+		kind: item.kind,
+		userRef: item.userRef.trim(),
+		amount: item.amount,
+		reason: item.reason?.trim() || null,
+	}));
+	return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
@@ -99,10 +142,42 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private idService: IdService,
 		private metaService: MetaService,
 		private notificationService: NotificationService,
+
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
 	) {
-		super(meta, paramDef, async (ps, _me) => {
+		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
 			const instance = await this.metaService.fetch(true);
+			const logger = new Logger('AgentCreditGrantBatch');
+
+			const idempotencyKey = ps.idempotencyKey?.trim() || null;
+			const redisKey = idempotencyKey ? `${IDEMPOTENCY_KEY_PREFIX}${me.id}:${idempotencyKey}` : null;
+			const requestHash = redisKey ? hashBatchItems(ps.items) : null;
+
+			if (redisKey && requestHash) {
+				const pendingPayload = JSON.stringify({ state: 'pending', hash: requestHash } satisfies StoredIdempotencyRecord);
+				let claimed = await this.redisClient.set(redisKey, pendingPayload, 'EX', IDEMPOTENCY_PENDING_TTL_SECONDS, 'NX');
+				if (claimed !== 'OK') {
+					const raw = await this.redisClient.get(redisKey);
+					if (!raw) {
+						claimed = await this.redisClient.set(redisKey, pendingPayload, 'EX', IDEMPOTENCY_PENDING_TTL_SECONDS, 'NX');
+						if (claimed !== 'OK') {
+							throw new ApiError(meta.errors.idempotencyInProgress);
+						}
+					} else {
+						const stored = JSON.parse(raw) as StoredIdempotencyRecord;
+						if (stored.hash !== requestHash) {
+							throw new ApiError(meta.errors.idempotencyConflict);
+						}
+						if (stored.state === 'done' && stored.response) {
+							return stored.response;
+						}
+						throw new ApiError(meta.errors.idempotencyInProgress);
+					}
+				}
+			}
+
 			const deps = {
 				usersRepository: this.usersRepository,
 				db: this.db,
@@ -110,7 +185,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				notificationService: this.notificationService,
 				notificationIcon: instance.iconUrl ?? instance.logoImageUrl ?? null,
 			};
-			const logger = new Logger('AgentCreditGrantBatch');
 			const resolvedUserIds = new Map<string, string | null>();
 			const results: GrantResult[] = [];
 			for (const [index, item] of ps.items.entries()) {
@@ -130,7 +204,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 			const successCount = results.filter(result => result.ok).length;
-			return { results, successCount, failCount: results.length - successCount };
+			const response: BatchResponse = { results, successCount, failCount: results.length - successCount };
+
+			if (redisKey && requestHash) {
+				const donePayload = JSON.stringify({ state: 'done', hash: requestHash, response } satisfies StoredIdempotencyRecord);
+				await this.redisClient.set(redisKey, donePayload, 'EX', IDEMPOTENCY_DONE_TTL_SECONDS).catch(error => {
+					logger.warn('Failed to persist credit grant batch idempotency response', error);
+				});
+			}
+
+			return response;
 		});
 	}
 }

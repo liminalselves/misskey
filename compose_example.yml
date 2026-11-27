@@ -20,6 +20,8 @@ services:
     # env_file:
     #   - .config/docker.env
     volumes:
+      # Persists local drive uploads and App release relay cache (/misskey/files/app-releases).
+      # Multi-replica deployments should use a shared writable volume or let each node keep its own cache.
       - ./files:/misskey/files
       - ./.config:/misskey/.config:ro
 
@@ -91,6 +93,17 @@ services:
 #      - internal_network
 #    volumes:
 #      - ./meili_data:/meili_data
+
+#  # External sensitive media detector (Misskey 2026.10.0+ removed built-in TFJS detection).
+#  # When enabled, set sensitiveMediaDetectionApiUrl in Control Panel -> Moderation -> Sensitive Media
+#  # to http://sensitive-detector:8080/ (plus API key if configured).
+#  sensitive-detector:
+#    restart: always
+#    image: ghcr.io/misskey-dev/sensitive-detector:latest
+#    networks:
+#      - internal_network
+#    environment:
+#      - PORT=8080
 
 networks:
   internal_network:
