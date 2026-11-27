@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { dirname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
@@ -76,18 +77,39 @@ let shutdownPromise = null;
  * @param {import('execa').Options} options - execa の起動オプション。
  * @returns {import('execa').ResultPromise} 起動した子プロセス。
  */
+function quoteWindowsArgs(args) {
+	return args.map(argument => `"${argument}"`).join(' ');
+}
+
+function buildWindowsPnpmCommand(comspec, args) {
+	const localPnpmPath = resolve(_dirname, '..', 'node_modules', 'pnpm', 'bin', 'pnpm.mjs');
+	if (existsSync(localPnpmPath)) {
+		return quoteWindowsArgs([process.execPath, localPnpmPath, ...args]);
+	}
+
+	const npmExecPath = process.env.npm_execpath;
+	if (npmExecPath && /(?:^|[\\/])pnpm[^\\/]*$/i.test(npmExecPath) && existsSync(npmExecPath)) {
+		return quoteWindowsArgs(
+			/\.(?:c|m)?js$/i.test(npmExecPath)
+				? [process.execPath, npmExecPath, ...args]
+				: [npmExecPath, ...args],
+		);
+	}
+
+	// `start "" /b /wait "pnpm"` would misparse quotes and hang when `pnpm` resolves to `pnpm.CMD`.
+	const quotedArgs = quoteWindowsArgs(args);
+	return `"${comspec}" /d /s /c "pnpm${quotedArgs ? ` ${quotedArgs}` : ''}"`;
+}
+
 function spawnChildProcess(command, args, options) {
 	const isWindows = process.platform === 'win32';
 	const shouldForceColor = (process.stdout.isTTY || process.stderr.isTTY)
 		&& process.env.FORCE_COLOR == null
 		&& process.env.NO_COLOR == null;
-	const pnpmPath = _dirname + '/../node_modules/pnpm/bin/pnpm.mjs';
-	const windowsCommand = [process.execPath, pnpmPath, ...args]
-		.map(argument => `"${argument}"`)
-		.join(' ');
-	const executable = isWindows && command === 'pnpm' ? process.env.ComSpec ?? 'cmd.exe' : command;
+	const comspec = process.env.ComSpec ?? 'cmd.exe';
+	const executable = isWindows && command === 'pnpm' ? comspec : command;
 	const executableArgs = isWindows && command === 'pnpm'
-		? ['/d', '/s', '/c', `start "" /b /wait ${windowsCommand}`]
+		? ['/d', '/s', '/c', `start "" /b /wait ${buildWindowsPnpmCommand(comspec, args)}`]
 		: args;
 	const childProcess = execa(executable, executableArgs, isWindows ? {
 		...options,

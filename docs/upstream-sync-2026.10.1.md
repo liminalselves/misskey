@@ -14,6 +14,7 @@
 ### 工具链与依赖
 
 - 采用上游 `pnpm@12.14.0`（`package.json` `packageManager` 与 `pnpm-lock.yaml`）、`fastify@5.12.7`、`got@16.1.0`、`mfm-js@0.28.0`、`sanitize-html@2.18.1`、`@sentry/node@11.8.0` / `@sentry/vue@11.8.0`、`vite@8.3.4`、`vitest@5.0.5` 等安全与依赖更新。
+- 修复 Windows 下 `scripts/dev.mjs` 硬编码 `node_modules/pnpm/bin/pnpm.mjs` 导致 `pnpm dev` 失败的问题（由于 `pnpm@12.14.0` 迁至 `packageManager` 且由 Corepack 以 `pnpm-native.exe` 运行，改为按 `node_modules/pnpm/bin/pnpm.mjs` → `npm_execpath` → `pnpm` 顺序解析）。
 - 保留 fork 专属依赖（`@alicloud/pop-core`、`@aws-sdk/s3-request-presigner`、`@google/genai`、`cron-parser`、`js-tiktoken`）与 `@misskey-dev/eslint-plugin@2.2.0`、`pnpm-workspace.yaml` 中的 `'@google/genai': false` 与 `sharp: 0.35.5`。
 - `.github/min.node-version` 随上游升为 `22.23.4`；`.node-version` 与 [Dockerfile](../Dockerfile) 保持 `22.23.4` / `22.23.4-bookworm`（采用 `# syntax = docker/dockerfile:1.27`），与 `packages/backend/package.json` 的 `engines.node`（`^22.23.4 || ^24.22.1 || ^26.12.1`）对齐。本地若使用未修补的 Node 22.23.1 且受 `engineStrict: true` 约束，正式环境与 CI 须使用 `>= 22.23.4`。
 - `package.json` 与 `packages/misskey-js/package.json` 版本号保持 `2026.10.0-liminalselves.5`，不在同步分支中 bump 版本。
