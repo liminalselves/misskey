@@ -73,10 +73,16 @@ export class AgentVisionService {
 			throw new ApiError(agentVisionErrors.notConfigured);
 		}
 		const raw = (instance.agentVisionModels ?? []).find(model => model.id === requestedId);
-		if (!raw) throw new ApiError(agentVisionErrors.notConfigured);
-		if (raw.enabled === false) throw new ApiError(agentVisionErrors.disabled);
-		if (!await this.isUsable(raw)) throw new ApiError(agentVisionErrors.notConfigured);
-		return raw;
+		if (raw) {
+			if (raw.enabled === false) throw new ApiError(agentVisionErrors.disabled);
+			if (await this.isUsable(raw)) return raw;
+		}
+		// 会话引用的模型可能已被管理员下架或改配后地址失效：视为「未选择」，
+		// 保底回退到全站默认识图模型，而不是直接报错阻断整条发信。
+		// （管理员显式「停用」的模型不回退——停用是有意否定该模型本身，见上方 disabled 分支）
+		const fallback = await this.resolveVisionModel(instance, null);
+		if (fallback && fallback.id !== requestedId) return fallback;
+		throw new ApiError(agentVisionErrors.notConfigured);
 	}
 
 	@bindThis

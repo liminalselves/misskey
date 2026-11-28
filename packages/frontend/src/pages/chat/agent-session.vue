@@ -1084,6 +1084,13 @@ function sessionModelNameForFailure(): string | null {
 	return agentModels.value.find(m => m.id === id)?.name ?? id;
 }
 
+/** 识图失败弹窗展示的模型名：优先会话保存的 id（已下架时只剩 id）；未保存则取当前下拉选择（默认模型） */
+function visionModelNameForFailure(): string | null {
+	const stored = session.value?.agentVisionModelId?.trim() ?? '';
+	if (stored !== '') return visionModels.value.find(m => m.id === stored)?.name ?? stored;
+	return visionModelSelectionId.value !== '' ? visionModels.value.find(m => m.id === visionModelSelectionId.value)?.name ?? visionModelSelectionId.value : null;
+}
+
 function agentModelFailureFromError(err: unknown): Omit<AgentModelFailureFeedback, 'title' | 'guide'> {
 	const o = err != null && typeof err === 'object' ? err as { code?: unknown; message?: unknown; info?: unknown } : {};
 	const info = o.info != null && typeof o.info === 'object' ? o.info as Record<string, unknown> : {};
@@ -1109,7 +1116,7 @@ function agentModelFailureFromError(err: unknown): Omit<AgentModelFailureFeedbac
 		detail: typeof info.detail === 'string' && info.detail ? info.detail : null,
 		attempts,
 		// 模型未配置 / 已下架 / 模型地址不可用属于配置问题，重试无意义，不展示重试按钮
-		retryable: code !== 'AGENTS_MODEL_NOT_CONFIGURED' && code !== 'AGENTS_MODEL_UNAVAILABLE' && code !== 'AGENTS_LLM_UNSAFE_URL',
+		retryable: code !== 'AGENTS_MODEL_NOT_CONFIGURED' && code !== 'AGENTS_MODEL_UNAVAILABLE' && code !== 'AGENTS_LLM_UNSAFE_URL' && code !== 'AGENT_VISION_NOT_CONFIGURED' && code !== 'AGENT_VISION_DISABLED',
 	};
 }
 
@@ -2761,10 +2768,13 @@ async function loadSession() {
 
 function syncVisionModelSelection() {
 	const savedId = session.value?.agentVisionModelId?.trim() || '';
-	if (savedId !== '') {
-		visionModelSelectionId.value = visionModels.value.some(model => model.id === savedId) ? savedId : '';
+	if (savedId !== '' && visionModels.value.some(model => model.id === savedId)) {
+		visionModelSelectionId.value = savedId;
 		return;
 	}
+	// 未选择或保存的模型已下架：后端发信时会自动回退默认识图模型，
+	// 下拉框同步显示实际生效的默认项，避免「看似未选择却能识别」的不一致。
+	// 这里只改显示不写库；用户另行选择时才会持久化覆盖悬空 id。
 	visionModelSelectionId.value = visionModels.value.find(model => model.isDefault)?.id ?? visionModels.value[0]?.id ?? '';
 }
 
@@ -2784,7 +2794,9 @@ async function selectVisionModel(value: unknown) {
 	const modelId = value.trim();
 	if (!session.value || !modelId || savingSettings.value || moderationLocksSessionWrites.value) return;
 	const previousModelId = visionModelSelectionId.value;
-	if (modelId === previousModelId) return;
+	// 显示值相同但库里是悬空/未保存的 id（下架回退显示）时仍要落库：
+	// 用户显式点选即把选择固定下来，不再跟随默认模型的后续变化
+	if (modelId === previousModelId && (session.value.agentVisionModelId?.trim() ?? '') === modelId) return;
 	visionModelSelectionId.value = modelId;
 	savingSettings.value = true;
 	try {
@@ -4927,6 +4939,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 	localClientRequestIds.add(clientRequestId);
 	// 发送时捕获：等待回复期间用户可能切换模型，失败弹窗须展示实际调用的那个
 	const failureModelName = sessionModelNameForFailure();
+	const failureVisionModelName = visionModelNameForFailure();
 	// 持久化在途 ID（刷新后中断依赖）；若本请求因 AGENT_REPLY_PENDING 被拒，
 	// 真正在途的是更早的请求，catch 里要用旧值恢复
 	const previousPendingRequestId = getStoredPendingRequestId(sessionId);
@@ -5115,6 +5128,31 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 				tab.value = 'style';
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_INSUFFICIENT_CREDIT') {
 				os.alert({ type: 'error', text: i18n.ts._agents.insufficientAgentCredit });
+			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_INSUFFICIENT_CREDIT') {
+				// 识图费用不足与对话费用不足同一口径，直接提示余额不足
+				os.alert({ type: 'error', text: i18n.ts._agents.insufficientAgentCredit });
+			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_NOT_CONFIGURED') {
+				// 会话未选择识图模型且全站无任何可用识图模型（或选中的已下架且无默认可回退）。
+				// 后端已对下架/失效的选择自动回退默认模型，走到这里说明无可回退对象，
+				// 重试无意义：引用户去「模型」页重新选择识图模型。
+				tab.value = 'model';
+				showAgentModelFailureFeedback({
+					...agentModelFailureFromError(e),
+					title: i18n.ts._agents.modelFailureTitleVisionNotConfigured,
+					guide: i18n.ts._agents.modelFailureGuideVisionNotConfigured,
+					reason: null,
+					modelName: failureVisionModelName,
+				});
+			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_DISABLED') {
+				// 选中的识图模型已被管理员停用：停用不回退默认模型，须用户改选其他识图模型
+				tab.value = 'model';
+				showAgentModelFailureFeedback({
+					...agentModelFailureFromError(e),
+					title: i18n.ts._agents.modelFailureTitleVisionDisabled,
+					guide: i18n.ts._agents.modelFailureGuideVisionDisabled,
+					reason: null,
+					modelName: failureVisionModelName,
+				});
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENTS_MODEL_UNAVAILABLE') {
 				// 已下架模型不允许静默切默认模型：明确要求用户在模型 tab 重新选择。
 				selectedModelId.value = '';
