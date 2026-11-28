@@ -45,14 +45,14 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 ## Token 计数与上下文预算
 
 - 计费、用量报表和导出只采用上游响应 `usage`，不使用本地分词结果。上下文预算统一使用 `o200k_base`；它是本站的内部计算单位，不代表各供应商的真实 Token 数。
-- 官方模型与 BYOK 不再读取每模型 `tokenizerEncoding` / `charsPerToken`。旧分词器实现和历史存储字段保留，但不参与运行；管理端和 BYOK 表单不再提交这些配置。词表加载（`misc/agent-custom-tokenizers.ts`）、管理端点 `admin/agents/tokenizer-status`、Dockerfile 的 GLM/DeepSeek 词表预置参数和 `scripts/convert-hf-tokenizer-to-tiktoken.mjs` 同样保留；管理页不再调用该端点，也不显示词表缺失告警，重新启用每模型编码时一并恢复。
+- 官方模型与 BYOK 不再读取每模型 `tokenizerEncoding` / `charsPerToken`。旧分词器实现和历史存储字段保留，但不参与运行；管理端和 BYOK 表单不再提交这些配置。词表加载（`misc/agent-custom-tokenizers.ts`）、管理端点 `admin/agents/tokenizer-status` 与 `scripts/convert-hf-tokenizer-to-tiktoken.mjs` 同样保留；管理页不再调用该端点，也不显示词表缺失告警。`Dockerfile` 默认跳过 Gemini/GLM/DeepSeek 词表下载（`PREFETCH_AGENT_TOKENIZERS=0`），如需恢复按模型分词再以 `--build-arg PREFETCH_AGENT_TOKENIZERS=1` 构建即可。
 - 已知文本（系统提示、规则、协议、历史正文、指令）按 o200k 计数。尚未生成的回复使用 `maxOutputTokensPerCall` 预留；记忆内容采用固定预留槽，实际注入再按 o200k 裁剪到槽内。便签和记忆检索的字符上限仍是内容限制，不用于推导每模型 Token 比率。
 - 普通回复、主动消息、上下文窗口和压缩预览共用 `buildSendPathBudgets`。最终发送前 `fitAgentPromptToTokenBudget` 再按包装后的实际文本排除最旧历史；必需内容本身超限时返回 `AGENTS_CONTEXT_BUDGET_EXCEEDED`，不截断当前用户输入。
 - 精确超窗后，该条及更旧消息永久确定为窗外；展示用的字符估算不得改变窗口成员、区带或便签状态。零预算不伪造最新一条在窗内。
 
 ## 压缩便签与消息历史
 
-便签注入上限是站点配置 `meta.agentCompressionInjectMaxChars`（默认 4000，范围 200～50000），仅由管理员在「控制面板 → 智能体管理 → 压缩」保存，统一作用于所有便签压缩会话。预算、实际注入和用户/审查只读预览均使用该值；用户会话不可覆盖，读取和导出不将其作为会话设置，导入不应用此项。阿里云 DashScope / Mem0 长期记忆已退役：服务、读写端点、云端节点管理、检索与写回均已移除，长期记忆只保留便签压缩。历史配置列暂留数据库但不再读取，待后续数据清理时单独处理。
+便签注入上限是站点配置 `meta.agentCompressionInjectMaxChars`（默认 4000，范围 200～50000），仅由管理员在「控制面板 → 智能体管理 → 压缩」保存，统一作用于所有便签压缩会话。预算、实际注入和用户/审查只读预览均使用该值；用户会话不可覆盖，读取和导出不将其作为会话设置，导入不应用此项。阿里云 DashScope / Mem0 长期记忆已退役：服务、读写端点、云端节点管理、检索与写回均已移除，长期记忆只保留便签压缩；遗留的 `meta.agentMem0*` 与 `agent_session.agentLongMemoryEnabled/TopK/MinScore/InjectMaxChars/AddMaxRounds/AddEveryNRounds` 历史列已随迁移 `1795757826541-DropRetiredAgentMem0Columns.js` 清理。
 
 迁移 `1784700000000-AgentCompressionInjectSiteSetting.js` 新增站点列并移除错误的会话列，以站点默认 4000 初始化，不将任一用户会话配置提升为全站设置。已提交的 `1784600000000` 保留迁移历史；部署须先完成待执行迁移链再启动新版后端，助手不执行迁移。
 
@@ -113,6 +113,7 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 ## 验证与部署边界
 
+- App 安装包中转镜像（`AppReleaseService`）优先写入 `<rootDir>/files/app-releases`，若目录不可写则回退系统临时目录 `os.tmpdir()`；生产容器应将 `/misskey/files` 挂载为可写持久卷（参考 `compose_example.yml` 与 `chart/templates/Deployment.yml`），避免重启后丢失镜像缓存并反复从 GitHub 回源。
 - 本地不连库验证：`pnpm --filter backend typecheck`；定向 Vitest 命令及数据库边界统一见 [CI 检查清单](ci-checklist.md)，清理与删用户的回归文件为 `test/unit/AgentSessionCleanupService.ts`、`test/unit/UserService.ts`。
 - 迁移必须由部署者执行。生产 Docker 的 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` 启用并发建索引；索引构建中断后的 invalid 索引可重跑修复；事务内 revert 不使用 `CONCURRENTLY`。
 - 单测覆盖调用顺序、SQL 生成及 Redis 去重边界，不替代真实 PostgreSQL 并发验收。上线后对照慢查询频次与执行计划确认实际改善，不能用静态检查声称生产耗时已经下降。

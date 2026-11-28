@@ -20,6 +20,8 @@ spec:
           env:
             - name: NODE_ENV
               value: {{ .Values.environment }}
+            - name: MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY
+              value: "1"
             # DB credentials come from the Secret, not the ConfigMap (config.ts
             # falls back to DATABASE_USER / DATABASE_PASSWORD when db.user/db.pass
             # are absent in default.yml)
@@ -37,6 +39,8 @@ spec:
             - name: {{ include "misskey.fullname" . }}-configuration
               mountPath: /misskey/.config
               readOnly: true
+            - name: {{ include "misskey.fullname" . }}-files
+              mountPath: /misskey/files
           ports:
             - containerPort: 3000
         - name: postgres
@@ -64,3 +68,10 @@ spec:
         - name: {{ include "misskey.fullname" . }}-configuration
           configMap:
             name: {{ include "misskey.fullname" . }}-configuration
+        - name: {{ include "misskey.fullname" . }}-files
+          {{- if .Values.files.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.files.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

@@ -83,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { CreditGrantCsvError } from '@/utility/agent-credit-grant-csv.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -133,6 +133,18 @@ const rows = ref<GrantRow[]>([createRow()]);
 const issuing = ref(false);
 const importErrors = ref<CreditGrantCsvError[]>([]);
 const importInputEl = ref<HTMLInputElement | null>(null);
+let pendingIdempotencyKey: string | null = null;
+
+function createIdempotencyKey(): string {
+	const uuid = globalThis.crypto?.randomUUID?.();
+	if (uuid) return uuid;
+	return `cg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+// 列表一有修改就失效旧幂等键，避免修改参数后误用原键导致冲突
+watch(rows, () => {
+	if (!issuing.value) pendingIdempotencyKey = null;
+}, { deep: true });
 
 function addRow() {
 	if (rows.value.length >= maxRows) return;
@@ -253,12 +265,17 @@ async function submit() {
 		reason: r.reason.trim() === '' ? null : r.reason.trim(),
 	}));
 
+	pendingIdempotencyKey ??= createIdempotencyKey();
+	const idempotencyKey = pendingIdempotencyKey;
+
 	issuing.value = true;
 	try {
 		const res = await (misskeyApi as unknown as (
 			ep: 'admin/agents/credits/issue-batch',
-			data: { items: IssueBatchItem[] },
-		) => Promise<IssueBatchResponse>)('admin/agents/credits/issue-batch', { items });
+			data: { idempotencyKey: string; items: IssueBatchItem[] },
+		) => Promise<IssueBatchResponse>)('admin/agents/credits/issue-batch', { idempotencyKey, items });
+
+		pendingIdempotencyKey = null;
 
 		const failedKeys = new Set<number>();
 		for (const result of res.results) {
@@ -281,9 +298,13 @@ async function submit() {
 			os.alert({ type: 'warning', text: `成功 ${res.successCount} 条，失败 ${res.failCount} 条。失败条目已保留在列表中，可修改后重新发放。` });
 		}
 	} catch (err) {
+		const errCode = (err as { code?: unknown } | null)?.code;
+		if (errCode === 'IDEMPOTENCY_KEY_CONFLICT') {
+			pendingIdempotencyKey = null;
+		}
 		os.alert({
 			type: 'error',
-			text: `${formatApiError(err)}\n请求异常时可能已有部分条目入账，重新发放前请先在用户账单中核对，避免重复入账。`,
+			text: `${formatApiError(err)}\n网络或请求异常时已保留本次幂等键：未修改列表直接重试不会重复入账；若调整条目再重发，请先核对用户账单。`,
 		});
 	} finally {
 		issuing.value = false;

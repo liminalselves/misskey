@@ -1081,57 +1081,6 @@ export class MiMeta {
 	})
 	public agentMaxOutputTokensPerCall: number;
 
-	/** 智能体长期记忆总开关（阿里云百炼 Memory API） */
-	@Column('boolean', {
-		default: false,
-	})
-	public agentMem0Enabled: boolean;
-
-	@Column('text', {
-		nullable: true,
-	})
-	public agentMem0ApiKey: string | null;
-
-	/** 可选；空则 https://dashscope.aliyuncs.com */
-	@Column('varchar', {
-		length: 512, nullable: true,
-	})
-	public agentMem0ApiBaseUrl: string | null;
-
-	/** 百炼记忆库 memory_library_id（控制台记忆库卡片） */
-	@Column('varchar', {
-		length: 128, nullable: true,
-	})
-	public agentMem0OrgId: string | null;
-
-	/** 预留（记忆片段规则等），当前可不填 */
-	@Column('varchar', {
-		length: 128, nullable: true,
-	})
-	public agentMem0ProjectId: string | null;
-
-	@Column('integer', {
-		default: 8,
-	})
-	public agentMem0TopK: number;
-
-	@Column('integer', {
-		default: 4000,
-	})
-	public agentMem0InjectMaxChars: number;
-
-	/** 调用百炼 add 记忆时上传最近若干轮「用户+助手」完整对话（至少 1，默认 3） */
-	@Column('integer', {
-		default: 3,
-	})
-	public agentMem0AddMemoryMaxRounds: number;
-
-	/** 每完成多少轮「用户+助手」对话才触发一次 add 记忆（至少 1，默认 1=每轮都写） */
-	@Column('integer', {
-		default: 1,
-	})
-	public agentMem0AddMemoryEveryNRounds: number;
-
 	/**
 	 * 侧车 LLM 压缩便签的 system 提示；空则使用内置默认
 	 */
