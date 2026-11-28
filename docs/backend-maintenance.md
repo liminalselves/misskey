@@ -32,6 +32,8 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 角色和文风的 session 外键是 CASCADE；删除资源必须在既有资源锁内检查任何会话引用，存在引用时拒绝删除并提示下架。此限制包括作者自己的会话，不是只保护他人的会话。
 
+站点模型（对话/生图/识图）下架只是停用：配置保留，使历史会话、用量日志里的模型 id 仍可解析。`admin/update-meta` 保存模型列表时经 `AgentModelPruneService` 直接删除「已下架且从未被引用」的项；引用 = `agent_session` 四个模型列、`agent_model_usage_log.modelId`、`agent_image_generation.imageModelId`、`agent_session_compression_sticky.lastModelId`、`agent_model_report.modelId`；仍是对话默认/压缩默认模型的下架项一律保留。引用查询失败时整次保存失败、不删除。新增存模型 id 的表或列必须登记到该服务的 SQL（单测会校验）。前端保存后以服务端结果为准同步移除并提示。识图模型与对话模型同口径：支持下架、描述、多 Key 轮询（Redis 计数）；上游失败才换 Key，已拿到成功响应后的解析失败不换 Key。
+
 会话引用的文风在发送时失效（作者下架使 `publishedVersion` 清空、或行缺失）：`agents/messages/send` 预检查把 `session.dialogueStyleId` 原子清为 null（条件 UPDATE 带当前值做乐观判据，不清广场统计快照 `plazaStatsDialogueStyleId`），随后抛 `STYLE_NOT_AVAILABLE`；前端不再走模型失败弹窗，而是清本地文风状态、提示文风已不可用并跳到文风 tab。主动消息路径走同一 `assertCanUseDialogueStyle` 闸口并做同样清理，防止下架文风继续消耗用户额度；`context-window` 等读路径不写库，失败由前端静默兜底。
 
 角色更新仅对新增的默认生图参考图校验属主、图片类型和每张 ≤5 MiB；在角色行锁内以当前草稿引用作比较，既有引用原样保留或移除均不重验，避免网盘清理后阻断角色其他字段的保存。创建角色仍校验全部参考图；失效图片在生图读取时跳过，不自动删除角色引用。角色编辑页的保存错误须显示弹窗并保留未保存状态。

@@ -92,6 +92,7 @@ import { AgentPlazaReviewService } from './AgentPlazaReviewService.js';
 import { AgentModelUsageService } from './AgentModelUsageService.js';
 import { AgentModelReportService } from './AgentModelReportService.js';
 import { AgentModelAnnouncementService } from './AgentModelAnnouncementService.js';
+import { AgentModelPruneService } from './AgentModelPruneService.js';
 import { DriveMissingObjectService } from './DriveMissingObjectService.js';
 import { AgentUserModelService } from './AgentUserModelService.js';
 import { AgentCheckinService } from './AgentCheckinService.js';
@@ -259,6 +260,7 @@ const $AgentPlazaReviewService: Provider = { provide: 'AgentPlazaReviewService',
 const $AgentModelUsageService: Provider = { provide: 'AgentModelUsageService', useExisting: AgentModelUsageService };
 const $AgentModelReportService: Provider = { provide: 'AgentModelReportService', useExisting: AgentModelReportService };
 const $AgentModelAnnouncementService: Provider = { provide: 'AgentModelAnnouncementService', useExisting: AgentModelAnnouncementService };
+const $AgentModelPruneService: Provider = { provide: 'AgentModelPruneService', useExisting: AgentModelPruneService };
 const $DriveMissingObjectService: Provider = { provide: 'DriveMissingObjectService', useExisting: DriveMissingObjectService };
 const $AgentUserModelService: Provider = { provide: 'AgentUserModelService', useExisting: AgentUserModelService };
 const $AgentCheckinService: Provider = { provide: 'AgentCheckinService', useExisting: AgentCheckinService };
@@ -433,6 +435,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentModelUsageService,
 		AgentModelReportService,
 		AgentModelAnnouncementService,
+		AgentModelPruneService,
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
@@ -599,6 +602,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentModelUsageService,
 		$AgentModelReportService,
 		$AgentModelAnnouncementService,
+		$AgentModelPruneService,
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,
@@ -771,6 +775,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentModelUsageService,
 		AgentModelReportService,
 		AgentModelAnnouncementService,
+		AgentModelPruneService,
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
@@ -933,6 +938,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentModelUsageService,
 		$AgentModelReportService,
 		$AgentModelAnnouncementService,
+		$AgentModelPruneService,
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,

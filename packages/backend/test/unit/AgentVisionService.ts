@@ -5,13 +5,13 @@
 
 import dns from 'node:dns/promises';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { AgentVisionService } from '@/core/AgentVisionService.js';
+import { AgentVisionService, resolveAgentVisionModelApiKeys } from '@/core/AgentVisionService.js';
 
 // assertConfigured 仅触碰 assertSafeLlmHttpsUrl 的 DNS 校验；URL 一律用公网主机名，
 // lookup 统一 mock 为公网地址，需「不可用」的用例用无效 URL 格式绕开 DNS。
 
 function createService() {
-	return new AgentVisionService(undefined as never, undefined as never, undefined as never, undefined as never);
+	return new AgentVisionService(undefined as never, undefined as never, undefined as never, undefined as never, undefined as never);
 }
 
 function model(id: string, overrides: Record<string, unknown> = {}) {
@@ -97,6 +97,27 @@ describe('AgentVisionService.assertConfigured', () => {
 		mockPublicDns();
 		const service = createService();
 		const meta = instanceMeta([], null);
+		await expect(service.assertConfigured(meta, null)).rejects.toMatchObject({ code: 'AGENT_VISION_NOT_CONFIGURED' });
+	});
+});
+
+describe('resolveAgentVisionModelApiKeys', () => {
+	test('uses only the first key unless multi-key is enabled', () => {
+		const keys = { apiKey: 'a', apiKeys: ['a', 'b', 'b', ' c '] };
+		expect(resolveAgentVisionModelApiKeys({ ...keys, multiKeyEnabled: false })).toEqual(['a']);
+		expect(resolveAgentVisionModelApiKeys({ ...keys, multiKeyEnabled: true })).toEqual(['a', 'b', 'c']);
+	});
+
+	test('falls back to the legacy single apiKey', () => {
+		expect(resolveAgentVisionModelApiKeys({ apiKey: 'legacy' })).toEqual(['legacy']);
+	});
+});
+
+describe('AgentVisionService key availability', () => {
+	test('a model with only blank keys is not usable', async () => {
+		mockPublicDns();
+		const service = createService();
+		const meta = instanceMeta([model('a', { apiKey: '', apiKeys: ['  '] })], 'a');
 		await expect(service.assertConfigured(meta, null)).rejects.toMatchObject({ code: 'AGENT_VISION_NOT_CONFIGURED' });
 	});
 });

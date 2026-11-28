@@ -21,6 +21,7 @@ import { normalizeAgentByokProvidersParam } from '@/core/AgentUserModelService.j
 import { AgentCompressionMemoryService } from '@/core/AgentCompressionMemoryService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { AgentModelAnnouncementService } from '@/core/AgentModelAnnouncementService.js';
+import { AgentModelPruneService } from '@/core/AgentModelPruneService.js';
 import { AppReleaseService } from '@/core/AppReleaseService.js';
 import { isValidDownloadProxy, isValidGitHubRepo, normalizeGitHubRepo } from '@/core/app-release-helpers.js';
 
@@ -293,13 +294,16 @@ export const paramDef = {
 				properties: {
 					id: { type: 'string', minLength: 1, maxLength: 128 },
 					name: { type: 'string', minLength: 1, maxLength: 256 },
-					enabled: { type: 'boolean' },
-					apiUrl: { type: 'string', minLength: 1, maxLength: 2048 },
-					apiKey: { type: 'string', minLength: 1, maxLength: 8192 },
-					apiModelName: { type: 'string', minLength: 1, maxLength: 256 },
-					costPerCall: { type: 'number', nullable: true, minimum: 0, maximum: 1000000 },
-				},
-				required: ['id', 'name', 'apiUrl', 'apiKey', 'apiModelName'],
+						description: { type: 'string', nullable: true, maxLength: 2048 },
+						enabled: { type: 'boolean' },
+						apiUrl: { type: 'string', minLength: 1, maxLength: 2048 },
+						apiKey: { type: 'string', minLength: 1, maxLength: 8192 },
+						apiKeys: { type: 'array', nullable: true, maxItems: 64, items: { type: 'string', maxLength: 8192 } },
+						multiKeyEnabled: { type: 'boolean' },
+						apiModelName: { type: 'string', minLength: 1, maxLength: 256 },
+						costPerCall: { type: 'number', nullable: true, minimum: 0, maximum: 1000000 },
+					},
+					required: ['id', 'name', 'apiUrl', 'apiKey', 'apiModelName'],
 			},
 		},
 		agentVisionDefaultModelId: { type: 'string', nullable: true, maxLength: 128 },
@@ -574,6 +578,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private globalEventService: GlobalEventService,
 		private agentModelAnnouncementService: AgentModelAnnouncementService,
 		private appReleaseService: AppReleaseService,
+		private agentModelPruneService: AgentModelPruneService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const set = {} as Partial<MiMeta>;
@@ -955,8 +960,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					? (typeof ps.agentDefaultModelId === 'string' && ps.agentDefaultModelId.trim() !== '' ? ps.agentDefaultModelId.trim() : null)
 					: serverSettings.agentDefaultModelId;
 
-				if (r.value != null && r.value.length > 0) {
-					const models = await Promise.all(r.value.map(async (m) => {
+				// 已下架且从未被引用的模型没有保留价值，直接移除；仍被默认模型设置引用的一律保留
+				const llmPruned = r.value != null && r.value.length > 0
+					? (await this.agentModelPruneService.pruneUnreferenced(
+						r.value,
+						m => m.unlisted === true,
+						new Set([nextDefaultId, serverSettings.agentCompressionDefaultModelId].filter((v): v is string => typeof v === 'string' && v !== '')),
+					)).kept
+					: r.value;
+
+				if (llmPruned != null && llmPruned.length > 0) {
+					const models = await Promise.all(llmPruned.map(async (m) => {
 						try {
 							const safe = await validateLlmUrl(m.baseUrl);
 							return { ...m, baseUrl: hrefForStoredLlmBaseUrl(safe) };
@@ -1138,7 +1152,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (ps.agentImageModels !== undefined) {
 				const seen = new Set<string>();
-				set.agentImageModels = await Promise.all((ps.agentImageModels ?? []).map(async (m, i) => {
+				const { kept: imageModelsKept } = await this.agentModelPruneService.pruneUnreferenced(
+					ps.agentImageModels ?? [],
+					m => m.enabled === false,
+				);
+				set.agentImageModels = await Promise.all(imageModelsKept.map(async (m, i) => {
 					const id = m.id.trim();
 					if (seen.has(id)) {
 						throw new ApiError({
@@ -1208,19 +1226,30 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (ps.agentVisionModels !== undefined) {
 				const seen = new Set<string>();
-				set.agentVisionModels = await Promise.all((ps.agentVisionModels ?? []).map(async (m) => {
+				const { kept: visionModelsKept } = await this.agentModelPruneService.pruneUnreferenced(
+					ps.agentVisionModels ?? [],
+					m => m.enabled === false,
+				);
+				set.agentVisionModels = await Promise.all(visionModelsKept.map(async (m) => {
 					const id = m.id.trim();
 					if (seen.has(id)) {
 						throw new ApiError({ message: `Duplicate image recognition model id: ${id}`, code: 'INVALID_PARAM', id: '4c1b6fd6-67f8-40dd-930d-88e26042db19' });
 					}
 					seen.add(id);
+					const apiKeys = normalizeAgentLlmApiKeys(m.apiKeys, m.apiKey);
+					if (apiKeys == null) {
+						throw new ApiError({ message: `Image recognition model "${m.name}" requires at least one valid API key.`, code: 'INVALID_PARAM', id: '8a3c1d52-6f0b-4c7e-9d41-2b5e7f90a1c3' });
+					}
 					try {
 						return {
 							id,
 							name: m.name.trim(),
+							description: typeof m.description === 'string' && m.description.trim() !== '' ? m.description.trim() : null,
 							enabled: m.enabled !== false,
 							apiUrl: hrefForStoredLlmBaseUrl(await validateLlmUrl(m.apiUrl)),
-							apiKey: m.apiKey.trim(),
+							apiKey: apiKeys[0],
+							apiKeys,
+							multiKeyEnabled: m.multiKeyEnabled === true,
 							apiModelName: m.apiModelName.trim(),
 							costPerCall: typeof m.costPerCall === 'number' ? Math.max(0, m.costPerCall) : null,
 						};

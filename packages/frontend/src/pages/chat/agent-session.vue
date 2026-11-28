@@ -906,6 +906,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					>
 						<template #label>{{ i18n.ts._agents.visionModel }}</template>
 						<template #caption>
+							<template v-if="selectedVisionModel?.description">{{ selectedVisionModel.description }}<br></template>
 							{{ i18n.ts._agents.visionModelCost }}: {{ selectedVisionModel?.costPerCall.toLocaleString() ?? '-' }}
 						</template>
 					</MkSelect>
@@ -1148,7 +1149,7 @@ type SessionRule = import('./agent-session.rules.vue').SessionRule;
 const messages = ref<AgentMsg[]>([]);
 /** 本次页面存活期间新到达（发送/流式）的助手消息 id：仅这些消息的占位符允许自动生图，历史消息只查已有记录 */
 const liveArrivedMessageIds = reactive(new Set<string>());
-const visionModels = ref<Array<{ id: string; name: string; costPerCall: number; isDefault: boolean }>>([]);
+const visionModels = ref<Array<{ id: string; name: string; description?: string | null; costPerCall: number; isDefault: boolean }>>([]);
 const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
 const visionModelSelectItems = computed((): MkSelectItem[] => visionModels.value.map(model => ({
@@ -2780,7 +2781,7 @@ function syncVisionModelSelection() {
 
 async function loadVisionModels() {
 	try {
-		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { defaultModelId: string | null; models: Array<{ id: string; name: string; costPerCall: number; isDefault: boolean }> };
+		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { defaultModelId: string | null; models: Array<{ id: string; name: string; description?: string | null; costPerCall: number; isDefault: boolean }> };
 		visionModels.value = result.models;
 		syncVisionModelSelection();
 	} catch {

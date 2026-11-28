@@ -17,7 +17,7 @@ export const meta = {
 		properties: {
 			defaultModelId: { type: 'string', nullable: true },
 			models: { type: 'array', items: { type: 'object', properties: {
-				id: { type: 'string' }, name: { type: 'string' }, costPerCall: { type: 'number' }, isDefault: { type: 'boolean' },
+				id: { type: 'string' }, name: { type: 'string' }, description: { type: 'string', nullable: true }, costPerCall: { type: 'number' }, isDefault: { type: 'boolean' },
 			} } },
 		},
 	},
@@ -40,6 +40,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				models: models.map(model => ({
 					id: model.id,
 					name: model.name,
+					description: model.description?.trim() || null,
 					costPerCall: Math.max(0, Number(model.costPerCall) || 0),
 					isDefault: model.id === defaultModelId,
 				})),
