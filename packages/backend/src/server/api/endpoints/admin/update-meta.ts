@@ -306,7 +306,6 @@ export const paramDef = {
 					required: ['id', 'name', 'apiUrl', 'apiKey', 'apiModelName'],
 			},
 		},
-		agentVisionDefaultModelId: { type: 'string', nullable: true, maxLength: 128 },
 		agentImageArtistPresets: {
 			type: 'array',
 			items: {
@@ -1259,15 +1258,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}
 				}));
 			}
-			if (ps.agentVisionDefaultModelId !== undefined) {
-				const id = typeof ps.agentVisionDefaultModelId === 'string' && ps.agentVisionDefaultModelId.trim() !== '' ? ps.agentVisionDefaultModelId.trim() : null;
-				const models = set.agentVisionModels ?? serverSettings.agentVisionModels ?? [];
-				if (id != null && !models.some(model => model.id === id && model.enabled !== false)) {
-					throw new ApiError({ message: 'Image recognition default model must be enabled.', code: 'INVALID_PARAM', id: 'edc23cfd-5338-40cf-a342-e3e6fcf5efb6' });
-				}
-				set.agentVisionDefaultModelId = id ?? models.find(model => model.enabled !== false)?.id ?? null;
-			}
-			if (ps.agentImageArtistPresets !== undefined) {
+				if (ps.agentImageArtistPresets !== undefined) {
 				const seen = new Set<string>();
 				set.agentImageArtistPresets = (ps.agentImageArtistPresets ?? []).map((p, i) => {
 					const id = String(p.id ?? '').trim();

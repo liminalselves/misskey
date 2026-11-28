@@ -328,10 +328,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</template>
 									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 								</span>
-								<span v-if="m.isDefault" :class="$style.modelMetaChip" role="listitem">
-									<i class="ti ti-star" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipVal">站点默认</span>
-								</span>
 							</div>
 						</div>
 					</div>
@@ -409,7 +405,6 @@ type AgentVisionModel = {
 	name: string;
 	description?: string | null;
 	costPerCall: number;
-	isDefault: boolean;
 };
 
 /** 列表卡片统一视图模型：官方模型与 BYOK 自定义模型合并展示 */

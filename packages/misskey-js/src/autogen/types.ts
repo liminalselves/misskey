@@ -18493,7 +18493,6 @@ export interface operations {
                         agentVisionModels: {
                             [key: string]: unknown;
                         }[];
-                        agentVisionDefaultModelId: string | null;
                         agentImageDefaultModel: string;
                         agentImageDefaultParams: {
                             [key: string]: unknown;
@@ -22366,7 +22365,6 @@ export interface operations {
                         apiModelName: string;
                         costPerCall?: number | null;
                     }[];
-                    agentVisionDefaultModelId?: string | null;
                     agentImageArtistPresets?: {
                         id: string;
                         name: string;

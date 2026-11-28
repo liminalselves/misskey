@@ -749,6 +749,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-else>
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
+						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
 						<!-- 对话 / 识图子视图：识图只有「选一个模型」，不值得单开顶层面板（顶层面板属嵌入协议） -->
 						<div v-if="visionModels.length > 0" :class="$style.modelGroupTabs" role="tablist">
 							<button
@@ -823,10 +824,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 															</span>
 														</template>
 														<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
-													</span>
-													<span v-if="m.isDefault" :class="$style.modelMetaChip" role="listitem">
-														<i class="ti ti-star" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-														<span :class="$style.modelMetaChipVal">站点默认</span>
 													</span>
 												</div>
 											</div>
@@ -1234,7 +1231,7 @@ type SessionRule = import('./agent-session.rules.vue').SessionRule;
 const messages = ref<AgentMsg[]>([]);
 /** 本次页面存活期间新到达（发送/流式）的助手消息 id：仅这些消息的占位符允许自动生图，历史消息只查已有记录 */
 const liveArrivedMessageIds = reactive(new Set<string>());
-const visionModels = ref<Array<{ id: string; name: string; description?: string | null; costPerCall: number; isDefault: boolean }>>([]);
+const visionModels = ref<Array<{ id: string; name: string; description?: string | null; costPerCall: number }>>([]);
 const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
 /** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
@@ -2107,6 +2104,12 @@ const sessionModelUnavailable = computed(() => {
 	return stored !== '' && !agentModels.value.some(m => m.id === stored);
 });
 
+/** 会话明确保存的识图模型已不在可用列表中：与对话模型同一口径，要求用户主动选择。 */
+const sessionVisionModelUnavailable = computed(() => {
+	const stored = session.value?.agentVisionModelId?.trim() ?? '';
+	return stored !== '' && !visionModels.value.some(m => m.id === stored);
+});
+
 const selectedStyleMeta = computed(() => usableStyles.value.find(s => s.id === selectedStyleId.value) ?? null);
 const selectedModelMeta = computed(() => agentModels.value.find(m => m.id === selectedModelId.value) ?? null);
 const selectedModelDisplayName = computed(() => selectedModelMeta.value?.name ?? i18n.ts._agents.sessionModelNotSelected);
@@ -2854,19 +2857,19 @@ async function loadSession() {
 
 function syncVisionModelSelection() {
 	const savedId = session.value?.agentVisionModelId?.trim() || '';
-	if (savedId !== '' && visionModels.value.some(model => model.id === savedId)) {
-		visionModelSelectionId.value = savedId;
+	if (savedId !== '') {
+		// 与对话模型同一口径：会话明确保存过的模型已下架/不存在时不得静默高亮其他模型，
+		// 否则 UI 误显示另一个模型已启用而实际发送仍报错（见 sessionVisionModelUnavailable 警告）
+		visionModelSelectionId.value = visionModels.value.some(model => model.id === savedId) ? savedId : '';
 		return;
 	}
-	// 未选择或保存的模型已下架：后端发信时会自动回退默认识图模型，
-	// 下拉框同步显示实际生效的默认项，避免「看似未选择却能识别」的不一致。
-	// 这里只改显示不写库；用户另行选择时才会持久化覆盖悬空 id。
-	visionModelSelectionId.value = visionModels.value.find(model => model.isDefault)?.id ?? visionModels.value[0]?.id ?? '';
+	// 未选择（null）= 跟随列表第一个上架模型
+	visionModelSelectionId.value = visionModels.value[0]?.id ?? '';
 }
 
 async function loadVisionModels() {
 	try {
-		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { defaultModelId: string | null; models: Array<{ id: string; name: string; description?: string | null; costPerCall: number; isDefault: boolean }> };
+		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { models: Array<{ id: string; name: string; description?: string | null; costPerCall: number }> };
 		visionModels.value = result.models;
 		syncVisionModelSelection();
 	} catch {
@@ -2880,10 +2883,8 @@ async function selectVisionModel(value: unknown) {
 	const modelId = value.trim();
 	if (!session.value || !modelId || savingSettings.value || moderationLocksSessionWrites.value) return;
 	const previousModelId = visionModelSelectionId.value;
-	// 与对话模型同一口径：选中的恰是站点默认模型时存 null（跟随站点默认的后续变化），
-	// 选非默认模型才固定写入 id。库里悬空 id（已下架）在点选默认项时一并清掉。
-	const isDefault = visionModels.value.find(model => model.id === modelId)?.isDefault === true;
-	const writeId: string | null = isDefault ? null : modelId;
+	// 显式点选即固定写入 id；没有「默认识图模型」概念，未选择时跟随列表第一个上架模型
+	const writeId: string | null = modelId;
 	visionModelSelectionId.value = modelId;
 	savingSettings.value = true;
 	try {

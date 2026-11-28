@@ -1159,12 +1159,6 @@ export class MiMeta {
 	})
 	public agentVisionModels: MiAgentVisionModel[];
 
-	@Column('varchar', {
-		length: 128,
-		nullable: true,
-	})
-	public agentVisionDefaultModelId: string | null;
-
 	/** 是否启用智能体表情包（全站表情 + 角色专属表情包） */
 	@Column('boolean', {
 		default: false,

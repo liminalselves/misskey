@@ -882,8 +882,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts._agents.adminVisionTitle }}</template>
 				<div class="_gaps">
 					<MkInfo>{{ i18n.ts._agents.adminVisionCaption }}</MkInfo>
-					<MkSelect v-model="form.state.agentVisionDefaultModelId" data-settings-anchor="vision-default" :items="agentVisionDefaultItems"><template #label>{{ i18n.ts._agents.adminVisionDefaultModel }}</template></MkSelect>
-					<MkInfo>已下架的识图模型用户侧不可选；从未被任何会话、用量记录引用过的下架模型，保存时会直接删除。</MkInfo>
+					<MkInfo>没有「默认识图模型」：用户未选择时使用列表中第一个上架模型（拖动排序即优先级）。已下架的识图模型用户侧不可选；从未被任何会话、用量记录引用过的下架模型，保存时会直接删除。</MkInfo>
 					<div :class="$style.listToolbar">
 						<MkInput v-model="visionModelQuery" type="search" :class="$style.listSearch" placeholder="搜索名称、上游模型名、请求地址">
 							<template #prefix><i class="ti ti-search"></i></template>
@@ -1615,7 +1614,6 @@ const initialFormState = {
 	agentImagePromptPrefix: typeof imageParams.promptPrefix === 'string' ? imageParams.promptPrefix : '',
 	agentImagePromptSuffix: typeof imageParams.promptSuffix === 'string' ? imageParams.promptSuffix : 'masterpiece,best quality,very aesthetic,highres,absurdres',
 	agentVisionModelRows: initAgentVisionModelRows(),
-	agentVisionDefaultModelId: typeof meta.agentVisionDefaultModelId === 'string' ? meta.agentVisionDefaultModelId : '',
 	agentExternalAuditEnabled: Boolean(meta.agentExternalAuditEnabled),
 	agentExternalAuditModelRows: initAgentExternalAuditModelRows(),
 	agentExternalAuditTimeoutMs: String(numFromMeta(meta.agentExternalAuditTimeoutMs, 10000)),
@@ -1971,9 +1969,7 @@ function buildVisionPayload(state: FormState): Record<string, unknown> {
 			costPerCall: numField('vision', row.costPerCall || '0', 0, 1_000_000, `${row.name} · 每次扣费`, anchor),
 		});
 	}
-	const def = state.agentVisionDefaultModelId.trim();
-	if (def !== '' && !models.some(m => m.id === def && m.enabled)) fail('vision', i18n.ts._agents.adminVisionInvalidDefault, 'vision-default');
-	return { agentVisionModels: models, agentVisionDefaultModelId: def === '' ? null : def };
+	return { agentVisionModels: models };
 }
 
 function buildExternalAuditPayload(state: FormState): Record<string, unknown> {
@@ -2360,11 +2356,6 @@ function loadMoreMigrationLogs() {
 	void loadMigrationLogs(true);
 }
 
-const agentVisionDefaultItems = computed(() => [
-	{ value: '', label: i18n.ts.none },
-	...form.state.agentVisionModelRows.filter(row => row.enabled && row.name.trim() !== '').map(row => ({ value: row.id, label: row.name.trim() })),
-]);
-
 function addVisionModel() {
 	const id = genId();
 	form.state.agentVisionModelRows.push({ id, name: '', description: '', enabled: true, apiUrl: '', apiKeys: [''], multiKeyEnabled: false, apiModelName: '', costPerCall: '0' });
@@ -2394,7 +2385,6 @@ async function toggleVisionModelEnabled(row: AgentVisionModelRow, next: boolean)
 			text: i18n.tsx._agents.adminModelUnlistConfirm({ name: row.name.trim() || row.id }),
 		});
 		if (ok.canceled) return;
-		if (form.state.agentVisionDefaultModelId === row.id) form.state.agentVisionDefaultModelId = '';
 	}
 	row.enabled = next;
 }

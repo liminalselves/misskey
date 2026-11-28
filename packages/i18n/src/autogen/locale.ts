@@ -15185,10 +15185,6 @@ export interface Locale extends ILocale {
          */
         "adminVisionCaption": string;
         /**
-         * 既定の画像認識モデル
-         */
-        "adminVisionDefaultModel": string;
-        /**
          * 画像認識モデル
          */
         "adminVisionModel": string;
@@ -15220,10 +15216,6 @@ export interface Locale extends ILocale {
          * 画像認識モデルには一意の ID、名前、HTTPS URL、API キー、上流モデル名、0 以上の料金が必要です。
          */
         "adminVisionInvalid": string;
-        /**
-         * 既定の画像認識モデルは有効である必要があります。
-         */
-        "adminVisionInvalidDefault": string;
         /**
          * 画像認識モデル
          */
@@ -15861,11 +15853,11 @@ export interface Locale extends ILocale {
          */
         "modelFailureGuideVisionNotConfigured": string;
         /**
-         * 画像認識モデルが停止されています
+         * 画像認識モデルは利用できません
          */
         "modelFailureTitleVisionDisabled": string;
         /**
-         * 選択中の画像認識モデルは停止されています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。
+         * 選択中の画像認識モデルは取り下げられたか無効になっています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。
          */
         "modelFailureGuideVisionDisabled": string;
         /**
@@ -16658,6 +16650,10 @@ export interface Locale extends ILocale {
          * 以前選択したモデルは公開停止または利用不可になりました。メッセージを送信する前に、別のモデルを選択してください。
          */
         "sessionModelUnavailable": string;
+        /**
+         * 以前選択した画像認識モデルは公開停止または利用不可になりました。画像付きのメッセージを送信する前に、別の画像認識モデルを選択してください。
+         */
+        "sessionVisionModelUnavailable": string;
         /**
          * 選択したモデルは利用できません
          */

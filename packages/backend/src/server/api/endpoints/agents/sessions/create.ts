@@ -143,7 +143,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				characterOwnerId: character.userId,
 				sessionKind,
 				agentModelId,
-				agentVisionModelId: instanceMeta.agentVisionDefaultModelId ?? null,
+				agentVisionModelId: null,
 				agentCompressionModelId,
 				randomProactiveEnabled: instanceMeta.agentProactiveRandomDefaultEnabled,
 				scheduledProactiveEnabled: instanceMeta.agentProactiveScheduledDefaultEnabled,

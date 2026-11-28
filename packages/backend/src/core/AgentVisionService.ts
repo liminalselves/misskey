@@ -29,7 +29,7 @@ export function resolveAgentVisionModelApiKeys(model: Pick<MiAgentVisionModel, '
 
 export const agentVisionErrors = {
 	notConfigured: { message: 'Image recognition is not configured.', code: 'AGENT_VISION_NOT_CONFIGURED', id: '4d10d2df-593d-435f-ae48-e2b9d5a1ea99' },
-	disabled: { message: 'The image recognition model is disabled.', code: 'AGENT_VISION_DISABLED', id: 'fa408043-c776-4d4a-8301-610539f218b5' },
+	disabled: { message: 'The selected image recognition model is no longer available.', code: 'AGENT_VISION_DISABLED', id: 'fa408043-c776-4d4a-8301-610539f218b5' },
 	insufficientCredit: { message: 'Insufficient agent credit for image recognition.', code: 'AGENT_VISION_INSUFFICIENT_CREDIT', id: 'b3f23fcc-0b08-4400-8cbf-cf2f9a57bc24', httpStatusCode: 402 },
 	invalidFile: { message: 'The attached file is not a usable image.', code: 'AGENT_VISION_INVALID_FILE', id: 'dfb712c4-3ef1-4d7e-b914-7ca913b69c5a' },
 } as const;
@@ -72,8 +72,8 @@ export class AgentVisionService {
 		const models = await this.listAvailableVisionModels(instance);
 		const selected = (selectedId ?? '').trim();
 		if (selected !== '') return models.find(model => model.id === selected) ?? null;
-		const defaultId = (instance.agentVisionDefaultModelId ?? '').trim();
-		return models.find(model => model.id === defaultId) ?? models[0] ?? null;
+		// 与对话模型同一口径：未选择时用第一个可用模型（管理页拖拽顺序即优先级），无「默认识图模型」概念
+		return models[0] ?? null;
 	}
 
 	@bindThis
@@ -84,17 +84,12 @@ export class AgentVisionService {
 			if (fallback) return fallback;
 			throw new ApiError(agentVisionErrors.notConfigured);
 		}
-		const raw = (instance.agentVisionModels ?? []).find(model => model.id === requestedId);
-		if (raw) {
-			if (raw.enabled === false) throw new ApiError(agentVisionErrors.disabled);
-			if (await this.isUsable(raw)) return raw;
-		}
-		// 会话引用的模型可能已被管理员下架或改配后地址失效：视为「未选择」，
-		// 保底回退到全站默认识图模型，而不是直接报错阻断整条发信。
-		// （管理员显式「停用」的模型不回退——停用是有意否定该模型本身，见上方 disabled 分支）
-		const fallback = await this.resolveVisionModel(instance, null);
-		if (fallback && fallback.id !== requestedId) return fallback;
-		throw new ApiError(agentVisionErrors.notConfigured);
+		// 与对话模型同一口径：显式选择的模型已下架/失效/不存在时直接报错要求用户重新选择，
+		// 不做静默回退，避免用户以为在用 A 模型实际却走 B 模型
+		const models = await this.listAvailableVisionModels(instance);
+		const pick = models.find(model => model.id === requestedId);
+		if (!pick) throw new ApiError(agentVisionErrors.disabled);
+		return pick;
 	}
 
 	@bindThis
