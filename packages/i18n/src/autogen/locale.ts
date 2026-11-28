@@ -15762,6 +15762,26 @@ export interface Locale extends ILocale {
          */
         "modelFailureKindNotConfigured": string;
         /**
+         * モデル停止
+         */
+        "modelFailureKindDisabled": string;
+        /**
+         * 画像認識モデルが未選択です
+         */
+        "modelFailureTitleVisionNotConfigured": string;
+        /**
+         * 画像を認識するには利用可能な画像認識モデルが必要です。送信した内容は入力欄に復元されているので、「モデル」ページで画像認識モデルを選択してから再送してください。一覧が空の場合は管理者にお問い合わせください。
+         */
+        "modelFailureGuideVisionNotConfigured": string;
+        /**
+         * 画像認識モデルが停止されています
+         */
+        "modelFailureTitleVisionDisabled": string;
+        /**
+         * 選択中の画像認識モデルは停止されています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。
+         */
+        "modelFailureGuideVisionDisabled": string;
+        /**
          * 不明なエラー
          */
         "modelFailureKindUnknown": string;

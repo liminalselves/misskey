@@ -145,9 +145,10 @@ describe('agent-session vision model selection', () => {
 			selectVisionModel: (value: unknown) => Promise<void>;
 		};
 
-		// Stale DB model ID should reset to '' so user can click deepseek-flash
+		// Stale DB model ID（已下架）显示回退到默认模型，与后端识图保底口径一致；
+		// 仅展示不写库，用户另行选择时才持久化覆盖悬空 id
 		syncVisionModelSelection();
-		expect(visionModelSelectionId.value).toBe('');
+		expect(visionModelSelectionId.value).toBe('deepseek-flash-id');
 
 		await selectVisionModel('deepseek-flash-id');
 		expect(misskeyApi).toHaveBeenCalledWith('agents/sessions/update', {

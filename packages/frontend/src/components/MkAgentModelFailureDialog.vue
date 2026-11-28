@@ -118,6 +118,8 @@ const kindLabel = computed(() => {
 		case 'AGENTS_LLM_TIMEOUT': return i18n.ts._agents.modelFailureKindTimeout;
 		case 'AGENTS_LLM_UNSAFE_URL': return i18n.ts._agents.modelFailureKindUnsafeUrl;
 		case 'AGENTS_MODEL_NOT_CONFIGURED': return i18n.ts._agents.modelFailureKindNotConfigured;
+		case 'AGENT_VISION_NOT_CONFIGURED': return i18n.ts._agents.modelFailureKindNotConfigured;
+		case 'AGENT_VISION_DISABLED': return i18n.ts._agents.modelFailureKindDisabled;
 		case 'AGENTS_MODEL_UNAVAILABLE': return i18n.ts._agents.modelFailureKindUnavailable;
 		case 'AGENTS_LLM_FAILED': return i18n.ts._agents.modelFailureKindUpstream;
 		default: return i18n.ts._agents.modelFailureKindUnknown;
