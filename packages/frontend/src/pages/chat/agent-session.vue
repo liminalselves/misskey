@@ -803,6 +803,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
 														<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
 													</span>
+													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.successRate1h" role="listitem">
+														<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+														<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
+															<!-- 动态类名必须用 $style 字面量引用，同对话模型卡片的写法（生产构建只能静态替换） -->
+															<span
+																:class="[
+																	$style.modelMetaChipVal,
+																	$style.modelMetaChipValLong,
+																	{
+																		successRateHigh: $style.successRateHigh,
+																		successRateMedium: $style.successRateMedium,
+																		successRateLow: $style.successRateLow,
+																	}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
+																]"
+															>
+																{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
+															</span>
+														</template>
+														<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+													</span>
 													<span v-if="m.isDefault" :class="$style.modelMetaChip" role="listitem">
 														<i class="ti ti-star" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 														<span :class="$style.modelMetaChipVal">站点默认</span>
@@ -811,11 +832,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 											</div>
 											<MkButton
 												rounded
-												:primary="!isVisionModelPinned(m.id)"
-												:disabled="savingSettings || moderationLocksSessionWrites || isVisionModelPinned(m.id)"
+												:primary="visionModelSelectionId !== m.id"
+												:disabled="savingSettings || moderationLocksSessionWrites || visionModelSelectionId === m.id"
 												@click="selectVisionModel(m.id)"
 											>
-												{{ isVisionModelPinned(m.id) ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
+												{{ visionModelSelectionId === m.id ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
 											</MkButton>
 										</div>
 									</div>
@@ -1219,11 +1240,6 @@ const selectedVisionModel = computed(() => visionModels.value.find(model => mode
 /** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
 const modelKind = ref<'chat' | 'vision'>('chat');
 const activeModelKind = computed(() => modelKind.value === 'vision' && visionModels.value.length > 0 ? 'vision' : 'chat');
-
-/** 库里已固定为该识图模型；仅「回退显示默认项」时为 false，此时点选会把选择落库 */
-function isVisionModelPinned(id: string): boolean {
-	return visionModelSelectionId.value === id && (session.value?.agentVisionModelId?.trim() ?? '') === id;
-}
 
 const loading = ref(true);
 const chatInitializing = ref(false);
@@ -2864,21 +2880,22 @@ async function selectVisionModel(value: unknown) {
 	const modelId = value.trim();
 	if (!session.value || !modelId || savingSettings.value || moderationLocksSessionWrites.value) return;
 	const previousModelId = visionModelSelectionId.value;
-	// 显示值相同但库里是悬空/未保存的 id（下架回退显示）时仍要落库：
-	// 用户显式点选即把选择固定下来，不再跟随默认模型的后续变化
-	if (modelId === previousModelId && (session.value.agentVisionModelId?.trim() ?? '') === modelId) return;
+	// 与对话模型同一口径：选中的恰是站点默认模型时存 null（跟随站点默认的后续变化），
+	// 选非默认模型才固定写入 id。库里悬空 id（已下架）在点选默认项时一并清掉。
+	const isDefault = visionModels.value.find(model => model.id === modelId)?.isDefault === true;
+	const writeId: string | null = isDefault ? null : modelId;
 	visionModelSelectionId.value = modelId;
 	savingSettings.value = true;
 	try {
 		const updated = await misskeyApi('agents/sessions/update' as Parameters<typeof misskeyApi>[0], {
 			sessionId,
-			agentVisionModelId: modelId,
+			agentVisionModelId: writeId,
 		} as any) as { agentVisionModelId?: string | null };
-		if (updated.agentVisionModelId !== modelId) {
+		if ((updated.agentVisionModelId ?? null) !== writeId) {
 			throw new Error(i18n.ts._agents.visionModelSaveFailed);
 		}
 		if (session.value) {
-			session.value.agentVisionModelId = modelId;
+			session.value.agentVisionModelId = writeId;
 		}
 	} catch (error) {
 		visionModelSelectionId.value = previousModelId;
