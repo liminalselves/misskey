@@ -748,14 +748,92 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="session == null">{{ i18n.ts.somethingHappened }}</MkInfo>
 				<template v-else>
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
-					<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
-						<div v-if="agentModels.length > 0" class="_gaps_s">
-						<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-							<div :class="$style.modelHeroSummary">
-								<span :class="$style.modelHeroSummaryItem">
-										<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
-										<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
-								</span>
+						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
+						<!-- 对话 / 识图子视图：识图只有「选一个模型」，不值得单开顶层面板（顶层面板属嵌入协议） -->
+						<div v-if="visionModels.length > 0" :class="$style.modelGroupTabs" role="tablist">
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'chat'"
+								:class="[$style.modelGroupTab, activeModelKind === 'chat' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'chat'"
+							>
+								<span :class="$style.modelGroupTabLabel">对话模型</span>
+								<span :class="$style.modelGroupTabCount">{{ agentModels.length }}</span>
+							</button>
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'vision'"
+								:class="[$style.modelGroupTab, activeModelKind === 'vision' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'vision'"
+							>
+								<span :class="$style.modelGroupTabLabel">{{ i18n.ts._agents.visionModel }}</span>
+								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
+							</button>
+						</div>
+						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
+							<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel?.name ?? '-' }}</span>
+									</span>
+									<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
+										<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
+									</span>
+								</div>
+							</div>
+							<div :class="$style.selectCardList">
+								<div
+									v-for="m in visionModels"
+									:key="m.id"
+									v-panel
+									:class="[$style.selectCard, $style.modelSelectCard, visionModelSelectionId === m.id ? $style.selectCardActive : '']"
+								>
+									<div :class="[$style.selectCardMain, $style.modelSelectCardMain]">
+										<div :class="[$style.selectCardHead, $style.modelSelectCardHead]">
+											<div :class="$style.selectCardTitleWrap">
+												<div :class="$style.modelSelectCardTitle">{{ m.name }}</div>
+												<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+												<div :class="$style.modelMetaChips" role="list">
+													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.visionModelCost" role="listitem">
+														<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+														<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
+													</span>
+													<span v-if="m.isDefault" :class="$style.modelMetaChip" role="listitem">
+														<i class="ti ti-star" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+														<span :class="$style.modelMetaChipVal">站点默认</span>
+													</span>
+												</div>
+											</div>
+											<MkButton
+												rounded
+												:primary="!isVisionModelPinned(m.id)"
+												:disabled="savingSettings || moderationLocksSessionWrites || isVisionModelPinned(m.id)"
+												@click="selectVisionModel(m.id)"
+											>
+												{{ isVisionModelPinned(m.id) ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
+											</MkButton>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+						<template v-else>
+							<div v-if="agentModels.length > 0" class="_gaps_s">
+							<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+											<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
+											<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
+									</span>
+									<span v-if="selectedVisionModel != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel.name }}</span>
+									</span>
 								<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
 									<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
 									<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
@@ -895,23 +973,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 				</div>
-				<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
-				<div v-if="visionModels.length > 0" v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-					<MkSelect
-						:modelValue="visionModelSelectionId"
-						:items="visionModelSelectItems"
-						placeholder="请选择识图模型"
-						:disabled="savingSettings || moderationLocksSessionWrites"
-						@update:modelValue="selectVisionModel"
-					>
-						<template #label>{{ i18n.ts._agents.visionModel }}</template>
-						<template #caption>
-							<template v-if="selectedVisionModel?.description">{{ selectedVisionModel.description }}<br></template>
-							{{ i18n.ts._agents.visionModelCost }}: {{ selectedVisionModel?.costPerCall.toLocaleString() ?? '-' }}
+					<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
 						</template>
-					</MkSelect>
-				</div>
-			</template>
+				</template>
 		</div>
 	</div>
 
@@ -1152,10 +1216,15 @@ const liveArrivedMessageIds = reactive(new Set<string>());
 const visionModels = ref<Array<{ id: string; name: string; description?: string | null; costPerCall: number; isDefault: boolean }>>([]);
 const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
-const visionModelSelectItems = computed((): MkSelectItem[] => visionModels.value.map(model => ({
-	value: model.id,
-	label: model.name,
-})));
+/** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
+const modelKind = ref<'chat' | 'vision'>('chat');
+const activeModelKind = computed(() => modelKind.value === 'vision' && visionModels.value.length > 0 ? 'vision' : 'chat');
+
+/** 库里已固定为该识图模型；仅「回退显示默认项」时为 false，此时点选会把选择落库 */
+function isVisionModelPinned(id: string): boolean {
+	return visionModelSelectionId.value === id && (session.value?.agentVisionModelId?.trim() ?? '') === id;
+}
+
 const loading = ref(true);
 const chatInitializing = ref(false);
 const sending = ref(false);
@@ -5136,6 +5205,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 				// 会话未选择识图模型且全站无任何可用识图模型（或选中的已下架且无默认可回退）。
 				// 后端已对下架/失效的选择自动回退默认模型，走到这里说明无可回退对象，
 				// 重试无意义：引用户去「模型」页重新选择识图模型。
+				modelKind.value = 'vision';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
@@ -5146,6 +5216,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 				});
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_DISABLED') {
 				// 选中的识图模型已被管理员停用：停用不回退默认模型，须用户改选其他识图模型
+				modelKind.value = 'vision';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
@@ -5157,6 +5228,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENTS_MODEL_UNAVAILABLE') {
 				// 已下架模型不允许静默切默认模型：明确要求用户在模型 tab 重新选择。
 				selectedModelId.value = '';
+				modelKind.value = 'chat';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
