@@ -155,7 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				/>
 				<button class="_button" :class="$style.noteFooterButton" @click="reply()">
 					<i class="ti ti-arrow-back-up"></i>
-					<p v-if="appearNote.repliesCount > 0" :class="$style.noteFooterButtonCount">{{ number(appearNote.repliesCount) }}</p>
+					<p v-if="appearNote.repliesCount + postedRepliesCount > 0" :class="$style.noteFooterButtonCount">{{ number(appearNote.repliesCount + postedRepliesCount) }}</p>
 				</button>
 				<button
 					v-if="canRenote"
@@ -262,6 +262,7 @@ import { Paginator } from '@/utility/paginator.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import number from '@/filters/number.js';
 import { DI } from '@/di.js';
+import { useGlobalEvent } from '@/events.js';
 import type { Keymap } from '@/utility/hotkey.js';
 
 // コンポーネント外部の依存関係
@@ -306,6 +307,7 @@ const replies = ref<Misskey.entities.Note[]>([]);
 const repliesLoading = ref(false);
 const repliesError = ref(false);
 const hasMoreReplies = ref(true);
+const postedRepliesCount = ref(0);
 
 // コンポーサブルの呼び出し
 const {
@@ -417,6 +419,14 @@ async function loadConversation() {
 watch(tab, (newTab) => {
 	if (newTab === 'replies') void loadReplies();
 }, { immediate: true });
+
+// notes/children is newest-first, so a freshly posted reply goes to the top
+useGlobalEvent('notePosted', (posted) => {
+	if (posted.replyId !== appearNote.id) return;
+	if (replies.value.some(reply => reply.id === posted.id)) return;
+	replies.value.unshift(posted);
+	postedRepliesCount.value++;
+});
 
 if (appearNote.replyId != null) {
 	void loadConversation();
