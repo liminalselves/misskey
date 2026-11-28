@@ -498,7 +498,7 @@ import { misskeyApi, formatApiError } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { definePage } from '@/page.js';
 import { formatDateTimeString } from '@/utility/format-time-string.js';
-import { acct as userAcct } from '@/filters/user.js';
+import { acct as userAcct } from '@@/js/user.js';
 import * as os from '@/os.js';
 import MkAgentQuickActionDialog from '@/components/MkAgentQuickActionDialog.vue';
 import { useGovernancePagination } from '@/composables/use-governance-pagination.js';

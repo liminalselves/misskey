@@ -1,4 +1,4 @@
-# syntax = docker/dockerfile:1.23
+# syntax = docker/dockerfile:1.27
 
 ARG NODE_VERSION=22.23.4-bookworm
 

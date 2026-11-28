@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
-import { userPage } from '@/filters/user.js';
+import { userPage } from '@@/js/user.js';
 
 const props = withDefaults(defineProps<{
 	file: Misskey.entities.DriveFile;

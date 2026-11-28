@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
-import { acct as userAcct } from '@/filters/user.js';
+import { acct as userAcct } from '@@/js/user.js';
 import * as os from '@/os.js';
 
 const props = defineProps<{

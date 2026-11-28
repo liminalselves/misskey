@@ -27,7 +27,7 @@ import { mainRouter } from '@/router.js';
 import { makeHotkey } from '@/utility/hotkey.js';
 import { addCustomEmoji, removeCustomEmojis, updateCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { initEmbeddedShell } from '@/utility/embedded-shell.js';
@@ -350,7 +350,7 @@ export async function mainBoot() {
 
 			// 自分の情報が更新されたとき
 			main.on('meUpdated', i => {
-				updateCurrentAccountPartial(i);
+				updateCurrentAccount(i);
 			});
 
 			main.on('myTokenRegenerated', () => {
@@ -358,7 +358,7 @@ export async function mainBoot() {
 			});
 
 			main.on('readAllNotifications', () => {
-				updateCurrentAccountPartial({
+				updateCurrentAccount({
 					hasUnreadNotification: false,
 					unreadNotificationsCount: 0,
 				});
@@ -366,7 +366,7 @@ export async function mainBoot() {
 
 			main.on('unreadNotification', () => {
 				const unreadNotificationsCount = ($i?.unreadNotificationsCount ?? 0) + 1;
-				updateCurrentAccountPartial({
+				updateCurrentAccount({
 					hasUnreadNotification: true,
 					unreadNotificationsCount,
 				});
@@ -398,7 +398,7 @@ export async function mainBoot() {
 				// 只有在"页面可见且正在查看消息来源"时才不设置未读状态
 				// 页面隐藏时即使在对应页面也应该设置未读状态
 				if (!(isPageVisible && isViewingSource)) {
-					updateCurrentAccountPartial({ hasUnreadChatMessages: true });
+					updateCurrentAccount({ hasUnreadChatMessages: true });
 				}
 
 				// 目标群组页面已由 room.vue 的 chatRoom 频道播放音效，避免重复播放
@@ -410,7 +410,7 @@ export async function mainBoot() {
 			// 监听聊天已读事件（全局处理）
 			// 这确保无论 MkChatHistories 组件是否被渲染，全局未读状态都能正确更新
 			main.on('chatRead', data => {
-				updateCurrentAccountPartial({ hasUnreadChatMessages: data.hasUnreadChatMessages });
+				updateCurrentAccount({ hasUnreadChatMessages: data.hasUnreadChatMessages });
 			});
 
 			// 智能体消息通知渠道（与私信 newChatMessage 对等，不走 notification 通知表）
@@ -422,7 +422,7 @@ export async function mainBoot() {
 
 				// 与私信一致：只有在"页面可见且正在查看消息来源"时才不设置未读状态
 				if (!(isPageVisible && isViewingSource)) {
-					updateCurrentAccountPartial({ hasUnreadAgentMessages: true });
+					updateCurrentAccount({ hasUnreadAgentMessages: true });
 				}
 
 				// 始终播放声音提示（与私信同一音效）
@@ -431,11 +431,11 @@ export async function mainBoot() {
 
 			// 监听智能体消息已读事件（全局处理）
 			main.on('agentRead', (data: { hasUnreadAgentMessages: boolean }) => {
-				updateCurrentAccountPartial({ hasUnreadAgentMessages: data.hasUnreadAgentMessages });
+				updateCurrentAccount({ hasUnreadAgentMessages: data.hasUnreadAgentMessages });
 			});
 
 			main.on('readAllAnnouncements', () => {
-				updateCurrentAccountPartial({ hasUnreadAnnouncement: false });
+				updateCurrentAccount({ hasUnreadAnnouncement: false });
 			});
 
 			// 個人宛てお知らせが発行されたとき
