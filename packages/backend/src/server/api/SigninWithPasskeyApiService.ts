@@ -19,6 +19,7 @@ import { IdService } from '@/core/IdService.js';
 import { bindThis } from '@/decorators.js';
 import { isUserEffectivelySuspended } from '@/misc/user-effective-suspension.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
+import { SuspendedDataExportService } from '@/core/SuspendedDataExportService.js';
 import Logger from '@/logger.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { IdentifiableError } from '@/misc/identifiable-error.js';
@@ -48,6 +49,7 @@ export class SigninWithPasskeyApiService {
 		private signinService: SigninService,
 		private webAuthnService: WebAuthnService,
 		private loggerService: LoggerService,
+		private suspendedDataExportService: SuspendedDataExportService,
 	) {
 		this.logger = this.loggerService.getLogger('PasskeyAuth');
 	}
@@ -157,22 +159,24 @@ export class SigninWithPasskeyApiService {
 			});
 		}
 
-		if (isUserEffectivelySuspended(user)) {
-			return error(403, {
-				id: 'e03a5f46-d309-4865-9b69-56282d94e1eb',
-				info: {
-					reason: user.suspensionReason,
-					suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
-				},
-			});
-		}
-
 		const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
 		// Authentication was successful, but passwordless login is not enabled
 		if (!profile.usePasswordLessLogin) {
 			return await fail(user.id, 403, {
 				id: '2d84773e-f7b7-4d0b-8f72-bb69b584c912',
+			});
+		}
+
+		// 凭证验证通过后才暴露冻结详情并签发导出令牌
+		if (isUserEffectivelySuspended(user)) {
+			return error(403, {
+				id: 'e03a5f46-d309-4865-9b69-56282d94e1eb',
+				info: {
+					reason: user.suspensionReason,
+					suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
+					exportToken: await this.suspendedDataExportService.issueToken(user.id),
+				},
 			});
 		}
 

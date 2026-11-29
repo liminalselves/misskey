@@ -72,7 +72,7 @@ import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON 
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import type { PwResponse } from '@/components/MkSignin.password.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
+import { openSuspendedPage } from '@/utility/suspended-state.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
@@ -84,6 +84,7 @@ import { login } from '@/accounts.js';
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
+	(ev: 'suspended'): void;
 }>();
 
 const props = withDefaults(defineProps<{
@@ -308,7 +309,9 @@ function onSigninApiError(err?: any): void {
 			break;
 		}
 		case 'e03a5f46-d309-4865-9b69-56282d94e1eb': {
-			showSuspendedDialog(err?.info);
+			// 凭证（密码 / 2FA / Passkey）通过后才会返回冻结详情；交给专用页展示并提供数据导出
+			emit('suspended');
+			openSuspendedPage(err?.info, userInfo.value?.username);
 			break;
 		}
 		case '22d05606-fbcf-421a-a2db-b32610dcfd1b': {

@@ -18,6 +18,7 @@ import { ApiCallService } from './ApiCallService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
+import { SuspendedExportApiService } from './SuspendedExportApiService.js';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
 @Injectable()
@@ -39,6 +40,7 @@ export class ApiServerService {
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
 		private signinWithPasskeyApiService: SigninWithPasskeyApiService,
+		private suspendedExportApiService: SuspendedExportApiService,
 	) {
 		//this.createServer = this.createServer.bind(this);
 	}
@@ -142,6 +144,12 @@ export class ApiServerService {
 				context?: string;
 			};
 		}>('/signin-with-passkey', (request, reply) => this.signinWithPasskeyApiService.signin(request, reply));
+
+		// 封禁账号数据导出：独立插件作用域，表单解析器只对本路由生效（浏览器原生表单 POST 才能边收边写盘地下载大 ZIP）
+		fastify.register((scope, _opts, scopeDone) => {
+			this.suspendedExportApiService.register(scope);
+			scopeDone();
+		});
 
 		fastify.post<{ Body: { code: string; } }>('/signup-pending', (request, reply) => this.signupApiService.signupPending(request, reply));
 

@@ -9898,6 +9898,116 @@ export interface Locale extends ILocale {
          */
         "contactAdmin": string;
     };
+    "_suspendedPage": {
+        /**
+         * アカウントは凍結されています
+         */
+        "title": string;
+        /**
+         * このアカウントは現在凍結されており、サービスをご利用いただけません。
+         */
+        "lead": string;
+        /**
+         * 凍結理由
+         */
+        "reason": string;
+        /**
+         * 理由は記載されていません。
+         */
+        "noReason": string;
+        /**
+         * 凍結期間
+         */
+        "period": string;
+        /**
+         * {date} まで（この日時を過ぎると自動的に解除されます）
+         */
+        "until": ParameterizedString<"date">;
+        /**
+         * 解除予定日時
+         */
+        "untilLabel": string;
+        /**
+         * 無期限（管理者が解除するまで継続します）
+         */
+        "permanent": string;
+        /**
+         * 異議・お問い合わせ
+         */
+        "appealTitle": string;
+        /**
+         * この措置に異議がある場合は、下記の「連絡先」または「お問い合わせ」からご連絡ください。ご連絡の際は、ユーザー名と状況をお書き添えください。
+         */
+        "appealBody": string;
+        /**
+         * 連絡先は設定されていません。
+         */
+        "noContact": string;
+        /**
+         * データのエクスポート
+         */
+        "exportTitle": string;
+        /**
+         * 凍結中でも、ご自身のデータをダウンロードできます。含める項目を選択してください。ファイルは ZIP にまとめて保存されます。
+         */
+        "exportDescription": string;
+        /**
+         * エージェントの会話
+         */
+        "exportSessions": string;
+        /**
+         * すべての会話
+         */
+        "exportSessionsAll": string;
+        /**
+         * {count} 件
+         */
+        "exportSessionsCount": ParameterizedString<"count">;
+        /**
+         * {count} メッセージ
+         */
+        "exportMessages": ParameterizedString<"count">;
+        /**
+         * 自分のノート
+         */
+        "exportNotes": string;
+        /**
+         * ドライブのファイル
+         */
+        "exportDrive": string;
+        /**
+         * {count} 件・{size}
+         */
+        "exportDriveSummary": ParameterizedString<"count" | "size">;
+        /**
+         * エクスポートする項目を選択してください。
+         */
+        "exportNothingSelected": string;
+        /**
+         * ZIP をダウンロード
+         */
+        "exportStart": string;
+        /**
+         * 準備しています…
+         */
+        "exportPreparing": string;
+        /**
+         * 認証の有効期限が切れました。もう一度ログインしてパスワードを確認してください。
+         */
+        "exportExpired": string;
+        /**
+         * エクスポートに失敗しました。時間をおいてもう一度お試しください。
+         */
+        "exportFailed": string;
+        /**
+         * エクスポートには、ログイン時のパスワード確認が必要です。
+         */
+        "exportNoSession": string;
+        /**
+         * ログイン画面に戻る
+         */
+        "backToLogin": string;
+    };
     "_gallery": {
         /**
          * 自分の投稿

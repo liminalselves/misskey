@@ -109,6 +109,16 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 图片封禁两张数据库表同事务更新，S3 ACL 在事务外改动并在失败时补偿，补偿失败记日志。它不构成跨存储事务，也未串行化所有并发 ACL 操作。
 
+## 冻结账号：登录分流与数据导出
+
+被冻结账号没有登录态，登录必须先通过凭证再得知冻结。`SigninApiService` / `SigninWithPasskeyApiService` 在密码（含 2FA）或 Passkey 验证通过之后才返回 `e03a5f46-…` 并附带 `reason`、`suspendedUntil`、`exportToken`；凭证错误一律走原有错误，不泄露账号是否被冻结。冻结已到期（`isUserEffectivelySuspended` 为假）按正常登录处理。已登录会话在 API 层被拦截时（`YOUR_ACCOUNT_SUSPENDED`）没有凭证验证，前端只展示冻结信息，不带导出令牌，导出须重新登录验证。
+
+`exportToken` 由 `SuspendedDataExportService.issueToken` 签发，Redis 存 30 分钟，只绑定用户 id，只对 `POST /api/suspended-export` 有效，不能调用任何其他接口；每次请求还会复核账号仍在冻结中。该路由独立注册，限流 30 次/小时/IP；浏览器下载用原生表单提交（`token` 与 `options` 两个字段，`token` 字段名会被访问日志按键名遮蔽，禁止把令牌塞进别的字段名或 URL）。
+
+导出为流式 ZIP（`@zip.js/zip.js`，不落盘、不整体进内存）：`agent-sessions/`（v7 会话格式，与 `agents/sessions/export` 共用 `_export-payload.ts`）、`notes.jsonl`、`drive/`（按文件夹还原目录）、`drive-index.json`、`skipped-files.json`、`manifest.json`。网盘原件本地存储读磁盘、对象存储（OSS/S3）经 `S3Service.getObject` 带凭证流式读取；对象缺失或读取失败的文件跳过并记入 `skipped-files.json`，不中断整体导出（zip.js 会整体丢弃失败条目，已实测 ZIP 仍有效）。条目名对用户可控的文件名做净化。远程链接文件（`isLink`）没有原件，同样记入清单。
+
+未验证：真实 OSS 凭证下的大文件流式读取、数 GB 级账号的内存与耗时、浏览器真实下载与页面交互；单测覆盖令牌、范围选择、OSS 与本地读取、缺失对象跳过、路径净化与登录分流。
+
 ## 网盘对象丢失：上报 → 待审 → 管理员批量删除
 
 实现：`core/DriveMissingObjectService.ts`，判定用纯函数在 `misc/drive-missing-object.ts`。对象存储里的原图被外部删除（如云厂商审查）而 `drive_file` 行还在时，访问上报只负责"发现并核实"，**不自动删任何数据**；确认缺失的文件进入待审表 `drive_missing_object_report`，由管理员在「控制面板 → 对象存储 → 丢失文件」审查后批量删除。原则：任何无法确认的情况都不动数据，删除永远是人工动作。

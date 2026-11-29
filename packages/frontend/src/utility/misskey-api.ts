@@ -81,12 +81,14 @@ async function handleSuspendedAccount(error: { code?: string; info?: unknown }):
 	if (!$i || error.code !== 'YOUR_ACCOUNT_SUSPENDED' || handlingSuspendedAccount) return;
 	handlingSuspendedAccount = true;
 	try {
-		const [{ showSuspendedDialog }, { signout }] = await Promise.all([
-			import('@/utility/show-suspended-dialog.js'),
+		const [{ saveSuspendedState }, { signout }] = await Promise.all([
+			import('@/utility/suspended-state.js'),
 			import('@/signout.js'),
 		]);
-		await showSuspendedDialog(error.info as { reason?: string | null; suspendedUntil?: string | null } | null);
-		await signout();
+		const info = error.info as { reason?: string | null; suspendedUntil?: string | null } | null;
+		// 已登录会话被冻结：先退出，再由登出后的重载进入专用页（无导出令牌，导出须重新登录验证密码）
+		saveSuspendedState({ username: $i.username, reason: info?.reason ?? null, suspendedUntil: info?.suspendedUntil ?? null, exportToken: null });
+		await signout('/suspended');
 	} finally {
 		handlingSuspendedAccount = false;
 	}

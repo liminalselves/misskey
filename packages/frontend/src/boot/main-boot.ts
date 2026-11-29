@@ -46,6 +46,8 @@ export async function mainBoot() {
 		if (!$i) uiStyle = 'visitor';
 
 		if (window.location.pathname.startsWith('/agents/embed/')) uiStyle = 'zen';
+		// 冻结说明页：无侧栏与导航，登录前后都以同一版式展示
+		if (window.location.pathname === '/suspended') uiStyle = 'zen';
 		if (searchParams.has('zen')) uiStyle = 'zen';
 		if (uiStyle === 'deck' && prefer.s['deck.useSimpleUiForNonRootPages'] && window.location.pathname !== '/') uiStyle = 'zen';
 
