@@ -99,7 +99,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkLink from '@/components/MkLink.vue';
 import { i18n } from '@/i18n.js';
-import { instance } from '@/instance.js';
+import { fetchInstance, instance } from '@/instance.js';
 import { definePage } from '@/page.js';
 import { formatBytes } from '@/utility/app-release-notes.js';
 import { clearSuspendedState, loadSuspendedState } from '@/utility/suspended-state.js';
@@ -216,6 +216,8 @@ function backToLogin() {
 
 onMounted(() => {
 	void loadSummary();
+	// 这里是申诉入口：联系方式不能沿用最长一小时的本地缓存，管理员改过之后须立即生效
+	void fetchInstance(true).catch(() => { /* 取不到时沿用缓存里的联系方式 */ });
 });
 
 definePage(() => ({
