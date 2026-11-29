@@ -88,6 +88,19 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 `agents/_billing-logs.ts` 在 SQL 内 UNION 用量和兑换，统一筛选、稳定排序、计数和分页；PostgreSQL numeric 的原始结果显式转 number。签到治理汇总保持全历史口径，重聚合缓存 5 分钟；因此写入后汇总可能延迟，明细不借此删掉历史记录。
 
+## 智能体成就
+
+23 项 `agent*` 成就（13 普通、10 隐藏）由后端发放，实现为 `core/AgentAchievementService.ts`，判定用纯函数与常量在 `core/agent-achievements.ts`。普通与隐藏只是设计上的区分，没有标记字段：未解锁时界面一律显示「???」，成就页无需改动。名称、条件与阈值以这两个文件为准，不在此重复。
+
+- 发放一律在主流程已提交之后，以 `void service.grant(...)` 触发且不 await；该服务所有方法自己吞掉异常只记 warn，成就失败不得影响发消息、计费、审核等主流程。不回填老用户，下次触发时补发，所以老用户可能一次收到多条成就通知。
+- `AchievementService.create` 为单条条件 `UPDATE`（`achievements || 新项`，条件 `NOT achievements @> 同名项`），不再先读后写整个数组：服务端一次可能连发多项，读改写会互相覆盖。受影响行数为 0 即已持有，不再发通知。已用临时 PostgreSQL 实测：同一用户并发 20 项全部保留，同名并发 20 次只写入一次。
+- 累计类（对话 1/100/1000、生图 1/100）数 `agent_model_usage_log` 中 `usageKind` 与 `status = 'success'` 的行，而不是消息表；只在对应档位尚未持有时才计数，所有档位已持有则不查库。一次跨多个档位（老用户）按升序补发。
+- 单会话单日 100 轮、单日 5 个不同角色用 Redis 计数（`agent:achv:turns:<会话>:<日期>`、`agent:achv:chars:<用户>:<日期>`），日期与时段一律北京时间，INCR/SADD 与 EXPIRE 经 Lua 原子执行，TTL 为距次日 0 点的秒数加 1 小时余量。
+- 「弹尽粮绝」在 `AgentModelUsageService.finishLog` 扣费事务内读取扣费后余额，扣费前余额按「扣费后 + 费用」还原，仅当 **扣费前 ≥ 0.5 且扣费后 < 0.5** 才发放；注册时余额已低于阈值、余额本来就为负的用户不会触发。`nonModelUsageKinds`（签到、奖励、补偿、迁移）不参与；重复结算不触发。
+- 时段类按用户消息到达的时刻判定（LLM 调用可能跨过整点）。被外审拦截的回复、仅含内部控制指令的回复不会触发任何对话类判定；但它们的模型调用已计费并写入成功流水，所以仍计入累计数，只在下一次有效回复时据此补发档位。便签成就只在摘要真正写入且非失败状态时发放，来源消息已变化而被丢弃的摘要不算。
+- 新增成就须同步：后端 `models/UserProfile.ts` 的 `ACHIEVEMENT_TYPES`、前端 `utility/achievements.ts` 的 `ACHIEVEMENT_TYPES` 与 `ACHIEVEMENT_BADGES`、`locales/ja-JP.yml`、`zh-CN.yml`、`en-US.yml` 的 `_achievements._types`，然后 `pnpm --filter i18n generate && build`；misskey-js 联合类型日常手改 `src/autogen/types.ts` 的两处，发布前准备再按 CI 要求同步。`test/unit/AgentAchievements.ts` 会校验这几处是否齐全，漏一处即失败。
+- 单测不替代真实 Redis/PostgreSQL 与浏览器验收：成就通知文案、成就页展示未做浏览器实测。
+
 ## 正则与上游响应
 
 角色正则保留 JavaScript `gu` 语义，在 Node worker_threads 或浏览器 Worker 中按批次编译一次。后端默认 2 秒，超时抛明确 API 错误；浏览器默认 1 秒，失败回退原文，过滤完成前不闪出隐藏文本，流式更新可保留上一版已过滤文本。浏览器发送前用 `deepClone` 去除请求中的嵌套 Vue Proxy；回归测试须实际经过结构化克隆。Worker 终止会结算待处理调用，创建失败或终止后下一批重建；服务释放不得遗留 pending promise。

@@ -2306,6 +2306,91 @@ _achievements:
       title: "两个🤯"
       description: "你合成出了2个游戏里最大的Emoji"
       flavor: "大约能　装满　这些便当盒　🤯　🤯　（比划）"
+    _agentFirstChat:
+      title: "初次见面"
+      description: "第一次收到智能体的回复"
+      flavor: "你好呀，很高兴认识你。"
+    _agentChat100:
+      title: "聊开了"
+      description: "与智能体累计成功对话 100 次"
+      flavor: "话匣子打开了。"
+    _agentChat1000:
+      title: "老朋友"
+      description: "与智能体累计成功对话 1000 次"
+      flavor: "不知不觉，已经聊了这么多。"
+    _agentCharacterCreated:
+      title: "造物主"
+      description: "创建了第一个角色"
+      flavor: "从今天起，世界上多了一个 Ta。"
+    _agentCharacterPublished:
+      title: "登上广场"
+      description: "角色第一次通过审核并发布"
+    _agentStylePublished:
+      title: "文风匠"
+      description: "文风第一次通过审核并发布"
+    _agentCharacterFirstGuest:
+      title: "有客来访"
+      description: "你发布的角色第一次被他人开启会话"
+      flavor: "门铃响了。"
+    _agentImage1:
+      title: "第一张画"
+      description: "第一次成功生成图片"
+    _agentImage100:
+      title: "画廊"
+      description: "累计成功生成图片 100 张"
+      flavor: "墙上已经挂不下了。"
+    _agentProactiveFirst:
+      title: "Ta 先开口"
+      description: "第一次收到智能体主动发来的消息"
+      flavor: "原来不用每次都是我先说话。"
+    _agentCompressionSticky:
+      title: "记事本"
+      description: "第一次生成便签式长期记忆"
+      flavor: "这件事，Ta 记住了。"
+    _agentByokModel:
+      title: "自备粮草"
+      description: "第一次添加自带 Key 的模型"
+    _agentRedeemFirst:
+      title: "老板，来一份"
+      description: "第一次兑换卡密"
+      flavor: "请给我一份额度，谢谢。"
+    _agentMidnightChat:
+      title: "夜猫子"
+      description: "在北京时间凌晨 3 点到 5 点之间仍在与智能体对话"
+      flavor: "该睡了，真的。"
+    _agentNewYearChat:
+      title: "跨年第一句"
+      description: "在北京时间 1 月 1 日 0 点这一小时内与智能体对话"
+      flavor: "新的一年，第一句话是对你说的。"
+    _agentAbort:
+      title: "打断施法"
+      description: "中断了一次正在生成的回复"
+      flavor: "Ta 的话还没说完。"
+    _agentRollback:
+      title: "时光倒流"
+      description: "回滚了一次对话"
+      flavor: "刚才的事，就当没发生过。"
+    _agentOneStar:
+      title: "毒舌评审"
+      description: "给广场内容打了 1 星"
+    _agentFiveStar:
+      title: "五星好评"
+      description: "给广场内容打了 5 星"
+    _agentManyCharacters:
+      title: "雨露均沾"
+      description: "同一天内与 5 个及以上不同角色对话"
+    _agentVeteranSession:
+      title: "长情"
+      description: "在创建满 100 天的会话里继续对话"
+      flavor: "久别重逢，Ta 还记得你。"
+    _agentCreditLow:
+      title: "弹尽粮绝"
+      description: "余额因扣费跌破 0.5"
+      flavor: "该去签到了。"
+    _agentChatMarathon:
+      title: "话痨马拉松"
+      description: "在同一个会话里一天内对话满 100 轮"
+      flavor: "嗓子不累吗？"
 _role:
   new: "创建角色"
   edit: "编辑角色"

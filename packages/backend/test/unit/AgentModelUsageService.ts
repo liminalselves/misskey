@@ -33,6 +33,8 @@ type ServiceOptions = {
 	updateAffected?: number;
 	/** 事务失败（模拟 DB 故障） */
 	txError?: Error;
+	/** 扣费后事务内读到的余额；缺省为 100 */
+	balanceAfter?: number;
 };
 
 function createService(opts: ServiceOptions = {}) {
@@ -43,6 +45,11 @@ function createService(opts: ServiceOptions = {}) {
 			return { affected: opts.updateAffected ?? 1, raw: [], generatedMaps: [] };
 		}),
 		decrement: vi.fn(async () => ({ affected: 1, raw: [], generatedMaps: [] })),
+		findOne: vi.fn(async () => ({ agentCreditBalance: opts.balanceAfter ?? 100 })),
+	};
+	const achievements = {
+		onCreditDeducted: vi.fn(async () => undefined),
+		onImageGenerated: vi.fn(async () => undefined),
 	};
 	const db = {
 		transaction: vi.fn(async (cb: (em: unknown) => Promise<unknown>) => {
@@ -63,8 +70,9 @@ function createService(opts: ServiceOptions = {}) {
 		db as never,
 		{ gen: vi.fn(() => 'log-id') } as never,
 		{ getUserFacingModelCostPerCall: vi.fn(() => 1) } as never,
+		achievements as never,
 	);
-	return { service, redis, em, db, updates };
+	return { service, redis, em, db, updates, achievements };
 }
 
 function createLog(): MiAgentModelUsageLog {
@@ -100,7 +108,7 @@ describe('AgentModelUsageService report exclusions', () => {
 			getRawOne: async () => ({}),
 		};
 		const service = new AgentModelUsageService({ createQueryBuilder: () => qb } as never,
-			{} as never, {} as never, {} as never, {} as never, {} as never);
+			{} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
 		const since = new Date('2026-10-01');
 		await service.aggregateByModel({ since });
 		expect(qb.andWhere).toHaveBeenCalledTimes(1);
@@ -225,6 +233,59 @@ describe('AgentModelUsageService finishLog atomicity', () => {
 		expect(log).toMatchObject({ status: 'success', cost: 5, usedFreeQuota: false });
 	});
 
+	describe('achievement hooks', () => {
+		test('a paid call reports the balance around its own deduction', async () => {
+			const { service, achievements } = createService({ evalResult: 3, balanceAfter: 0.4 });
+			await service.finishLog(createLog(), instance, { status: 'success', costOverride: 5 });
+			expect(achievements.onCreditDeducted).toHaveBeenCalledWith('user-1', 5.4, 0.4);
+		});
+
+		test('a free-quota call deducts nothing and reports nothing', async () => {
+			const { service, achievements } = createService({ evalResult: 1 });
+			await service.finishLog(createLog(), instance, { status: 'success', costOverride: 5 });
+			expect(achievements.onCreditDeducted).not.toHaveBeenCalled();
+		});
+
+		test('a duplicate settlement reports nothing', async () => {
+			const { service, achievements } = createService({ evalResult: 3, updateAffected: 0 });
+			await service.finishLog(createLog(), instance, { status: 'success', costOverride: 5 });
+			expect(achievements.onCreditDeducted).not.toHaveBeenCalled();
+			expect(achievements.onImageGenerated).not.toHaveBeenCalled();
+		});
+
+		test('a failed call reports nothing', async () => {
+			const { service, achievements } = createService();
+			await service.finishLog(createLog(), instance, { status: 'failed', errorCode: 'X' });
+			expect(achievements.onCreditDeducted).not.toHaveBeenCalled();
+			expect(achievements.onImageGenerated).not.toHaveBeenCalled();
+		});
+
+		test('non-model credits never count', async () => {
+			const { service, achievements } = createService({ evalResult: 3, balanceAfter: 0.1 });
+			const log = { ...createLog(), usageKind: 'admin_compensation' } as MiAgentModelUsageLog;
+			await service.finishLog(log, instance, { status: 'success', costOverride: 5 });
+			expect(achievements.onCreditDeducted).not.toHaveBeenCalled();
+		});
+
+		test('a successful image generation reports once, an aborted one does not', async () => {
+			const success = createService({ evalResult: 3 });
+			await success.service.finishLog({ ...createLog(), usageKind: 'image_generation' } as MiAgentModelUsageLog, instance, { status: 'success', costOverride: 1 });
+			expect(success.achievements.onImageGenerated).toHaveBeenCalledWith('user-1');
+
+			const aborted = createService({ evalResult: 3 });
+			await aborted.service.finishLog({ ...createLog(), usageKind: 'image_generation' } as MiAgentModelUsageLog, instance, { status: 'aborted' });
+			expect(aborted.achievements.onImageGenerated).not.toHaveBeenCalled();
+		});
+
+		test('a failing achievement service cannot break settlement', async () => {
+			const { service, achievements } = createService({ evalResult: 3, balanceAfter: 0.1 });
+			achievements.onCreditDeducted.mockRejectedValueOnce(new Error('achievement down'));
+			const log = createLog();
+			await expect(service.finishLog(log, instance, { status: 'success', costOverride: 5 })).resolves.toBeUndefined();
+			expect(log.status).toBe('success');
+		});
+	});
+
 	test('failed call: no quota interaction, no charge', async () => {
 		const { service, redis, em, updates } = createService();
 
@@ -253,6 +314,7 @@ describe('AgentModelUsageService default model resolution in prechecks', () => {
 			{} as never,
 			{ gen: vi.fn(() => 'log-id') } as never,
 			realAgentService,
+				{} as never,
 		);
 		return { service, userProfilesRepository, redis };
 	}

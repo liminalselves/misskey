@@ -8,6 +8,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { AgentService } from '@/core/AgentService.js';
 import { AgentUserModelService } from '@/core/AgentUserModelService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -56,10 +57,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private agentService: AgentService,
 		private agentUserModelService: AgentUserModelService,
+		private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
-			return this.agentUserModelService.create(me.id, {
+			const created = await this.agentUserModelService.create(me.id, {
 				name: ps.name,
 				baseUrl: ps.baseUrl,
 				apiKey: ps.apiKey,
@@ -70,6 +72,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				charsPerToken: ps.charsPerToken ?? null,
 				providerId: ps.providerId ?? null,
 			});
+			void this.agentAchievementService.grant(me.id, 'agentByokModel');
+			return created;
 		});
 	}
 }

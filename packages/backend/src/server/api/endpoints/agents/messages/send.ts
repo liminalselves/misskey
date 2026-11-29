@@ -33,6 +33,7 @@ import { AgentStickerService, type AgentStickerReplyContext } from '@/core/Agent
 import { AgentExternalAuditService } from '@/core/AgentExternalAuditService.js';
 import { AgentProactiveScheduleService } from '@/core/AgentProactiveScheduleService.js';
 import { AgentMessageNotifyService } from '@/core/AgentMessageNotifyService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { buildAgentProactiveNotificationText } from '@/core/agent-proactive-notification-text.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { AGENT_IMAGE_WORLD_PROMPT } from '@/core/agent-image-presets.js';
@@ -153,6 +154,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	private agentTokenService: AgentTokenService,
 	private agentMessageNotifyService: AgentMessageNotifyService,
 	private driveFileEntityService: DriveFileEntityService,
+	private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -705,6 +707,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 
 				await this.agentModelUsageService.finishLog(usageLog, instanceMeta, { status: 'success', ...llmUsageFields });
+
+				// After the usage log settles: cumulative tiers count its successful rows.
+				// `now` is when the user's message arrived, since an LLM call can straddle an hour boundary.
+				if (hasVisibleAssistantText) {
+					void this.agentAchievementService.onChatReplied({
+						userId: me.id,
+						sessionId: session.id,
+						characterId: session.characterId,
+						sessionCreatedAt: session.createdAt,
+						at: now,
+					});
+				}
 
 				return {
 					userMessageId: userMsg.id,

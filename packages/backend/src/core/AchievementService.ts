@@ -30,16 +30,19 @@ export class AchievementService {
 
 		const date = Date.now();
 
-		const profile = await this.userProfilesRepository.findOneByOrFail({ userId: userId });
+		// fork: append in a single conditional UPDATE. Server-side triggers can grant several
+		// achievements at once; a read-modify-write of the whole array would let them overwrite each other.
+		const result = await this.userProfilesRepository.createQueryBuilder()
+			.update()
+			.set({
+				achievements: () => '"achievements" || jsonb_build_array(jsonb_build_object(\'name\', CAST(:name AS text), \'unlockedAt\', CAST(:unlockedAt AS bigint)))',
+			})
+			.where('"userId" = :userId', { userId })
+			.andWhere('NOT ("achievements" @> jsonb_build_array(jsonb_build_object(\'name\', CAST(:name AS text))))')
+			.setParameters({ name: type, unlockedAt: date })
+			.execute();
 
-		if (profile.achievements.some(a => a.name === type)) return;
-
-		await this.userProfilesRepository.update(userId, {
-			achievements: [...profile.achievements, {
-				name: type,
-				unlockedAt: date,
-			}],
-		});
+		if ((result.affected ?? 0) === 0) return;
 
 		this.notificationService.createNotification(userId, 'achievementEarned', {
 			achievement: type,

@@ -122,6 +122,7 @@ function createHarness(opts: { reply?: string; imageModelEnabled?: boolean; mode
 		afterAssistantForCompression: vi.fn<AgentCompressionMemoryService['afterAssistantForCompression']>(async () => undefined),
 	};
 	const tokenService = { resolveTokenConfigForUser: vi.fn(async () => ({ encoding: 'o200k_base', tokenMode: 'exact' })), makeCounter: vi.fn(() => (text: string) => text.length) };
+	const achievements = { grant: vi.fn(async () => undefined) };
 	const service = new AgentProactiveMessageService(
 		sessionsRepository as never,
 		messagesRepository as never,
@@ -140,9 +141,10 @@ function createHarness(opts: { reply?: string; imageModelEnabled?: boolean; mode
 		{} as never,
 		compressionMemory as never,
 		tokenService as never,
+		achievements as never,
 	);
 
-	return { service: service as unknown as ProactivePrivate, session, usage, schedules, agentService, imageService, compressionMemory, messagesRepository };
+	return { service: service as unknown as ProactivePrivate, session, usage, schedules, agentService, imageService, compressionMemory, messagesRepository, achievements };
 }
 
 describe('Proactive compression memory', () => {
@@ -176,6 +178,18 @@ describe('Proactive compression memory', () => {
 		expect(h.compressionMemory.afterAssistantForCompression).toHaveBeenCalledTimes(1);
 		expect(h.compressionMemory.afterAssistantForCompression.mock.calls[0]).toHaveLength(5);
 		expect(h.compressionMemory.afterAssistantForCompression.mock.invocationCallOrder[0]).toBeGreaterThan(h.messagesRepository.insertOne.mock.invocationCallOrder.at(1) ?? Infinity);
+	});
+
+	test('a delivered proactive message grants "agentProactiveFirst" to the session owner', async () => {
+		const h = createHarness({ reply: 'Hello first.' });
+		await h.service.processRandom(h.session);
+		expect(h.achievements.grant).toHaveBeenCalledWith(h.session.userId, 'agentProactiveFirst');
+	});
+
+	test('a failed proactive attempt grants nothing', async () => {
+		const h = createHarness();
+		await h.service.processRandom(h.session);
+		expect(h.achievements.grant).not.toHaveBeenCalled();
 	});
 
 	test('does not compress after a failed generation', async () => {

@@ -17,6 +17,7 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService } from '@/core/AgentService.js';
 import { ChatService } from '@/core/ChatService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -54,6 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private agentService: AgentService,
 		private chatService: ChatService,
+		private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -105,6 +107,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				await this.agentMessageNotifyService.reconcileUnreadMessages(me.id, ps.sessionId);
 				this.agentMessageNotifyService.publishSessionMessagesChanged(me.id, ps.sessionId, 'changed');
+				if (result.deletedCount > 0) void this.agentAchievementService.grant(me.id, 'agentRollback');
 				return result;
 		});
 	}

@@ -2328,6 +2328,91 @@ _achievements:
       title: "ダブル🤯"
       description: "バブルゲームで最も大きいモノを2つ同時に出した"
       flavor: "これくらいの　おべんとばこに　🤯　🤯　ちょっとつめて"
+    _agentFirstChat:
+      title: "はじめまして"
+      description: "エージェントから初めて返信を受け取った"
+      flavor: "こんにちは、会えてうれしいです。"
+    _agentChat100:
+      title: "話が弾む"
+      description: "エージェントとの会話が累計100回成功した"
+      flavor: "おしゃべりに火がついた。"
+    _agentChat1000:
+      title: "古い友だち"
+      description: "エージェントとの会話が累計1000回成功した"
+      flavor: "気づけば、こんなに話していた。"
+    _agentCharacterCreated:
+      title: "創造主"
+      description: "初めてキャラクターを作成した"
+      flavor: "今日から、この世界にもうひとり増えた。"
+    _agentCharacterPublished:
+      title: "広場デビュー"
+      description: "キャラクターが初めて審査を通過して公開された"
+    _agentStylePublished:
+      title: "文体の匠"
+      description: "文体が初めて審査を通過して公開された"
+    _agentCharacterFirstGuest:
+      title: "お客さま"
+      description: "公開したキャラクターと、初めて他のユーザーが会話を始めた"
+      flavor: "呼び鈴が鳴った。"
+    _agentImage1:
+      title: "最初の一枚"
+      description: "初めて画像の生成に成功した"
+    _agentImage100:
+      title: "ギャラリー"
+      description: "画像の生成が累計100枚成功した"
+      flavor: "もう壁に飾りきれない。"
+    _agentProactiveFirst:
+      title: "向こうから話しかけてきた"
+      description: "エージェントから初めて自発的なメッセージを受け取った"
+      flavor: "毎回こっちから話さなくてもよかったんだ。"
+    _agentCompressionSticky:
+      title: "メモ帳"
+      description: "付箋形式の長期記憶を初めて生成した"
+      flavor: "このことは、ちゃんと覚えてくれた。"
+    _agentByokModel:
+      title: "持ち込み歓迎"
+      description: "自分のキーを使うモデルを初めて追加した"
+    _agentRedeemFirst:
+      title: "ひとつください"
+      description: "初めてコードを引き換えた"
+      flavor: "クレジットをひとつ、お願いします。"
+    _agentMidnightChat:
+      title: "夜更かしさん"
+      description: "北京時間の午前3時から5時の間にエージェントと会話していた"
+      flavor: "もう寝よう、ほんとうに。"
+    _agentNewYearChat:
+      title: "年またぎの一言"
+      description: "北京時間の1月1日0時台にエージェントと会話した"
+      flavor: "新しい年の最初のひとことは、あなたに。"
+    _agentAbort:
+      title: "詠唱中断"
+      description: "生成中の返信を中断した"
+      flavor: "まだ話の途中だったのに。"
+    _agentRollback:
+      title: "時間よ戻れ"
+      description: "会話を巻き戻した"
+      flavor: "さっきのことは、なかったことに。"
+    _agentOneStar:
+      title: "辛口レビュアー"
+      description: "広場のコンテンツに星1つをつけた"
+    _agentFiveStar:
+      title: "星5つの絶賛"
+      description: "広場のコンテンツに星5つをつけた"
+    _agentManyCharacters:
+      title: "みんなと仲良く"
+      description: "同じ日に5人以上の別々のキャラクターと会話した"
+    _agentVeteranSession:
+      title: "変わらぬ縁"
+      description: "作成から100日経ったセッションで会話を続けた"
+      flavor: "久しぶり、覚えていてくれたんだね。"
+    _agentCreditLow:
+      title: "弾切れ"
+      description: "料金の差し引きで残高が0.5を下回った"
+      flavor: "そろそろチェックインしよう。"
+    _agentChatMarathon:
+      title: "おしゃべりマラソン"
+      description: "ひとつのセッションで1日に100往復会話した"
+      flavor: "喉は疲れないの？"
 
 _role:
   new: "ロールの作成"

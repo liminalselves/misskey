@@ -10,6 +10,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService } from '@/core/AgentService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -52,6 +53,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private agentSessionsRepository: AgentSessionsRepository,
 
 		private agentService: AgentService,
+		private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -60,6 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'fdb17c96-1d40-43e0-8bb3-a69a57db4a71' });
 			}
 			const aborted = this.agentService.abortPending(session.id, ps.clientRequestId);
+			if (aborted) void this.agentAchievementService.grant(me.id, 'agentAbort');
 			return { aborted };
 		});
 	}

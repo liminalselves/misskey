@@ -2283,6 +2283,91 @@ _achievements:
       title: "Double🤯"
       description: "Two of the biggest objects in the bubble game at the same time"
       flavor: "You can fill a lunch box like this 🤯 🤯 a bit."
+    _agentFirstChat:
+      title: "Nice to Meet You"
+      description: "Received a reply from an agent for the first time"
+      flavor: "Hello there, so glad to meet you."
+    _agentChat100:
+      title: "Warming Up"
+      description: "Had 100 successful conversations with agents"
+      flavor: "The conversation is flowing."
+    _agentChat1000:
+      title: "Old Friend"
+      description: "Had 1000 successful conversations with agents"
+      flavor: "Before you knew it, you'd talked this much."
+    _agentCharacterCreated:
+      title: "Creator"
+      description: "Created your first character"
+      flavor: "From today, there's one more of them in the world."
+    _agentCharacterPublished:
+      title: "On the Plaza"
+      description: "A character passed review and was published for the first time"
+    _agentStylePublished:
+      title: "Stylist"
+      description: "A dialogue style passed review and was published for the first time"
+    _agentCharacterFirstGuest:
+      title: "Visitor"
+      description: "Someone else started a session with a character you published, for the first time"
+      flavor: "The doorbell rang."
+    _agentImage1:
+      title: "First Painting"
+      description: "Generated an image successfully for the first time"
+    _agentImage100:
+      title: "Gallery"
+      description: "Generated 100 images successfully"
+      flavor: "The walls are full."
+    _agentProactiveFirst:
+      title: "They Spoke First"
+      description: "Received a proactive message from an agent for the first time"
+      flavor: "Turns out it doesn't always have to be me who starts."
+    _agentCompressionSticky:
+      title: "Notepad"
+      description: "Generated a sticky-note long-term memory for the first time"
+      flavor: "They've remembered this one."
+    _agentByokModel:
+      title: "Bring Your Own"
+      description: "Added a model that uses your own key for the first time"
+    _agentRedeemFirst:
+      title: "One Order, Please"
+      description: "Redeemed a code for the first time"
+      flavor: "One serving of credit, please."
+    _agentMidnightChat:
+      title: "Night Owl"
+      description: "Was still chatting with an agent between 3 and 5 a.m. Beijing time"
+      flavor: "Time for bed. Really."
+    _agentNewYearChat:
+      title: "First Words of the Year"
+      description: "Chatted with an agent during the first hour of January 1st, Beijing time"
+      flavor: "The first words of the new year were for you."
+    _agentAbort:
+      title: "Spell Interrupted"
+      description: "Interrupted a reply that was being generated"
+      flavor: "They hadn't finished talking."
+    _agentRollback:
+      title: "Turn Back Time"
+      description: "Rolled back a conversation"
+      flavor: "Let's pretend that never happened."
+    _agentOneStar:
+      title: "Sharp Tongue"
+      description: "Gave a plaza item 1 star"
+    _agentFiveStar:
+      title: "Five-Star Praise"
+      description: "Gave a plaza item 5 stars"
+    _agentManyCharacters:
+      title: "Spreading the Love"
+      description: "Chatted with 5 or more different characters in one day"
+    _agentVeteranSession:
+      title: "Long-Standing Bond"
+      description: "Kept chatting in a session that is over 100 days old"
+      flavor: "Long time no see. They still remember you."
+    _agentCreditLow:
+      title: "Out of Ammo"
+      description: "Your balance dropped below 0.5 after a charge"
+      flavor: "Time to check in."
+    _agentChatMarathon:
+      title: "Chatterbox Marathon"
+      description: "Exchanged 100 rounds in one session in a single day"
+      flavor: "Aren't you tired of talking?"
 _role:
   new: "New role"
   edit: "Edit role"

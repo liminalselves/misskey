@@ -28,7 +28,7 @@ function sticky(id: string, summaryText: string, sortIndex = 1, patch: Partial<M
 
 function memoryService() {
 	return new AgentCompressionMemoryService({} as never, {} as never, {} as never,
-		{} as never, {} as never, new AgentTokenService());
+		{} as never, {} as never, new AgentTokenService(), {} as never);
 }
 
 function message(id: string, content: string, index: number): CompressionScanRow {
@@ -144,7 +144,7 @@ function compressionHarness(rows: CompressionScanRow[], currentRows: Compression
 		formatMessageForLlmHistory: format, newId: () => 'sticky1',
 	} as never, {
 		canAffordModelCall: async () => true, startLog: async () => ({}), finishLog: async () => {},
-	} as never, {} as never);
+	} as never, {} as never, { grant: async () => {} } as never);
 	vi.spyOn(service, 'reconcileStickyStates').mockResolvedValue(undefined);
 	const sidecar = { dMap: new Map(rows.map((m, i) => [m.id, 95 - i])), hSend: 100, t1: 80, t2: 90 };
 	const session = { id: 's1', agentLongMemoryProvider: 'compression', timeAwarenessEnabled: true } as MiAgentSession;

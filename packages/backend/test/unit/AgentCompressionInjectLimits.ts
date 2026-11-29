@@ -34,7 +34,7 @@ function memoryService() {
 	return new AgentCompressionMemoryService({} as never, {} as never, {} as never, {
 		resolveModelConnectionForUser: async () => ({ maxContextTokens: 32000, maxOutputTokensPerCall: 2048 }),
 		buildSystemPrompt: () => '', buildBudgetWorldbookEntries: () => [], buildLatestUserDirectiveBlock: () => '', normalizeRules: () => [], resolveActiveRules: () => [],
-	} as never, {} as never, tokens);
+	} as never, {} as never, tokens, {} as never);
 }
 
 function updateMetaEndpoint() {

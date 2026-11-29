@@ -8998,6 +8998,300 @@ export interface Locale extends ILocale {
                  */
                 "flavor": string;
             };
+            "_agentFirstChat": {
+                /**
+                 * はじめまして
+                 */
+                "title": string;
+                /**
+                 * エージェントから初めて返信を受け取った
+                 */
+                "description": string;
+                /**
+                 * こんにちは、会えてうれしいです。
+                 */
+                "flavor": string;
+            };
+            "_agentChat100": {
+                /**
+                 * 話が弾む
+                 */
+                "title": string;
+                /**
+                 * エージェントとの会話が累計100回成功した
+                 */
+                "description": string;
+                /**
+                 * おしゃべりに火がついた。
+                 */
+                "flavor": string;
+            };
+            "_agentChat1000": {
+                /**
+                 * 古い友だち
+                 */
+                "title": string;
+                /**
+                 * エージェントとの会話が累計1000回成功した
+                 */
+                "description": string;
+                /**
+                 * 気づけば、こんなに話していた。
+                 */
+                "flavor": string;
+            };
+            "_agentCharacterCreated": {
+                /**
+                 * 創造主
+                 */
+                "title": string;
+                /**
+                 * 初めてキャラクターを作成した
+                 */
+                "description": string;
+                /**
+                 * 今日から、この世界にもうひとり増えた。
+                 */
+                "flavor": string;
+            };
+            "_agentCharacterPublished": {
+                /**
+                 * 広場デビュー
+                 */
+                "title": string;
+                /**
+                 * キャラクターが初めて審査を通過して公開された
+                 */
+                "description": string;
+            };
+            "_agentStylePublished": {
+                /**
+                 * 文体の匠
+                 */
+                "title": string;
+                /**
+                 * 文体が初めて審査を通過して公開された
+                 */
+                "description": string;
+            };
+            "_agentCharacterFirstGuest": {
+                /**
+                 * お客さま
+                 */
+                "title": string;
+                /**
+                 * 公開したキャラクターと、初めて他のユーザーが会話を始めた
+                 */
+                "description": string;
+                /**
+                 * 呼び鈴が鳴った。
+                 */
+                "flavor": string;
+            };
+            "_agentImage1": {
+                /**
+                 * 最初の一枚
+                 */
+                "title": string;
+                /**
+                 * 初めて画像の生成に成功した
+                 */
+                "description": string;
+            };
+            "_agentImage100": {
+                /**
+                 * ギャラリー
+                 */
+                "title": string;
+                /**
+                 * 画像の生成が累計100枚成功した
+                 */
+                "description": string;
+                /**
+                 * もう壁に飾りきれない。
+                 */
+                "flavor": string;
+            };
+            "_agentProactiveFirst": {
+                /**
+                 * 向こうから話しかけてきた
+                 */
+                "title": string;
+                /**
+                 * エージェントから初めて自発的なメッセージを受け取った
+                 */
+                "description": string;
+                /**
+                 * 毎回こっちから話さなくてもよかったんだ。
+                 */
+                "flavor": string;
+            };
+            "_agentCompressionSticky": {
+                /**
+                 * メモ帳
+                 */
+                "title": string;
+                /**
+                 * 付箋形式の長期記憶を初めて生成した
+                 */
+                "description": string;
+                /**
+                 * このことは、ちゃんと覚えてくれた。
+                 */
+                "flavor": string;
+            };
+            "_agentByokModel": {
+                /**
+                 * 持ち込み歓迎
+                 */
+                "title": string;
+                /**
+                 * 自分のキーを使うモデルを初めて追加した
+                 */
+                "description": string;
+            };
+            "_agentRedeemFirst": {
+                /**
+                 * ひとつください
+                 */
+                "title": string;
+                /**
+                 * 初めてコードを引き換えた
+                 */
+                "description": string;
+                /**
+                 * クレジットをひとつ、お願いします。
+                 */
+                "flavor": string;
+            };
+            "_agentMidnightChat": {
+                /**
+                 * 夜更かしさん
+                 */
+                "title": string;
+                /**
+                 * 北京時間の午前3時から5時の間にエージェントと会話していた
+                 */
+                "description": string;
+                /**
+                 * もう寝よう、ほんとうに。
+                 */
+                "flavor": string;
+            };
+            "_agentNewYearChat": {
+                /**
+                 * 年またぎの一言
+                 */
+                "title": string;
+                /**
+                 * 北京時間の1月1日0時台にエージェントと会話した
+                 */
+                "description": string;
+                /**
+                 * 新しい年の最初のひとことは、あなたに。
+                 */
+                "flavor": string;
+            };
+            "_agentAbort": {
+                /**
+                 * 詠唱中断
+                 */
+                "title": string;
+                /**
+                 * 生成中の返信を中断した
+                 */
+                "description": string;
+                /**
+                 * まだ話の途中だったのに。
+                 */
+                "flavor": string;
+            };
+            "_agentRollback": {
+                /**
+                 * 時間よ戻れ
+                 */
+                "title": string;
+                /**
+                 * 会話を巻き戻した
+                 */
+                "description": string;
+                /**
+                 * さっきのことは、なかったことに。
+                 */
+                "flavor": string;
+            };
+            "_agentOneStar": {
+                /**
+                 * 辛口レビュアー
+                 */
+                "title": string;
+                /**
+                 * 広場のコンテンツに星1つをつけた
+                 */
+                "description": string;
+            };
+            "_agentFiveStar": {
+                /**
+                 * 星5つの絶賛
+                 */
+                "title": string;
+                /**
+                 * 広場のコンテンツに星5つをつけた
+                 */
+                "description": string;
+            };
+            "_agentManyCharacters": {
+                /**
+                 * みんなと仲良く
+                 */
+                "title": string;
+                /**
+                 * 同じ日に5人以上の別々のキャラクターと会話した
+                 */
+                "description": string;
+            };
+            "_agentVeteranSession": {
+                /**
+                 * 変わらぬ縁
+                 */
+                "title": string;
+                /**
+                 * 作成から100日経ったセッションで会話を続けた
+                 */
+                "description": string;
+                /**
+                 * 久しぶり、覚えていてくれたんだね。
+                 */
+                "flavor": string;
+            };
+            "_agentCreditLow": {
+                /**
+                 * 弾切れ
+                 */
+                "title": string;
+                /**
+                 * 料金の差し引きで残高が0.5を下回った
+                 */
+                "description": string;
+                /**
+                 * そろそろチェックインしよう。
+                 */
+                "flavor": string;
+            };
+            "_agentChatMarathon": {
+                /**
+                 * おしゃべりマラソン
+                 */
+                "title": string;
+                /**
+                 * ひとつのセッションで1日に100往復会話した
+                 */
+                "description": string;
+                /**
+                 * 喉は疲れないの？
+                 */
+                "flavor": string;
+            };
         };
     };
     "_role": {
