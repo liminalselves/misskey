@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { mainRouter } from '@/router.js';
-
 /**
  * 冻结详情在登录流程与 /suspended 页之间传递。导出令牌是短期凭证，只放 sessionStorage
  * （关闭标签页即失效），不写进 URL，避免进入历史记录与访问日志。
@@ -58,5 +56,6 @@ export function openSuspendedPage(info: Partial<Omit<SuspendedState, 'username'>
 		suspendedUntil: info?.suspendedUntil ?? null,
 		exportToken: info?.exportToken ?? null,
 	});
-	mainRouter.push('/suspended');
+	// 整页跳转：站内路由仍在访客外壳里，会多出「新用户注册」顶栏；冻结页应始终是独立的简洁版式
+	window.location.assign('/suspended');
 }

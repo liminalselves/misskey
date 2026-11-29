@@ -9964,6 +9964,10 @@ export interface Locale extends ILocale {
          */
         "exportSessionsCount": ParameterizedString<"count">;
         /**
+         * {count} 件
+         */
+        "exportNotesCount": ParameterizedString<"count">;
+        /**
          * {count} メッセージ
          */
         "exportMessages": ParameterizedString<"count">;
@@ -10000,7 +10004,7 @@ export interface Locale extends ILocale {
          */
         "exportFailed": string;
         /**
-         * エクスポートには、ログイン時のパスワード確認が必要です。
+         * データをエクスポートするには本人確認が必要です。ログイン画面に戻り、パスワード（設定している場合は認証コードまたはパスキーも）を入力してください。
          */
         "exportNoSession": string;
         /**

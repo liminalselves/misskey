@@ -32,7 +32,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			key="password"
 			ref="passwordPageEl"
 
-			:user="userInfo!"
+			:user="userInfo"
+			:username="typedUsername"
 			:needCaptcha="needCaptcha"
 
 			@passwordSubmitted="onPasswordSubmitted"
@@ -106,6 +107,8 @@ const passwordPageEl = useTemplateRef('passwordPageEl');
 const needCaptcha = ref(false);
 
 const userInfo = ref<null | Misskey.entities.UserDetailed>(null);
+// users/show 对被冻结用户返回「不存在」，userInfo 因此可能为空；登录仍要凭输入的用户名继续
+const typedUsername = ref('');
 const password = ref('');
 
 //#region Passkey Passwordless
@@ -144,9 +147,9 @@ function onPasskeyDone(credential: AuthenticationResponseJSON): void {
 			emit('login', res.signinResponse);
 			onLoginSucceeded(res.signinResponse);
 		}).catch(onSigninApiError);
-	} else if (userInfo.value != null) {
+	} else if (typedUsername.value !== '') {
 		tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: password.value,
 			credential: credential,
 		});
@@ -160,6 +163,7 @@ function onUseTotp(): void {
 
 async function onUsernameSubmitted(username: string) {
 	waiting.value = true;
+	typedUsername.value = username;
 
 	userInfo.value = await misskeyApi('users/show', {
 		username,
@@ -174,17 +178,9 @@ async function onPasswordSubmitted(pw: PwResponse) {
 	waiting.value = true;
 	password.value = pw.password;
 
-	if (userInfo.value == null) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
+	{
 		await tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: pw.password,
 			'hcaptcha-response': pw.captcha.hCaptchaResponse,
 			'm-captcha-response': pw.captcha.mCaptchaResponse,
@@ -199,17 +195,9 @@ async function onPasswordSubmitted(pw: PwResponse) {
 async function onTotpSubmitted(token: string) {
 	waiting.value = true;
 
-	if (userInfo.value == null) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
+	{
 		await tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: password.value,
 			token,
 		});
@@ -387,6 +375,7 @@ onBeforeUnmount(() => {
 	password.value = '';
 	needCaptcha.value = false;
 	userInfo.value = null;
+	typedUsername.value = '';
 });
 </script>
 

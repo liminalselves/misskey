@@ -33,6 +33,7 @@ import { isBirthday } from '@/utility/is-birthday.js';
 import { initEmbeddedShell } from '@/utility/embedded-shell.js';
 import { isEmbeddedAppShell } from '@/utility/is-embedded-app-shell.js';
 import { signout } from '@/signout.js';
+import { saveSuspendedState } from '@/utility/suspended-state.js';
 
 export async function mainBoot() {
 	// 嵌入式壳（App WebView）协议：需先于 common()（首个 applyTheme）安装，
@@ -355,7 +356,17 @@ export async function mainBoot() {
 				updateCurrentAccount(i);
 			});
 
+			// 在线时被冻结：令牌随即被重置，随后的 myTokenRegenerated 只会让客户端回首页，
+			// 因此先接住冻结详情，并让登出后的落点是冻结说明页
+			let suspendedRedirect = false;
+			main.on('mySuspended', info => {
+				suspendedRedirect = true;
+				saveSuspendedState({ username: $i?.username ?? null, reason: info.reason, suspendedUntil: info.suspendedUntil, exportToken: null });
+				void signout('/suspended');
+			});
+
 			main.on('myTokenRegenerated', () => {
+				if (suspendedRedirect) return;
 				void signout();
 			});
 

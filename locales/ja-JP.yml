@@ -2595,6 +2595,7 @@ _suspendedPage:
   exportSessions: "エージェントの会話"
   exportSessionsAll: "すべての会話"
   exportSessionsCount: "{count} 件"
+  exportNotesCount: "{count} 件"
   exportMessages: "{count} メッセージ"
   exportNotes: "自分のノート"
   exportDrive: "ドライブのファイル"
@@ -2604,7 +2605,7 @@ _suspendedPage:
   exportPreparing: "準備しています…"
   exportExpired: "認証の有効期限が切れました。もう一度ログインしてパスワードを確認してください。"
   exportFailed: "エクスポートに失敗しました。時間をおいてもう一度お試しください。"
-  exportNoSession: "エクスポートには、ログイン時のパスワード確認が必要です。"
+  exportNoSession: "データをエクスポートするには本人確認が必要です。ログイン画面に戻り、パスワード（設定している場合は認証コードまたはパスキーも）を入力してください。"
   backToLogin: "ログイン画面に戻る"
 _gallery:
   my: "自分の投稿"

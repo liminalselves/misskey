@@ -59,16 +59,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<input v-model="allSessions" type="checkbox">
 								<span>{{ i18n.ts._suspendedPage.exportSessionsAll }}</span>
 							</label>
-							<label v-for="s in summary.sessions" :key="s.id" :class="$style.sessionRow">
-								<input v-model="selectedSessionIds" type="checkbox" :value="s.id" :disabled="allSessions">
-								<span :class="$style.sessionName">{{ s.name }}</span>
-								<span :class="$style.sessionMeta">{{ i18n.tsx._suspendedPage.exportMessages({ count: s.messageCount }) }}</span>
-							</label>
+							<template v-if="!allSessions">
+								<label v-for="s in summary.sessions" :key="s.id" :class="$style.sessionRow">
+									<input v-model="selectedSessionIds" type="checkbox" :value="s.id">
+									<span :class="$style.sessionName">{{ s.name }}</span>
+									<span :class="$style.sessionMeta">{{ i18n.tsx._suspendedPage.exportMessages({ count: s.messageCount }) }}</span>
+								</label>
+							</template>
 						</div>
 					</div>
 					<MkSwitch v-model="pickNotes" :disabled="summary.noteCount === 0">
 						<template #label>{{ i18n.ts._suspendedPage.exportNotes }}</template>
-						<template #caption>{{ i18n.tsx._suspendedPage.exportSessionsCount({ count: summary.noteCount }) }}</template>
+						<template #caption>{{ i18n.tsx._suspendedPage.exportNotesCount({ count: summary.noteCount }) }}</template>
 					</MkSwitch>
 					<MkSwitch v-model="pickDrive" :disabled="summary.driveFileCount === 0">
 						<template #label>{{ i18n.ts._suspendedPage.exportDrive }}</template>
@@ -99,7 +101,6 @@ import MkLink from '@/components/MkLink.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { definePage } from '@/page.js';
-import { mainRouter } from '@/router.js';
 import { formatBytes } from '@/utility/app-release-notes.js';
 import { clearSuspendedState, loadSuspendedState } from '@/utility/suspended-state.js';
 
@@ -210,7 +211,7 @@ async function startExport() {
 
 function backToLogin() {
 	clearSuspendedState();
-	mainRouter.push('/');
+	window.location.assign('/');
 }
 
 onMounted(() => {
