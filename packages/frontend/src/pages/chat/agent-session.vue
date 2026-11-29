@@ -773,9 +773,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
 							</button>
 						</div>
-						<MkInput v-if="agentModels.length > 0 || visionModels.length > 0" v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
-							<template #prefix><i class="ti ti-search"></i></template>
-						</MkInput>
+						<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
+							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+								<template #prefix><i class="ti ti-search"></i></template>
+							</MkInput>
+							<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
+								<template #prefix><i class="ti ti-arrows-sort"></i></template>
+							</MkSelect>
+						</div>
 						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
 								<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
 								<div :class="$style.modelHeroSummary">
@@ -1990,7 +1995,100 @@ function matchesModelSearch(m: { name: string; description?: string | null; grou
 	return tokens.every(t => haystack.includes(t));
 }
 
-/** 按当前分组筛选并经搜索过滤后的模型列表 */
+type ModelSortKey = 'default' | 'priceAsc' | 'priceDesc' | 'successDesc' | 'contextDesc' | 'outputDesc';
+
+const chatModelSortItems: MkSelectItem[] = [
+	{ value: 'default', label: '默认顺序' },
+	{ value: 'priceAsc', label: '价格：低到高' },
+	{ value: 'priceDesc', label: '价格：高到低' },
+	{ value: 'successDesc', label: '成功率：高到低' },
+	{ value: 'contextDesc', label: '上下文：大到小' },
+	{ value: 'outputDesc', label: '单次输出：大到小' },
+];
+const visionModelSortItems: MkSelectItem[] = chatModelSortItems.slice(0, 4);
+
+const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
+const modelSortKeys = new Set<string>(chatModelSortItems.map(i => (i as { value: string }).value));
+
+/** 排序偏好随浏览器记忆；存储值失效时回到默认顺序 */
+function loadModelSortKey(): ModelSortKey {
+	try {
+		const raw = window.localStorage.getItem(MODEL_SORT_STORAGE_KEY);
+		if (raw != null && modelSortKeys.has(raw)) return raw as ModelSortKey;
+	} catch {
+		// 存储不可用时按默认处理
+	}
+	return 'default';
+}
+
+const modelSortKey = ref<ModelSortKey>(loadModelSortKey());
+watch(modelSortKey, v => {
+	try {
+		window.localStorage.setItem(MODEL_SORT_STORAGE_KEY, v);
+	} catch {
+		// 偏好只是便利，写失败不影响使用
+	}
+});
+
+/**
+ * 价格排序键：先按次计费（单次点数，免费=0），按量计费的模型单价口径不同、无法与单次点数直接比较，
+ * 一律排在按次之后，彼此按每百万输出 token 单价比较。
+ */
+function modelPriceRank(m: { billingMode?: 'per_call' | 'usage'; costPerCall: number; pricePerMillionOutputTokens?: number }): [number, number] {
+	if (m.billingMode === 'usage') return [1, Number(m.pricePerMillionOutputTokens ?? 0) || 0];
+	return [0, Number(m.costPerCall) || 0];
+}
+
+/** 近 1 小时成功率；没有调用数据返回 null（无论升降序都排在最后） */
+function modelSuccessRatio(id: string): { rate: number; total: number } | null {
+	const r = (modelSuccessRates.value as Partial<Record<string, { success: number; total: number }>>)[id];
+	if (r == null || r.total <= 0) return null;
+	return { rate: r.success / r.total, total: r.total };
+}
+
+/** 当前视图实际生效的排序键：识图视图没有上下文/输出两个维度，对话专属键在其中按默认顺序处理 */
+const effectiveModelSortKey = computed<ModelSortKey>({
+	get: () => activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')
+		? 'default'
+		: modelSortKey.value,
+	set: v => { modelSortKey.value = v; },
+});
+
+/** 稳定排序；默认顺序保持后端/分组给出的原序 */
+function sortModels<T extends { id: string; costPerCall: number; billingMode?: 'per_call' | 'usage'; pricePerMillionOutputTokens?: number; maxContextTokens?: number; maxOutputTokensPerCall?: number }>(list: T[]): T[] {
+	const key = effectiveModelSortKey.value;
+	if (key === 'default') return list;
+	const sorted = [...list];
+	switch (key) {
+		case 'priceAsc':
+		case 'priceDesc': {
+			const dir = key === 'priceAsc' ? 1 : -1;
+			sorted.sort((a, b) => {
+				const [ga, pa] = modelPriceRank(a);
+				const [gb, pb] = modelPriceRank(b);
+				return ga !== gb ? (ga - gb) * dir : (pa - pb) * dir;
+			});
+			break;
+		}
+		case 'successDesc':
+			sorted.sort((a, b) => {
+				const ra = modelSuccessRatio(a.id);
+				const rb = modelSuccessRatio(b.id);
+				if (ra == null || rb == null) return ra == null ? (rb == null ? 0 : 1) : -1;
+				return rb.rate - ra.rate || rb.total - ra.total;
+			});
+			break;
+		case 'contextDesc':
+			sorted.sort((a, b) => (Number(b.maxContextTokens) || 0) - (Number(a.maxContextTokens) || 0));
+			break;
+		case 'outputDesc':
+			sorted.sort((a, b) => (Number(b.maxOutputTokensPerCall) || 0) - (Number(a.maxOutputTokensPerCall) || 0));
+			break;
+	}
+	return sorted;
+}
+
+/** 按当前分组筛选、搜索过滤并排序后的模型列表 */
 const visibleAgentModels = computed(() => {
 	const models = agentModels.value;
 	const grouped = modelGroupFilter.value === '__all__'
@@ -1998,10 +2096,10 @@ const visibleAgentModels = computed(() => {
 		: modelGroupFilter.value === '__none__'
 			? models.filter(m => !m.group)
 			: models.filter(m => m.group === modelGroupFilter.value);
-	return grouped.filter(matchesModelSearch);
+	return sortModels(grouped.filter(matchesModelSearch));
 });
 
-const visibleVisionModels = computed(() => visionModels.value.filter(matchesModelSearch));
+const visibleVisionModels = computed(() => sortModels(visionModels.value.filter(matchesModelSearch)));
 
 /** 上报模型异常：对话框内可选对话 + 绘图全部模型 */
 function openModelReportDialog() {
@@ -5967,8 +6065,27 @@ async function onAbortRequest() {
 	flex-shrink: 0;
 }
 
+/* 模型 tab 工具栏：搜索 + 排序并排，窄屏自动换行；吸顶便于长列表里随时改条件 */
+.modelToolbar {
+	position: sticky;
+	top: var(--MI-stickyTop, 0px);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 0;
+	background: var(--MI_THEME-bg);
+}
+
 .modelSearchInput {
+	flex: 1 1 220px;
 	min-width: 0;
+}
+
+.modelSortSelect {
+	flex: 0 1 200px;
+	min-width: 150px;
 }
 
 .drawFieldRow {
