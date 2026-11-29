@@ -74,7 +74,7 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 `ChatService`、`AgentMessageNotifyService` 使用 Redis MULTI 同步 marker、firstUnread、count 与聚合集合。read-all 只移除本次读取的集合成员，不能删除整个集合，以免抹掉并发的新对话。
 
-删消息后通过 `misc/reconcile-unread.ts` 重查仍存在的未读消息，用 Lua 对三个 Redis 快照值做 compare-and-set；被新消息或已读操作改变则重试。缺少旧数据的 first/count 时保留未知计数，不虚构已读状态。会话删除清除该会话三键及集合成员。前端先抓未读快照再发 read，审查模式不发 read；前端协议仍以项目规范的未读章节为准。
+删消息后通过 `misc/reconcile-unread.ts` 重查仍存在的未读消息，用 Lua 对三个 Redis 快照值做 compare-and-set；被新消息或已读操作改变则重试。缺少旧数据的 first/count 时保留未知计数，不虚构已读状态。会话删除清除该会话三键及集合成员；空会话清理任务、账号级联删除等绕过 `readAgentMessages` 的路径会留下孤儿标记，`hasUnreadAgentMessages`（导航栏黄点）与 `agents/sessions/list-mine` 首页经 `pruneOrphanUnread` 按会话是否存在自愈并广播 `agentRead`。前端先抓未读快照再发 read，审查模式不发 read；前端协议仍以项目规范的未读章节为准。
 
 ## 额度与签到
 

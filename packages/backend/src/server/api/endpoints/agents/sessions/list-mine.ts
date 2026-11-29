@@ -125,6 +125,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const avatarPacked = avatarIds.length > 0
 				? await this.driveFileEntityService.packManyByIdsMap(avatarIds, {})
 				: new Map();
+			// 首页顺带清孤儿未读标记；已打开的客户端靠 agentRead 同步导航栏黄点
+			if (ps.untilId == null && await this.agentMessageNotifyService.pruneOrphanUnread(me.id) > 0) {
+				await this.agentMessageNotifyService.emitAgentRead(me.id);
+			}
 			const unreadCounts = await this.agentMessageNotifyService.unreadCountMap(me.id);
 
 			return rows.map(r => {
