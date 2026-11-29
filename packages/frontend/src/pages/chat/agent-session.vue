@@ -773,8 +773,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
 							</button>
 						</div>
+						<MkInput v-if="agentModels.length > 0 || visionModels.length > 0" v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+							<template #prefix><i class="ti ti-search"></i></template>
+						</MkInput>
 						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
-							<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
 								<div :class="$style.modelHeroSummary">
 									<span :class="$style.modelHeroSummaryItem">
 										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
@@ -786,9 +789,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</span>
 								</div>
 							</div>
-							<div :class="$style.selectCardList">
-								<div
-									v-for="m in visionModels"
+								<MkInfo v-if="visibleVisionModels.length === 0">没有匹配的模型</MkInfo>
+								<div :class="$style.selectCardList">
+									<div
+										v-for="m in visibleVisionModels"
 									:key="m.id"
 									v-panel
 									:class="[$style.selectCard, $style.modelSelectCard, visionModelSelectionId === m.id ? $style.selectCardActive : '']"
@@ -881,6 +885,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<i class="ti ti-flag"></i> 上报异常
 							</MkButton>
 						</div>
+						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
 						<div :class="$style.selectCardList">
 							<div
 								v-for="m in visibleAgentModels"
@@ -1974,13 +1979,29 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 	return tabs;
 });
 
-/** 按当前分组筛选后的模型列表 */
+/** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
+const modelSearch = ref('');
+
+/** 空白分词，每个词都须命中名称、简介或分组（不区分大小写） */
+function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
+	const tokens = modelSearch.value.toLowerCase().split(/\s+/).filter(t => t !== '');
+	if (tokens.length === 0) return true;
+	const haystack = `${m.name}\n${m.description ?? ''}\n${m.group ?? ''}`.toLowerCase();
+	return tokens.every(t => haystack.includes(t));
+}
+
+/** 按当前分组筛选并经搜索过滤后的模型列表 */
 const visibleAgentModels = computed(() => {
 	const models = agentModels.value;
-	if (modelGroupFilter.value === '__all__') return models;
-	if (modelGroupFilter.value === '__none__') return models.filter(m => !m.group);
-	return models.filter(m => m.group === modelGroupFilter.value);
+	const grouped = modelGroupFilter.value === '__all__'
+		? models
+		: modelGroupFilter.value === '__none__'
+			? models.filter(m => !m.group)
+			: models.filter(m => m.group === modelGroupFilter.value);
+	return grouped.filter(matchesModelSearch);
 });
+
+const visibleVisionModels = computed(() => visionModels.value.filter(matchesModelSearch));
 
 /** 上报模型异常：对话框内可选对话 + 绘图全部模型 */
 function openModelReportDialog() {
@@ -5944,6 +5965,10 @@ async function onAbortRequest() {
 .modelTabsAction {
 	margin-left: auto;
 	flex-shrink: 0;
+}
+
+.modelSearchInput {
+	min-width: 0;
 }
 
 .drawFieldRow {
