@@ -1038,6 +1038,8 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import type { DateSeparetedTimelineItem } from '@/utility/timeline-date-separate.js';
 import type { AgentsStylesListUsableResponse, DriveFile, UserLite } from 'misskey-js/entities.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
+import { matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
+import type { ModelSortKey } from '@/utility/agent-model-sort.js';
 import type { MenuItem } from '@/types/menu.js';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkAvatar from '@/components/global/MkAvatar.vue';
@@ -1987,15 +1989,9 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 /** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
 const modelSearch = ref('');
 
-/** 空白分词，每个词都须命中名称、简介或分组（不区分大小写） */
 function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
-	const tokens = modelSearch.value.toLowerCase().split(/\s+/).filter(t => t !== '');
-	if (tokens.length === 0) return true;
-	const haystack = `${m.name}\n${m.description ?? ''}\n${m.group ?? ''}`.toLowerCase();
-	return tokens.every(t => haystack.includes(t));
+	return matchModelSearch(m, modelSearch.value);
 }
-
-type ModelSortKey = 'default' | 'priceAsc' | 'priceDesc' | 'successDesc' | 'contextDesc' | 'outputDesc';
 
 const chatModelSortItems: MkSelectItem[] = [
 	{ value: 'default', label: '默认顺序' },
@@ -2030,22 +2026,6 @@ watch(modelSortKey, v => {
 	}
 });
 
-/**
- * 价格排序键：先按次计费（单次点数，免费=0），按量计费的模型单价口径不同、无法与单次点数直接比较，
- * 一律排在按次之后，彼此按每百万输出 token 单价比较。
- */
-function modelPriceRank(m: { billingMode?: 'per_call' | 'usage'; costPerCall: number; pricePerMillionOutputTokens?: number }): [number, number] {
-	if (m.billingMode === 'usage') return [1, Number(m.pricePerMillionOutputTokens ?? 0) || 0];
-	return [0, Number(m.costPerCall) || 0];
-}
-
-/** 近 1 小时成功率；没有调用数据返回 null（无论升降序都排在最后） */
-function modelSuccessRatio(id: string): { rate: number; total: number } | null {
-	const r = (modelSuccessRates.value as Partial<Record<string, { success: number; total: number }>>)[id];
-	if (r == null || r.total <= 0) return null;
-	return { rate: r.success / r.total, total: r.total };
-}
-
 /** 当前视图实际生效的排序键：识图视图没有上下文/输出两个维度，对话专属键在其中按默认顺序处理 */
 const effectiveModelSortKey = computed<ModelSortKey>({
 	get: () => activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')
@@ -2054,38 +2034,9 @@ const effectiveModelSortKey = computed<ModelSortKey>({
 	set: v => { modelSortKey.value = v; },
 });
 
-/** 稳定排序；默认顺序保持后端/分组给出的原序 */
-function sortModels<T extends { id: string; costPerCall: number; billingMode?: 'per_call' | 'usage'; pricePerMillionOutputTokens?: number; maxContextTokens?: number; maxOutputTokensPerCall?: number }>(list: T[]): T[] {
-	const key = effectiveModelSortKey.value;
-	if (key === 'default') return list;
-	const sorted = [...list];
-	switch (key) {
-		case 'priceAsc':
-		case 'priceDesc': {
-			const dir = key === 'priceAsc' ? 1 : -1;
-			sorted.sort((a, b) => {
-				const [ga, pa] = modelPriceRank(a);
-				const [gb, pb] = modelPriceRank(b);
-				return ga !== gb ? (ga - gb) * dir : (pa - pb) * dir;
-			});
-			break;
-		}
-		case 'successDesc':
-			sorted.sort((a, b) => {
-				const ra = modelSuccessRatio(a.id);
-				const rb = modelSuccessRatio(b.id);
-				if (ra == null || rb == null) return ra == null ? (rb == null ? 0 : 1) : -1;
-				return rb.rate - ra.rate || rb.total - ra.total;
-			});
-			break;
-		case 'contextDesc':
-			sorted.sort((a, b) => (Number(b.maxContextTokens) || 0) - (Number(a.maxContextTokens) || 0));
-			break;
-		case 'outputDesc':
-			sorted.sort((a, b) => (Number(b.maxOutputTokensPerCall) || 0) - (Number(a.maxOutputTokensPerCall) || 0));
-			break;
-	}
-	return sorted;
+/** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
+function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[]): T[] {
+	return sortModelList(list, effectiveModelSortKey.value, modelSuccessRates.value);
 }
 
 /** 按当前分组筛选、搜索过滤并排序后的模型列表 */
