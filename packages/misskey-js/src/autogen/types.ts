@@ -9105,6 +9105,7 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
+                    idempotencyKey?: string | null;
                     items: {
                         /** @enum {string} */
                         kind: 'reward' | 'compensation';
@@ -22359,9 +22360,12 @@ export interface operations {
                     agentVisionModels?: {
                         id: string;
                         name: string;
+                        description?: string | null;
                         enabled?: boolean;
                         apiUrl: string;
                         apiKey: string;
+                        apiKeys?: string[] | null;
+                        multiKeyEnabled?: boolean;
                         apiModelName: string;
                         costPerCall?: number | null;
                     }[];
@@ -29432,12 +29436,6 @@ export interface operations {
                         /** Format: misskey:id */
                         plazaStatsDialogueStyleId: string | null;
                         agentModelId: string | null;
-                        agentLongMemoryEnabled: boolean;
-                        agentLongMemoryTopK: number;
-                        agentLongMemoryMinScore: number | null;
-                        agentLongMemoryInjectMaxChars: number;
-                        agentLongMemoryAddMaxRounds: number | null;
-                        agentLongMemoryAddEveryNRounds: number | null;
                         agentLongMemoryProvider: string;
                         agentCompressionModelId: string | null;
                         agentImageModelId: string | null;
@@ -31411,12 +31409,11 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
-                        defaultModelId: string | null;
                         models: {
                             id: string;
                             name: string;
+                            description: string | null;
                             costPerCall: number;
-                            isDefault: boolean;
                         }[];
                     };
                 };
