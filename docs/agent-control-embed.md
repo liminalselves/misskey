@@ -12,6 +12,7 @@ msk 为智能体会话配置提供独立的托管页面。宿主项目只负责�
 | 记忆 | `memory` |
 | 世界书 | `worldbook` |
 | 规则 | `rules` |
+| 表情包 | `stickers` |
 | 对话风格 | `style` |
 | 会话 | `operations` |
 

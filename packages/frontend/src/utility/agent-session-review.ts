@@ -25,6 +25,7 @@ export const agentSessionReviewEndpointMap: Partial<Record<string, string>> = {
 	'agents/sessions/compression-overview': 'admin/agents/governance/session-review/compression-overview',
 	'agents/sessions/worldbook-list': 'admin/agents/governance/session-review/worldbook-list',
 	'agents/sessions/rule-list': 'admin/agents/governance/session-review/rule-list',
+	'agents/sessions/sticker-list': 'admin/agents/governance/session-review/sticker-list',
 	'agents/sessions/worldbook-match-preview': 'admin/agents/governance/session-review/worldbook-match-preview',
 	'agents/characters/show': 'admin/agents/governance/session-review/character',
 	'agents/styles/list-usable': 'admin/agents/governance/session-review/styles',

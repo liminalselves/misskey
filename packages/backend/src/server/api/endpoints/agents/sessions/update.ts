@@ -15,6 +15,7 @@ import { agentLongMemoryProviderIds } from '@/core/AgentCompressionMemoryService
 import { AgentImageService } from '@/core/AgentImageService.js';
 import { AgentVisionService } from '@/core/AgentVisionService.js';
 import { AgentProactiveScheduleService } from '@/core/AgentProactiveScheduleService.js';
+import { AGENT_SESSION_STICKER_DISABLED_MAX, normalizeStickerDisabledIds } from '@/core/agent-sticker-utils.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -36,8 +37,10 @@ export const meta = {
 			agentImageModelId: { type: 'string', nullable: true },
 			agentVisionModelId: { type: 'string', nullable: true },
 			agentImageSettings: { type: 'object' },
-			segmentedOutputEnabled: { type: 'boolean' },
-			compressionCacheInvalidated: { type: 'boolean' },
+				segmentedOutputEnabled: { type: 'boolean' },
+				stickerEnabled: { type: 'boolean' },
+				stickerDisabled: { type: 'array', items: { type: 'string' } },
+				compressionCacheInvalidated: { type: 'boolean' },
 			defaultedFields: { type: 'array', items: { type: 'string' } },
 			updatedAt: { type: 'string', format: 'date-time' },
 		},
@@ -71,13 +74,19 @@ export const paramDef = {
 			randomProactiveDaytimeWeight: { type: 'integer', nullable: true, minimum: 1, maximum: 10 },
 			randomProactiveRecencyBias: { type: 'integer', nullable: true, minimum: 1, maximum: 10 },
 			randomProactiveChainLength: { type: 'integer', minimum: 1, maximum: 100 },
-			ruleOverrides: {
-				type: 'object',
-				nullable: true,
-				additionalProperties: { type: 'boolean' },
+				ruleOverrides: {
+					type: 'object',
+					nullable: true,
+					additionalProperties: { type: 'boolean' },
+				},
+				stickerEnabled: { type: 'boolean' },
+				stickerDisabled: {
+					type: 'array',
+					maxItems: AGENT_SESSION_STICKER_DISABLED_MAX,
+					items: { type: 'string', maxLength: 160 },
+				},
 			},
-		},
-	required: ['sessionId'],
+		required: ['sessionId'],
 } as const;
 
 @Injectable()
@@ -250,8 +259,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					? Object.fromEntries(
 						Object.entries(ps.ruleOverrides).filter(([, v]) => typeof v === 'boolean'),
 					) as Record<string, boolean>
-					: {};
-			}
+						: {};
+				}
+				if (ps.stickerEnabled !== undefined) {
+					row.stickerEnabled = ps.stickerEnabled;
+				}
+				if (ps.stickerDisabled !== undefined) {
+					row.stickerDisabled = normalizeStickerDisabledIds(ps.stickerDisabled);
+				}
 
 			const updatedAt = new Date();
 			row.updatedAt = updatedAt;
@@ -287,7 +302,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					randomProactiveRecencyBias: row.randomProactiveRecencyBias,
 					randomProactiveChainLength: row.randomProactiveChainLength,
 					ruleOverrides: row.ruleOverrides,
-						...(proactiveSettingsChanged ? {
+						stickerEnabled: row.stickerEnabled,
+						// 数组不能直接交给 node-pg（会被当成 PostgreSQL 数组），须按 jsonb 显式转换
+						stickerDisabled: () => 'CAST(:stickerDisabled AS jsonb)',
+							...(proactiveSettingsChanged ? {
 							randomProactiveAt: null,
 							randomProactiveNeedsUserMessage: row.randomProactiveEnabled,
 							randomProactiveChainRemaining: 0,
@@ -297,6 +315,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				})
 				.where('id = :id', { id: row.id })
 				.setParameter('agentImageSettings', row.agentImageSettings)
+				.setParameter('stickerDisabled', JSON.stringify(row.stickerDisabled ?? []))
 				.execute();
 			if (ps.scheduledProactiveEnabled === false) {
 				await this.agentProactiveScheduleService.pauseAll(row.id);
@@ -314,11 +333,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				agentImageModelId: row.agentImageModelId,
 				agentVisionModelId: row.agentVisionModelId,
 				agentImageSettings: row.agentImageSettings ?? {},
-				segmentedOutputEnabled: row.segmentedOutputEnabled,
-				timeAwarenessEnabled: row.timeAwarenessEnabled,
-				randomProactiveEnabled: row.randomProactiveEnabled,
-				scheduledProactiveEnabled: row.scheduledProactiveEnabled,
-				compressionCacheInvalidated: false,
+					segmentedOutputEnabled: row.segmentedOutputEnabled,
+					stickerEnabled: row.stickerEnabled,
+					stickerDisabled: row.stickerDisabled ?? [],
+					timeAwarenessEnabled: row.timeAwarenessEnabled,
+					randomProactiveEnabled: row.randomProactiveEnabled,
+					scheduledProactiveEnabled: row.scheduledProactiveEnabled,
+					compressionCacheInvalidated: false,
 				defaultedFields,
 				updatedAt: row.updatedAt.toISOString(),
 			};

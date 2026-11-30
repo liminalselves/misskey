@@ -115,6 +115,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				characterModerationBanned: characterRow.moderationBanned,
 				sessionModerationBannedReason: row.moderationBannedReason ?? null,
 				ruleOverrides: row.ruleOverrides ?? {},
+				stickerEnabled: row.stickerEnabled !== false,
+				stickerDisabled: row.stickerDisabled ?? [],
 			};
 		});
 	}
