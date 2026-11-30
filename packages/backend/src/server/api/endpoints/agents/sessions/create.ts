@@ -18,6 +18,7 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService } from '@/core/AgentService.js';
 import { MetaService } from '@/core/MetaService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -69,6 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private agentService: AgentService,
 		private metaService: MetaService,
+		private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -143,7 +145,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				characterOwnerId: character.userId,
 				sessionKind,
 				agentModelId,
-				agentVisionModelId: instanceMeta.agentVisionDefaultModelId ?? null,
+				agentVisionModelId: null,
 				agentCompressionModelId,
 				randomProactiveEnabled: instanceMeta.agentProactiveRandomDefaultEnabled,
 				scheduledProactiveEnabled: instanceMeta.agentProactiveScheduledDefaultEnabled,
@@ -168,6 +170,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				row.lastMessageAt = greetAt;
 				row.updatedAt = greetAt;
 				await this.agentSessionsRepository.save(row);
+			}
+
+			// Only someone else opening a community session counts as a guest of the author's character.
+			if (sessionKind === 'community' && character.userId !== me.id) {
+				void this.agentAchievementService.grant(character.userId, 'agentCharacterFirstGuest');
 			}
 
 			return {

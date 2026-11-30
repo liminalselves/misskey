@@ -282,6 +282,58 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 		</div>
+
+		<!-- 识图模型分区：用户在智能体会话「模型」tab 里为会话选用，这里只做总览 -->
+		<div v-if="visionModels.length > 0" :class="$style.sectionHead">
+			<i class="ti ti-eye" :class="$style.sectionIcon" aria-hidden="true"></i>
+			<span :class="$style.sectionTitle">识图模型</span>
+			<span :class="$style.sectionCount">{{ visionModels.length }}</span>
+			<span :class="$style.sectionLine" aria-hidden="true"></span>
+		</div>
+		<div v-if="visionModels.length > 0" :class="$style.selectCardList">
+			<div
+				v-for="m in visionModels"
+				:key="m.id"
+				v-panel
+				:class="$style.selectCard"
+			>
+				<div :class="$style.selectCardMain">
+					<div :class="$style.selectCardHead">
+						<div :class="$style.selectCardTitleWrap">
+							<div :class="$style.selectCardTitle">{{ m.name }}</div>
+							<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+							<div :class="$style.modelMetaChips" role="list">
+								<span :class="$style.modelMetaChip" :title="i18n.ts._agents.modelCostPerCall" role="listitem">
+									<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+									<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
+								</span>
+								<span :class="$style.modelMetaChip" :title="i18n.ts._agents.successRate1h" role="listitem">
+									<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+									<template v-if="successRates[m.id] && successRates[m.id].total > 0">
+										<span
+											:class="[
+												$style.modelMetaChipVal,
+												$style.modelMetaChipValLong,
+												{
+													successRateHigh: $style.successRateHigh,
+													successRateMedium: $style.successRateMedium,
+													successRateLow: $style.successRateLow,
+												}[getSuccessRateClass(successRates[m.id].success, successRates[m.id].total)],
+											]"
+										>
+											{{ getSuccessRatePercentage(successRates[m.id].success, successRates[m.id].total) }}% ({{ successRates[m.id].success }}/{{ successRates[m.id].total }})
+										</span>
+									</template>
+									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+								</span>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
 	</template>
 </div>
 </template>
@@ -347,6 +399,14 @@ type AgentImageModel = {
 	freeQuotaTotal?: number;
 };
 
+/** 识图模型：来自 agents/vision-models/list，仅展示用 */
+type AgentVisionModel = {
+	id: string;
+	name: string;
+	description?: string | null;
+	costPerCall: number;
+};
+
 /** 列表卡片统一视图模型：官方模型与 BYOK 自定义模型合并展示 */
 type ModelRow = {
 	id: string;
@@ -370,6 +430,7 @@ const loading = ref(true);
 const officialModels = ref<OfficialModelLite[]>([]);
 const userModels = ref<UserModel[]>([]);
 const imageModels = ref<AgentImageModel[]>([]);
+const visionModels = ref<AgentVisionModel[]>([]);
 const successRates = ref<Record<string, SuccessRateRow>>({});
 const creditBalance = ref<number | null>(null);
 // 等待提供商弹窗关闭后再打开表单弹窗时暂存的选择；undefined 表示未选择
@@ -564,12 +625,14 @@ async function loadAll() {
 		} else {
 			userModels.value = [];
 		}
-		const [imageRows, rateRes, quotaRes] = await Promise.all([
+		const [imageRows, visionRes, rateRes, quotaRes] = await Promise.all([
 			misskeyApi('agents/images/models/list' as Parameters<typeof misskeyApi>[0], {} as any).catch(() => [] as AgentImageModel[]) as Promise<AgentImageModel[]>,
+			misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {} as any).catch(() => ({ models: [] as AgentVisionModel[] })) as Promise<{ models: AgentVisionModel[] }>,
 			misskeyApi('agents/models/success-rates', { windowMs: 60 * 60 * 1000 }).catch(() => ({ rates: [] as { modelId: string; total: number; success: number; failed: number; aborted: number }[] })),
 			misskeyApi('agents/models/free-quota', {}).catch(() => [] as { modelId: string; freeQuotaUsed: number; freeQuotaTotal: number }[]),
 		]);
 		imageModels.value = Array.isArray(imageRows) ? imageRows : [];
+		visionModels.value = Array.isArray(visionRes.models) ? visionRes.models : [];
 		const ratesMap: Record<string, SuccessRateRow> = {};
 		for (const r of rateRes.rates) ratesMap[r.modelId] = { total: r.total, success: r.success, failed: r.failed, aborted: r.aborted };
 		successRates.value = ratesMap;

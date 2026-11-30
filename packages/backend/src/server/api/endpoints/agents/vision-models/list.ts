@@ -15,9 +15,8 @@ export const meta = {
 	res: {
 		type: 'object', optional: false, nullable: false,
 		properties: {
-			defaultModelId: { type: 'string', nullable: true },
 			models: { type: 'array', items: { type: 'object', properties: {
-				id: { type: 'string' }, name: { type: 'string' }, costPerCall: { type: 'number' }, isDefault: { type: 'boolean' },
+				id: { type: 'string' }, name: { type: 'string' }, description: { type: 'string', nullable: true }, costPerCall: { type: 'number' },
 			} } },
 		},
 	},
@@ -34,14 +33,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async () => {
 			const instance = await this.metaService.fetch(true);
 			const models = await this.agentVisionService.listAvailableVisionModels(instance);
-			const defaultModelId = (await this.agentVisionService.resolveVisionModel(instance, null))?.id ?? models[0]?.id ?? null;
 			return {
-				defaultModelId,
 				models: models.map(model => ({
 					id: model.id,
 					name: model.name,
+					description: model.description?.trim() || null,
 					costPerCall: Math.max(0, Number(model.costPerCall) || 0),
-					isDefault: model.id === defaultModelId,
 				})),
 			};
 		});

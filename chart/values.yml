@@ -7,3 +7,8 @@ environment: production
 postgres:
   user: example-misskey-user
   password: example-misskey-pass
+
+# Writable storage mounted at /misskey/files (used by local files and App release mirror cache).
+# Uses emptyDir when existingClaim is empty.
+files:
+  existingClaim: ""

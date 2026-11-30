@@ -4,6 +4,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import fetch from 'node-fetch';
@@ -17,10 +18,18 @@ import type { MiUser } from '@/models/User.js';
 import { ApiError } from '@/server/api/error.js';
 import { assertSafeLlmHttpsUrl, normalizeChatCompletionsUrl } from '@/misc/validate-llm-endpoint-url.js';
 import { readBodyWithLimit } from '@/misc/read-body-with-limit.js';
+import { normalizeAgentLlmApiKeys } from '@/misc/agent-llm-models.js';
+import { rotateAgentLlmApiKeys } from '@/core/AgentService.js';
+
+/** 识图模型实际使用的 Key 列表：多 Key 关闭时只取第一项，与对话/生图模型同一口径。 */
+export function resolveAgentVisionModelApiKeys(model: Pick<MiAgentVisionModel, 'apiKey' | 'apiKeys' | 'multiKeyEnabled'>): string[] {
+	const keys = normalizeAgentLlmApiKeys(model.apiKeys, model.apiKey) ?? [];
+	return model.multiKeyEnabled === true ? keys : keys.slice(0, 1);
+}
 
 export const agentVisionErrors = {
 	notConfigured: { message: 'Image recognition is not configured.', code: 'AGENT_VISION_NOT_CONFIGURED', id: '4d10d2df-593d-435f-ae48-e2b9d5a1ea99' },
-	disabled: { message: 'The image recognition model is disabled.', code: 'AGENT_VISION_DISABLED', id: 'fa408043-c776-4d4a-8301-610539f218b5' },
+	disabled: { message: 'The selected image recognition model is no longer available.', code: 'AGENT_VISION_DISABLED', id: 'fa408043-c776-4d4a-8301-610539f218b5' },
 	insufficientCredit: { message: 'Insufficient agent credit for image recognition.', code: 'AGENT_VISION_INSUFFICIENT_CREDIT', id: 'b3f23fcc-0b08-4400-8cbf-cf2f9a57bc24', httpStatusCode: 402 },
 	invalidFile: { message: 'The attached file is not a usable image.', code: 'AGENT_VISION_INVALID_FILE', id: 'dfb712c4-3ef1-4d7e-b914-7ca913b69c5a' },
 } as const;
@@ -42,6 +51,9 @@ export class AgentVisionService {
 		@Inject(DI.driveFilesRepository)
 		private driveFilesRepository: DriveFilesRepository,
 
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
+
 		private driveFileEntityService: DriveFileEntityService,
 		private agentModelUsageService: AgentModelUsageService,
 		private httpRequestService: HttpRequestService,
@@ -60,8 +72,8 @@ export class AgentVisionService {
 		const models = await this.listAvailableVisionModels(instance);
 		const selected = (selectedId ?? '').trim();
 		if (selected !== '') return models.find(model => model.id === selected) ?? null;
-		const defaultId = (instance.agentVisionDefaultModelId ?? '').trim();
-		return models.find(model => model.id === defaultId) ?? models[0] ?? null;
+		// 与对话模型同一口径：未选择时用第一个可用模型（管理页拖拽顺序即优先级），无「默认识图模型」概念
+		return models[0] ?? null;
 	}
 
 	@bindThis
@@ -72,11 +84,12 @@ export class AgentVisionService {
 			if (fallback) return fallback;
 			throw new ApiError(agentVisionErrors.notConfigured);
 		}
-		const raw = (instance.agentVisionModels ?? []).find(model => model.id === requestedId);
-		if (!raw) throw new ApiError(agentVisionErrors.notConfigured);
-		if (raw.enabled === false) throw new ApiError(agentVisionErrors.disabled);
-		if (!await this.isUsable(raw)) throw new ApiError(agentVisionErrors.notConfigured);
-		return raw;
+		// 与对话模型同一口径：显式选择的模型已下架/失效/不存在时直接报错要求用户重新选择，
+		// 不做静默回退，避免用户以为在用 A 模型实际却走 B 模型
+		const models = await this.listAvailableVisionModels(instance);
+		const pick = models.find(model => model.id === requestedId);
+		if (!pick) throw new ApiError(agentVisionErrors.disabled);
+		return pick;
 	}
 
 	@bindThis
@@ -132,22 +145,40 @@ export class AgentVisionService {
 				// 运行时再过一次 SSRF 闸门：防保存后 DNS 变化 / rebinding 的纵深防御
 				await assertSafeLlmHttpsUrl(endpoint);
 
-				const upstream = await fetch(endpoint, {
-					method: 'POST',
-					// 上游模型端点不允许重定向：校验后的 URL 经 302 跳向内网即构成 SSRF 旁路
-					redirect: 'error',
-					headers: { Authorization: `Bearer ${params.model.apiKey}`, 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						model: params.model.apiModelName,
-						messages: [{ role: 'user', content: [
-							{ type: 'text', text: VISION_PROMPT },
-							{ type: 'image_url', image_url: { url: `data:${file.type};base64,${bytes.toString('base64')}` } },
-						] }],
-					}),
-					signal: controller.signal,
-					agent: outboundAgent,
+				const requestBody = JSON.stringify({
+					model: params.model.apiModelName,
+					messages: [{ role: 'user', content: [
+						{ type: 'text', text: VISION_PROMPT },
+						{ type: 'image_url', image_url: { url: `data:${file.type};base64,${bytes.toString('base64')}` } },
+					] }],
 				});
-				if (!upstream.ok) throw new Error(`Vision upstream failed: ${upstream.status}`);
+				// 多 Key：按 Redis 计数轮询起点，上游失败（网络错误/非 2xx）才切换下一把；
+				// 上游已成功响应后的解析失败不再换 Key，避免重复计费。
+				const apiKeys = await this.resolveApiKeyOrder(params.model);
+				let upstream: Awaited<ReturnType<typeof fetch>> | null = null;
+				let lastFailure: Error | null = null;
+				for (const apiKey of apiKeys) {
+					try {
+						const res = await fetch(endpoint, {
+							method: 'POST',
+							// 上游模型端点不允许重定向：校验后的 URL 经 302 跳向内网即构成 SSRF 旁路
+							redirect: 'error',
+							headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+							body: requestBody,
+							signal: controller.signal,
+							agent: outboundAgent,
+						});
+						if (res.ok) {
+							upstream = res;
+							break;
+						}
+						lastFailure = new Error(`Vision upstream failed: ${res.status}`);
+					} catch (err) {
+						if (controller.signal.aborted) throw err;
+						lastFailure = err instanceof Error ? err : new Error('Vision upstream request failed.');
+					}
+				}
+				if (upstream == null) throw lastFailure ?? new Error('Vision model has no usable API key.');
 				const bodyText = (await readBodyWithLimit(upstream, MAX_UPSTREAM_JSON_BYTES)).toString('utf8');
 				const body = JSON.parse(bodyText) as { choices?: Array<{ message?: { content?: unknown } }> };
 				const raw = body.choices?.[0]?.message?.content;
@@ -167,8 +198,17 @@ export class AgentVisionService {
 		}
 	}
 
+	/** 本次请求按顺序尝试的 Key：多 Key 启用时按 Redis 计数轮询起点，否则只用第一项。 */
+	private async resolveApiKeyOrder(model: MiAgentVisionModel): Promise<string[]> {
+		const configured = resolveAgentVisionModelApiKeys(model);
+		if (configured.length <= 1) return configured;
+		const counter = await this.redisClient.incr(`agent:vision:key-round-robin:${model.id}`);
+		return rotateAgentLlmApiKeys(configured, counter);
+	}
+
 	private async isUsable(model: MiAgentVisionModel): Promise<boolean> {
-		if (typeof model.id !== 'string' || model.id.trim() === '' || !model.apiUrl || !model.apiKey || !model.apiModelName) return false;
+		if (typeof model.id !== 'string' || model.id.trim() === '' || !model.apiUrl || !model.apiModelName) return false;
+		if (resolveAgentVisionModelApiKeys(model).length === 0) return false;
 		try {
 			await assertSafeLlmHttpsUrl(model.apiUrl);
 			return true;

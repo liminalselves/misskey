@@ -9,6 +9,7 @@ import { apiUrl } from '@@/js/config.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { getAgentControlRuntimeToken, notifyAgentControlApiSuccess, notifyAgentControlAuthenticationFailure } from '@/utility/agent-control-embed.js';
+import { shouldSignOutOnInvalidSession } from '@/utility/invalid-session.js';
 export const pendingApiRequestsCount = ref(0);
 
 // Default per-request timeout. After sleep/wake or a network switch a TCP half-open
@@ -81,14 +82,34 @@ async function handleSuspendedAccount(error: { code?: string; info?: unknown }):
 	if (!$i || error.code !== 'YOUR_ACCOUNT_SUSPENDED' || handlingSuspendedAccount) return;
 	handlingSuspendedAccount = true;
 	try {
-		const [{ showSuspendedDialog }, { signout }] = await Promise.all([
-			import('@/utility/show-suspended-dialog.js'),
+		const [{ saveSuspendedState }, { signout }] = await Promise.all([
+			import('@/utility/suspended-state.js'),
 			import('@/signout.js'),
 		]);
-		await showSuspendedDialog(error.info as { reason?: string | null; suspendedUntil?: string | null } | null);
-		await signout();
+		const info = error.info as { reason?: string | null; suspendedUntil?: string | null } | null;
+		// 已登录会话被冻结：先退出，再由登出后的重载进入专用页（无导出令牌，导出须重新登录验证密码）
+		saveSuspendedState({ username: $i.username, reason: info?.reason ?? null, suspendedUntil: info?.suspendedUntil ?? null, exportToken: null });
+		await signout('/suspended');
 	} finally {
 		handlingSuspendedAccount = false;
+	}
+}
+
+let handlingInvalidSession = false;
+
+/**
+ * 当前登录账号的凭证失效（令牌被撤销 / 账号已删除 / 数据库被重建）：清掉本地登录状态并回到登录页。
+ * 不处理的话每个页面请求都 401，启动阶段还会因未处理拒绝落入「加载失败」页，刷新也无法恢复。
+ */
+async function handleInvalidSession(error: { code?: string } | null | undefined, requestToken: string | null | undefined, usingEmbedRuntimeToken: boolean): Promise<void> {
+	if (handlingInvalidSession) return;
+	if (!shouldSignOutOnInvalidSession(error, { signedInToken: $i?.token ?? null, requestToken, usingEmbedRuntimeToken })) return;
+	handlingInvalidSession = true;
+	try {
+		const { signout } = await import('@/signout.js');
+		await signout();
+	} finally {
+		handlingInvalidSession = false;
 	}
 }
 
@@ -183,6 +204,7 @@ export function misskeyApi<
 					notifyAgentControlAuthenticationFailure(body.error.message ?? 'Authentication failed');
 				}
 				void handleSuspendedAccount(body.error);
+				void handleInvalidSession(body?.error, data.i, runtimeToken != null);
 				reject(body.error);
 			}
 		}).catch(reject);
@@ -231,6 +253,8 @@ export function misskeyApiGet<
 					notifyAgentControlAuthenticationFailure(body.error.message ?? 'Authentication failed');
 				}
 				void handleSuspendedAccount(body.error);
+				// GET 变体不自动附带登录令牌；只有调用方显式带上当前账号的令牌时才视为当前会话失效
+				void handleInvalidSession(body?.error, (data as { i?: string | null }).i, getAgentControlRuntimeToken() != null);
 				reject(body.error);
 			}
 		}).catch(reject);

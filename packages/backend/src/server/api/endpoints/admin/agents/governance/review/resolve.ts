@@ -14,6 +14,7 @@ import { AgentService } from '@/core/AgentService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { IdService } from '@/core/IdService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { resolveAgentReview } from '../../_resolve-review.js';
 import { getAcctByUserIdSafely } from '../_utils.js';
 
@@ -61,6 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private moderationLogService: ModerationLogService,
 		private notificationService: NotificationService,
 		private idService: IdService,
+			private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -106,6 +108,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				ps.decision === 'approve' ? 'agentReviewApproved' : 'agentReviewRejected',
 				{ agentKind: resolved.kind, resourceId: row.id, resourceName: row.name },
 			);
+			if (ps.decision === 'approve') {
+				void this.agentAchievementService.grant(row.userId, resolved.kind === 'character' ? 'agentCharacterPublished' : 'agentStylePublished');
+			}
 			return { ok: true, reviewStatus: row.reviewStatus, publishedVersion: row.publishedVersion, isPublished: row.isPublished };
 		});
 	}

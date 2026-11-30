@@ -151,7 +151,13 @@ test.describe('After user signup', () => {
 		await locateMkInput(page, 'signin-username').fill('alice');
 		await page.keyboard.press('Enter');
 
-		await page.getByText('This account has been suspended due to').waitFor({ timeout: 10000 });
+		// forkでは凍結詳細は資格情報の検証後にのみ返され、専用ページ(/suspended)へ遷移する
+		await page.getByTestId('signin-page-password').waitFor({ state: 'visible', timeout: 10000 });
+		await locateMkInput(page, 'signin-password').fill('alice1234');
+		await page.keyboard.press('Enter');
+
+		await page.getByText('This account is suspended').waitFor({ timeout: 10000 });
+		await page.getByText('e2e test suspension').waitFor({ timeout: 10000 });
 	});
 });
 

@@ -15,6 +15,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService } from '@/core/AgentService.js';
+import { buildAgentSessionExportPayload } from './_export-payload.js';
 
 const MAX_EXPORT_MESSAGES = 10_000;
 const MAX_EXPORT_SCHEDULES = 5_000;
@@ -108,81 +109,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: `A session export supports at most ${MAX_EXPORT_STICKIES} compression stickies.`, code: 'AGENT_SESSION_EXPORT_TOO_MANY_STICKIES', id: '65065aa4-a8cc-4e31-a5a5-08a14dfdfd08' });
 			}
 
-			return {
-				format: 'misskey-agent-session-export-v7' as const,
-				version: 7 as const,
-				sessionId: session.id,
-				exportedAt: new Date().toISOString(),
-				source: {
-					characterId: session.characterId,
-					sessionKind: session.sessionKind,
-					createdAt: session.createdAt.toISOString(),
-				},
-				settings: {
-					name: session.name,
-					dialogueStyleId: session.dialogueStyleId,
-					plazaStatsDialogueStyleId: session.plazaStatsDialogueStyleId,
-					agentModelId: session.agentModelId,
-					agentCompressionModelId: session.agentCompressionModelId,
-					agentImageModelId: session.agentImageModelId,
-					agentVisionModelId: session.agentVisionModelId,
-					agentImageSettings: session.agentImageSettings ?? {},
-					agentLongMemoryProvider: session.agentLongMemoryProvider,
-					segmentedOutputEnabled: session.segmentedOutputEnabled,
-					timeAwarenessEnabled: session.timeAwarenessEnabled,
-					randomProactiveEnabled: session.randomProactiveEnabled,
-					scheduledProactiveEnabled: session.scheduledProactiveEnabled,
-					randomProactiveMinSilenceMinutes: session.randomProactiveMinSilenceMinutes,
-					randomProactiveMaxWindowMinutes: session.randomProactiveMaxWindowMinutes,
-					randomProactiveDaytimeWeight: session.randomProactiveDaytimeWeight,
-					randomProactiveRecencyBias: session.randomProactiveRecencyBias,
-					randomProactiveChainLength: session.randomProactiveChainLength,
-					ruleOverrides: session.ruleOverrides ?? {},
-				},
-				proactiveSchedules: proactiveSchedules.map(schedule => ({
-					sourceId: schedule.id,
-					createdAt: schedule.createdAt.toISOString(),
-					updatedAt: schedule.updatedAt.toISOString(),
-					status: schedule.status,
-					description: schedule.description,
-					trigger: schedule.trigger,
-					nextRunAt: schedule.nextRunAt?.toISOString() ?? null,
-					lastRunAt: schedule.lastRunAt?.toISOString() ?? null,
-					remainingRuns: schedule.remainingRuns,
-				})),
-				compressionStickies: compressionStickies.map(sticky => ({
-					sourceId: sticky.id,
-					createdAt: sticky.createdAt.toISOString(),
-					updatedAt: sticky.updatedAt.toISOString(),
-					fromMessageId: sticky.fromMessageId,
-					toMessageId: sticky.toMessageId,
-					summaryText: sticky.summaryText,
-					state: sticky.state,
-					userOverridden: sticky.userOverridden,
-					sourceFingerprint: sticky.sourceFingerprint,
-					errorMessage: sticky.errorMessage,
-					lastModelId: sticky.lastModelId,
-					sortIndex: sticky.sortIndex,
-					retryCount: sticky.retryCount,
-				})),
-				messages: messages.map(message => ({
-					sourceId: message.id,
-					createdAt: message.createdAt.toISOString(),
-					timeTrusted: message.timeTrusted,
-					role: message.role,
-					content: message.content,
-					imageFileId: message.imageFileId,
-					imageRecognitionStatus: message.imageRecognitionStatus,
-					imageRecognitionDescription: message.imageRecognitionDescription,
-					rawContent: message.rawContent,
-					proactiveScheduleControlRaw: message.proactiveScheduleControlRaw,
-					proactiveScheduleControlError: message.proactiveScheduleControlError,
-					isInternal: message.isInternal,
-					statsDialogueStyleId: message.statsDialogueStyleId,
-					promptTokens: message.promptTokens,
-					completionTokens: message.completionTokens,
-				})),
-			};
+			return buildAgentSessionExportPayload(session, messages, proactiveSchedules, compressionStickies);
 		});
 	}
 }

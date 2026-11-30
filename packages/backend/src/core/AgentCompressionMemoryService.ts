@@ -13,6 +13,7 @@ import type {
 } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { AgentModelUsageService } from '@/core/AgentModelUsageService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { MiAgentSession } from '@/models/AgentSession.js';
 import { MiAgentMessage } from '@/models/AgentMessage.js';
 import type { MiAgentDialogueStyle } from '@/models/AgentDialogueStyle.js';
@@ -88,6 +89,7 @@ export class AgentCompressionMemoryService {
 		private agentService: AgentService,
 		private agentModelUsageService: AgentModelUsageService,
 		private agentTokenService: AgentTokenService,
+		private agentAchievementService: AgentAchievementService,
 	) {
 	}
 
@@ -1024,31 +1026,34 @@ export class AgentCompressionMemoryService {
 		}
 		// 成功 → dormant（可注入）；失败 → failed（前端显式提示，不注入、不排除原文）
 		const finalState: AgentCompressionStickyState = compressionError == null ? 'dormant' : 'failed';
+		let stickyWritten = false;
 		try {
-			await this.stickyRepository.manager.transaction(async manager => {
+			stickyWritten = await this.stickyRepository.manager.transaction(async manager => {
 				const currentSession = await manager.findOne(MiAgentSession, {
 					where: { id: session.id }, lock: { mode: 'pessimistic_write' },
 				});
-				if (!currentSession || currentSession.timeAwarenessEnabled !== session.timeAwarenessEnabled) return;
+				if (!currentSession || currentSession.timeAwarenessEnabled !== session.timeAwarenessEnabled) return false;
 				// The LLM runs outside this lock; reject results for deleted or edited source messages.
 				const currentRows = await manager.find(MiAgentMessage, {
 					where: { sessionId: session.id, id: In(candidates.map(m => m.id)) },
 					order: { createdAt: 'ASC', id: 'ASC' },
 				});
-				if (currentRows.length !== candidates.length) return;
+				if (currentRows.length !== candidates.length) return false;
 				const currentText = currentRows.map(m => `${m.role}: ${this.agentService.formatMessageForLlmHistory(m, {
 					timeAwarenessEnabled: session.timeAwarenessEnabled === true,
 				})}`).join('\n\n');
-				if (createHash('sha256').update(currentText, 'utf8').digest('hex') !== fingerprint) return;
+				if (createHash('sha256').update(currentText, 'utf8').digest('hex') !== fingerprint) return false;
 				const now = new Date();
+				let wrote = false;
 				if (existingByFp) {
-					await manager.createQueryBuilder().update(MiAgentSessionCompressionSticky).set({
+					const updated = await manager.createQueryBuilder().update(MiAgentSessionCompressionSticky).set({
 						summaryText: summary, state: finalState, errorMessage: compressionError,
 						lastModelId: compModelId, updatedAt: now, retryCount: () => '"retryCount" + 1',
 					}).where({
 						id: existingByFp.id, sourceFingerprint: fingerprint, state: existingByFp.state,
 						updatedAt: existingByFp.updatedAt, userOverridden: false,
 					}).execute();
+					wrote = (updated.affected ?? 0) > 0;
 				} else {
 					const rawMax = await manager.createQueryBuilder(MiAgentSessionCompressionSticky, 's')
 						.select('COALESCE(MAX(s.sortIndex), 0)', 'm').where('s.sessionId = :id', { id: session.id })
@@ -1060,13 +1065,18 @@ export class AgentCompressionMemoryService {
 						sourceFingerprint: fingerprint, errorMessage: compressionError, lastModelId: compModelId,
 						sortIndex: Number(rawMax?.m ?? 0) + 1,
 					});
+					wrote = true;
 				}
+				return wrote;
 			});
 		} catch (e: unknown) {
 			// 并发下可能触发 (sessionId, sourceFingerprint) 唯一索引冲突，此时已有等价便签，跳过即可
 			const code = (e as { code?: string })?.code;
 			if (code !== '23505') throw e; // 23505 = unique_violation
 		}
+		// Only a real summary that was actually stored counts: a failed compression leaves a placeholder,
+		// and the transaction may have bailed out because the session or its source messages changed.
+		if (stickyWritten && compressionError == null) void this.agentAchievementService.grant(userId, 'agentCompressionSticky');
 		await this.reconcileStickyStates(session.id, hSend, dMap);
 	}
 }

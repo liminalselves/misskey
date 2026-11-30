@@ -25,6 +25,7 @@ import { AgentImageService } from '@/core/AgentImageService.js';
 import { AgentStickerService } from '@/core/AgentStickerService.js';
 import { AgentCompressionMemoryService, AGENT_OVERVIEW_SCAN_LIMIT } from '@/core/AgentCompressionMemoryService.js';
 import { AgentTokenService } from '@/core/AgentTokenService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { MetaService } from '@/core/MetaService.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentMessageNotifyService } from '@/core/AgentMessageNotifyService.js';
@@ -81,6 +82,7 @@ export class AgentProactiveMessageService {
 		private driveFileEntityService: DriveFileEntityService,
 		private agentCompressionMemoryService: AgentCompressionMemoryService,
 		private agentTokenService: AgentTokenService,
+		private agentAchievementService: AgentAchievementService,
 	) {}
 
 	public async processDue(): Promise<void> {
@@ -514,6 +516,7 @@ export class AgentProactiveMessageService {
 			if (drawAfterAt != null) releaseQuery.setParameter('drawAfterAt', drawAfterAt);
 			await releaseQuery.execute();
 			this.agentMessageNotifyService.publishSessionMessagesChanged(session.userId, session.id, 'created', { messageId: assistant.id });
+				void this.agentAchievementService.grant(session.userId, 'agentProactiveFirst');
 			if (compressionOn) {
 				void this.agentCompressionMemoryService.afterAssistantForCompression(session, character, style, instance, session.userId)
 					.catch(() => { /* Compression cannot undo a delivered proactive reply. */ });

@@ -101,12 +101,13 @@ describe('agent-session vision model selection', () => {
 
 		const session = ref<{ agentVisionModelId: string | null } | null>({ agentVisionModelId: 'deleted-vision-id' });
 		const visionModels = ref([
-			{ id: 'deepseek-flash-id', name: 'deepseek-flash', costPerCall: 1, isDefault: true },
+			{ id: 'deepseek-flash-id', name: 'deepseek-flash', costPerCall: 1 },
+			{ id: 'other-vl-id', name: 'other-vl', costPerCall: 2 },
 		]);
 		const visionModelSelectionId = ref('');
 		const savingSettings = ref(false);
 		const moderationLocksSessionWrites = ref(false);
-		const misskeyApi = vi.fn(async (_ep: string, data: { agentVisionModelId?: string }) => ({
+		const misskeyApi = vi.fn(async (_ep: string, data: { agentVisionModelId?: string | null }) => ({
 			agentVisionModelId: data.agentVisionModelId ?? null,
 		}));
 		const loadSession = vi.fn(async () => {});
@@ -145,10 +146,11 @@ describe('agent-session vision model selection', () => {
 			selectVisionModel: (value: unknown) => Promise<void>;
 		};
 
-		// Stale DB model ID should reset to '' so user can click deepseek-flash
+		// Stale DB model ID（已下架）：与对话模型同一口径，不静默高亮其他模型（页面另出警告横幅）
 		syncVisionModelSelection();
 		expect(visionModelSelectionId.value).toBe('');
 
+		// 点选即固定写入 id（没有「默认识图模型」概念，点第一个模型也写 id），同时覆盖库里悬空的 id
 		await selectVisionModel('deepseek-flash-id');
 		expect(misskeyApi).toHaveBeenCalledWith('agents/sessions/update', {
 			sessionId: 'sess-1',
@@ -158,7 +160,15 @@ describe('agent-session vision model selection', () => {
 		expect(session.value?.agentVisionModelId).toBe('deepseek-flash-id');
 		expect(savingSettings.value).toBe(false);
 
-		// Session with null agentVisionModelId resolves to default model
+		// 点选其他模型同样固定写入 id
+		await selectVisionModel('other-vl-id');
+		expect(misskeyApi).toHaveBeenCalledWith('agents/sessions/update', {
+			sessionId: 'sess-1',
+			agentVisionModelId: 'other-vl-id',
+		});
+		expect(session.value?.agentVisionModelId).toBe('other-vl-id');
+
+		// Session with null agentVisionModelId resolves to the first model in admin order
 		session.value = { agentVisionModelId: null };
 		syncVisionModelSelection();
 		expect(visionModelSelectionId.value).toBe('deepseek-flash-id');
@@ -166,7 +176,7 @@ describe('agent-session vision model selection', () => {
 		// Failed save reverts selection cleanly
 		visionModelSelectionId.value = '';
 		misskeyApi.mockRejectedValueOnce(new Error('network error'));
-		await selectVisionModel('deepseek-flash-id');
+		await selectVisionModel('other-vl-id');
 		expect(visionModelSelectionId.value).toBe('');
 		expect(loadSession).toHaveBeenCalledTimes(1);
 		expect(alertMock).toHaveBeenCalledWith({ type: 'error', text: 'network error' });

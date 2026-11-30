@@ -88,7 +88,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { appendCursorPage, mergeCursorTopPage, takeCursorFirstPage } from '@/utility/cursor-page.js';
 import { i18n } from '@/i18n.js';
 import { ensureSignin } from '@/i.js';
-import { updateCurrentAccountPartial } from '@/accounts.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { useStream } from '@/stream.js';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import { formatRecallNoticeText, formatSystemNoticeText } from '@/utility/chat-recall.js';
@@ -321,7 +321,7 @@ async function fetchHistory(updateGlobalStatus = false) {
 		// 仅筛选单侧时不拉取全量，无法据此判定全局未读，跳过
 		if (updateGlobalStatus && filterMode === 'all') {
 			const hasUnread = [...userMessages, ...roomMessages].some(m => m.fromUserId !== $i.id && !m.isRead);
-			updateCurrentAccountPartial({ hasUnreadChatMessages: hasUnread });
+			updateCurrentAccount({ hasUnreadChatMessages: hasUnread });
 		}
 	} catch {
 		if (seq !== fetchSeq) return;
@@ -480,7 +480,7 @@ onMounted(() => {
 	// 当用户在其他页面阅读消息后，后端发送此事件通知刷新列表
 	channel.on('chatRead', data => {
 		// 首先立即更新全局未读状态（来自后端，绝对可靠）
-		updateCurrentAccountPartial({ hasUnreadChatMessages: data.hasUnreadChatMessages });
+		updateCurrentAccount({ hasUnreadChatMessages: data.hasUnreadChatMessages });
 		// 延迟刷新列表，确保后端 Redis 操作完成后 API 能返回最新数据
 		if (chatReadTimer != null) window.clearTimeout(chatReadTimer);
 		chatReadTimer = window.setTimeout(() => {

@@ -68,6 +68,7 @@ import { UserListService } from './UserListService.js';
 import { UserMutingService } from './UserMutingService.js';
 import { UserRenoteMutingService } from './UserRenoteMutingService.js';
 import { UserSuspendService } from './UserSuspendService.js';
+import { SuspendedDataExportService } from './SuspendedDataExportService.js';
 import { UserAuthService } from './UserAuthService.js';
 import { VideoProcessingService } from './VideoProcessingService.js';
 import { UserWebhookService } from './UserWebhookService.js';
@@ -92,9 +93,11 @@ import { AgentPlazaReviewService } from './AgentPlazaReviewService.js';
 import { AgentModelUsageService } from './AgentModelUsageService.js';
 import { AgentModelReportService } from './AgentModelReportService.js';
 import { AgentModelAnnouncementService } from './AgentModelAnnouncementService.js';
+import { AgentModelPruneService } from './AgentModelPruneService.js';
 import { DriveMissingObjectService } from './DriveMissingObjectService.js';
 import { AgentUserModelService } from './AgentUserModelService.js';
 import { AgentCheckinService } from './AgentCheckinService.js';
+import { AgentAchievementService } from './AgentAchievementService.js';
 import { ChatService } from './ChatService.js';
 import { RegistryApiService } from './RegistryApiService.js';
 import { ReversiService } from './ReversiService.js';
@@ -235,6 +238,7 @@ const $UserMutingService: Provider = { provide: 'UserMutingService', useExisting
 const $UserRenoteMutingService: Provider = { provide: 'UserRenoteMutingService', useExisting: UserRenoteMutingService };
 const $UserSearchService: Provider = { provide: 'UserSearchService', useExisting: UserSearchService };
 const $UserSuspendService: Provider = { provide: 'UserSuspendService', useExisting: UserSuspendService };
+const $SuspendedDataExportService: Provider = { provide: 'SuspendedDataExportService', useExisting: SuspendedDataExportService };
 const $UserAuthService: Provider = { provide: 'UserAuthService', useExisting: UserAuthService };
 const $VideoProcessingService: Provider = { provide: 'VideoProcessingService', useExisting: VideoProcessingService };
 const $UserWebhookService: Provider = { provide: 'UserWebhookService', useExisting: UserWebhookService };
@@ -259,9 +263,11 @@ const $AgentPlazaReviewService: Provider = { provide: 'AgentPlazaReviewService',
 const $AgentModelUsageService: Provider = { provide: 'AgentModelUsageService', useExisting: AgentModelUsageService };
 const $AgentModelReportService: Provider = { provide: 'AgentModelReportService', useExisting: AgentModelReportService };
 const $AgentModelAnnouncementService: Provider = { provide: 'AgentModelAnnouncementService', useExisting: AgentModelAnnouncementService };
+const $AgentModelPruneService: Provider = { provide: 'AgentModelPruneService', useExisting: AgentModelPruneService };
 const $DriveMissingObjectService: Provider = { provide: 'DriveMissingObjectService', useExisting: DriveMissingObjectService };
 const $AgentUserModelService: Provider = { provide: 'AgentUserModelService', useExisting: AgentUserModelService };
 const $AgentCheckinService: Provider = { provide: 'AgentCheckinService', useExisting: AgentCheckinService };
+const $AgentAchievementService: Provider = { provide: 'AgentAchievementService', useExisting: AgentAchievementService };
 const $AgentMessageNotifyService: Provider = { provide: 'AgentMessageNotifyService', useExisting: AgentMessageNotifyService };
 const $ChatService: Provider = { provide: 'ChatService', useExisting: ChatService };
 const $RegistryApiService: Provider = { provide: 'RegistryApiService', useExisting: RegistryApiService };
@@ -404,6 +410,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		UserRenoteMutingService,
 		UserSearchService,
 		UserSuspendService,
+		SuspendedDataExportService,
 		UserAuthService,
 		VideoProcessingService,
 		UserWebhookService,
@@ -433,9 +440,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentModelUsageService,
 		AgentModelReportService,
 		AgentModelAnnouncementService,
+		AgentModelPruneService,
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
+		AgentAchievementService,
 		ChatService,
 		RegistryApiService,
 		ReversiService,
@@ -575,6 +584,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$UserRenoteMutingService,
 		$UserSearchService,
 		$UserSuspendService,
+		$SuspendedDataExportService,
 		$UserAuthService,
 		$VideoProcessingService,
 		$UserWebhookService,
@@ -599,9 +609,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentModelUsageService,
 		$AgentModelReportService,
 		$AgentModelAnnouncementService,
+		$AgentModelPruneService,
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,
+		$AgentAchievementService,
 		$AgentMessageNotifyService,
 		$ChatService,
 		$RegistryApiService,
@@ -742,6 +754,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		UserRenoteMutingService,
 		UserSearchService,
 		UserSuspendService,
+		SuspendedDataExportService,
 		UserAuthService,
 		VideoProcessingService,
 		UserWebhookService,
@@ -771,9 +784,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentModelUsageService,
 		AgentModelReportService,
 		AgentModelAnnouncementService,
+		AgentModelPruneService,
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
+		AgentAchievementService,
 		ChatService,
 		RegistryApiService,
 		ReversiService,
@@ -912,6 +927,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$UserRenoteMutingService,
 		$UserSearchService,
 		$UserSuspendService,
+		$SuspendedDataExportService,
 		$UserAuthService,
 		$VideoProcessingService,
 		$UserWebhookService,
@@ -933,9 +949,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentModelUsageService,
 		$AgentModelReportService,
 		$AgentModelAnnouncementService,
+		$AgentModelPruneService,
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,
+		$AgentAchievementService,
 		$AgentMessageNotifyService,
 		$ChatService,
 		$RegistryApiService,

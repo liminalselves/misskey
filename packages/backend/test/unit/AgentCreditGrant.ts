@@ -79,11 +79,21 @@ function harness(opts: { insertFailure?: string; readFailure?: string; notificat
 			if (opts.notificationFailure) throw new Error('notification unavailable');
 		}),
 	};
+	const redisStore = new Map<string, string>();
+	const redisClient = {
+		get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
+		set: vi.fn(async (key: string, value: string, ...args: unknown[]) => {
+			const hasNx = args.includes('NX');
+			if (hasNx && redisStore.has(key)) return null;
+			redisStore.set(key, value);
+			return 'OK';
+		}),
+	};
 	const batch = new IssueBatch(usersRepository as never, db as never, agentService as never,
-		idService as never, metaService as never, notificationService as never);
+		idService as never, metaService as never, notificationService as never, redisClient as never);
 	const single = new IssueReward(usersRepository as never, db as never, agentService as never,
 		idService as never, metaService as never, notificationService as never);
-	return { batch, single, balances, logs, events, db, usersRepository, agentService, metaService, notificationService };
+	return { batch, single, balances, logs, events, db, usersRepository, agentService, metaService, notificationService, redisStore, redisClient };
 }
 
 beforeEach(() => {
@@ -210,6 +220,8 @@ describe('Agent credit batch grants', () => {
 
 	test.each([
 		{}, { items: [] }, { items: Array.from({ length: 201 }, () => reward) },
+		{ items: [reward], idempotencyKey: 'short' },
+		{ items: [reward], idempotencyKey: 'bad key with spaces' },
 		{ items: [{ ...reward, kind: 'unknown' }] }, { items: [{ ...reward, userRef: '' }] },
 		{ items: [{ ...reward, userRef: 'a'.repeat(129) }] }, { items: [{ ...reward, amount: 0 }] },
 		{ items: [{ ...reward, amount: -1 }] }, { items: [{ ...reward, amount: 100000.01 }] },
@@ -240,6 +252,66 @@ describe('Agent credit batch grants', () => {
 
 	test('requires moderator write permission and bounds the batch rate', () => {
 		expect(meta).toMatchObject({ requireCredential: true, secure: true, requireModerator: true, kind: 'write:admin', limit: { max: 20 } });
+	});
+
+	test('replays cached result when retrying with the same idempotencyKey and payload', async () => {
+		const h = harness();
+		const first = await h.batch.exec({ idempotencyKey: 'batch-key-1234', items: [reward, compensation] }, moderator as never, null);
+		const second = await h.batch.exec({
+			idempotencyKey: 'batch-key-1234',
+			items: [{ ...reward, userRef: '  user1  ' }, { ...compensation, reason: ' 计费差额补偿 ' }],
+		}, moderator as never, null);
+		expect(second).toEqual(first);
+		expect(h.balances.get('user1')).toBe(11.5);
+		expect(h.balances.get('user2')).toBe(-1.5);
+		expect(h.db.transaction).toHaveBeenCalledTimes(2);
+		expect(h.notificationService.createNotification).toHaveBeenCalledTimes(2);
+	});
+
+	test('rejects reusing an idempotencyKey with a different payload', async () => {
+		const h = harness();
+		await h.batch.exec({ idempotencyKey: 'batch-key-conflict', items: [reward] }, moderator as never, null);
+		await expect(h.batch.exec({ idempotencyKey: 'batch-key-conflict', items: [compensation] }, moderator as never, null))
+			.rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+		expect(h.balances.get('user2')).toBe(-4);
+	});
+
+	test('rejects concurrent requests sharing an in-flight idempotencyKey', async () => {
+		const h = harness();
+		h.redisStore.set('agentCreditBatch:idem:moderator1:batch-key-running', JSON.stringify({
+			state: 'pending',
+			hash: 'any-hash',
+		}));
+		await expect(h.batch.exec({ idempotencyKey: 'batch-key-running', items: [reward] }, moderator as never, null))
+			.rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+		await h.batch.exec({ idempotencyKey: 'batch-key-running2', items: [reward] }, moderator as never, null);
+		const raw = h.redisStore.get('agentCreditBatch:idem:moderator1:batch-key-running2')!;
+		const stored = JSON.parse(raw) as { hash: string };
+		h.redisStore.set('agentCreditBatch:idem:moderator1:batch-key-inprogress', JSON.stringify({
+			state: 'pending',
+			hash: stored.hash,
+		}));
+		await expect(h.batch.exec({ idempotencyKey: 'batch-key-inprogress', items: [reward] }, moderator as never, null))
+			.rejects.toMatchObject({ code: 'IDEMPOTENCY_IN_PROGRESS' });
+	});
+
+	test('scopes idempotency keys per moderator and skips Redis when omitted or null', async () => {
+		const h = harness();
+		await h.batch.exec({ idempotencyKey: 'shared-key-1234', items: [reward] }, moderator as never, null);
+		await h.batch.exec({ idempotencyKey: 'shared-key-1234', items: [reward] }, { id: 'moderator2' } as never, null);
+		await h.batch.exec({ idempotencyKey: null, items: [reward] }, moderator as never, null);
+		expect(h.balances.get('user1')).toBe(14);
+		expect(h.db.transaction).toHaveBeenCalledTimes(3);
+	});
+
+	test('still returns committed results if persisting the final idempotency record fails', async () => {
+		const h = harness();
+		h.redisClient.set
+			.mockResolvedValueOnce('OK')
+			.mockRejectedValueOnce(new Error('redis down'));
+		const res = await h.batch.exec({ idempotencyKey: 'batch-key-redis-err', items: [reward] }, moderator as never, null);
+		expect(res).toMatchObject({ successCount: 1, failCount: 0 });
+		expect(h.balances.get('user1')).toBe(11.5);
 	});
 });
 

@@ -12,6 +12,7 @@ import { MiUserProfile } from '@/models/UserProfile.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -46,6 +47,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		@Inject(DI.db)
 		private db: DataSource,
+
+			private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const code = ps.code.trim().toUpperCase();
@@ -106,6 +109,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const profile = await em.findOneOrFail(MiUserProfile, { where: { userId: me.id } });
 				newBalance = profile.agentCreditBalance;
 			});
+
+			void this.agentAchievementService.grant(me.id, 'agentRedeemFirst');
 
 			return {
 				ok: true,

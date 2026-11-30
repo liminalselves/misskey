@@ -32,6 +32,8 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 角色和文风的 session 外键是 CASCADE；删除资源必须在既有资源锁内检查任何会话引用，存在引用时拒绝删除并提示下架。此限制包括作者自己的会话，不是只保护他人的会话。
 
+站点模型（对话/生图/识图）下架只是停用：配置保留，使历史会话、用量日志里的模型 id 仍可解析。`admin/update-meta` 保存模型列表时经 `AgentModelPruneService` 直接删除「已下架且从未被引用」的项；引用 = `agent_session` 四个模型列、`agent_model_usage_log.modelId`、`agent_image_generation.imageModelId`、`agent_session_compression_sticky.lastModelId`、`agent_model_report.modelId`；仍是对话默认/压缩默认模型的下架项一律保留。引用查询失败时整次保存失败、不删除。新增存模型 id 的表或列必须登记到该服务的 SQL（单测会校验）。前端保存后以服务端结果为准同步移除并提示。识图模型与对话模型同口径：支持下架、描述、多 Key 轮询（Redis 计数）；上游失败才换 Key，已拿到成功响应后的解析失败不换 Key。
+
 会话引用的文风在发送时失效（作者下架使 `publishedVersion` 清空、或行缺失）：`agents/messages/send` 预检查把 `session.dialogueStyleId` 原子清为 null（条件 UPDATE 带当前值做乐观判据，不清广场统计快照 `plazaStatsDialogueStyleId`），随后抛 `STYLE_NOT_AVAILABLE`；前端不再走模型失败弹窗，而是清本地文风状态、提示文风已不可用并跳到文风 tab。主动消息路径走同一 `assertCanUseDialogueStyle` 闸口并做同样清理，防止下架文风继续消耗用户额度；`context-window` 等读路径不写库，失败由前端静默兜底。
 
 角色更新仅对新增的默认生图参考图校验属主、图片类型和每张 ≤5 MiB；在角色行锁内以当前草稿引用作比较，既有引用原样保留或移除均不重验，避免网盘清理后阻断角色其他字段的保存。创建角色仍校验全部参考图；失效图片在生图读取时跳过，不自动删除角色引用。角色编辑页的保存错误须显示弹窗并保留未保存状态。
@@ -45,14 +47,14 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 ## Token 计数与上下文预算
 
 - 计费、用量报表和导出只采用上游响应 `usage`，不使用本地分词结果。上下文预算统一使用 `o200k_base`；它是本站的内部计算单位，不代表各供应商的真实 Token 数。
-- 官方模型与 BYOK 不再读取每模型 `tokenizerEncoding` / `charsPerToken`。旧分词器实现和历史存储字段保留，但不参与运行；管理端和 BYOK 表单不再提交这些配置。词表加载（`misc/agent-custom-tokenizers.ts`）、管理端点 `admin/agents/tokenizer-status`、Dockerfile 的 GLM/DeepSeek 词表预置参数和 `scripts/convert-hf-tokenizer-to-tiktoken.mjs` 同样保留；管理页不再调用该端点，也不显示词表缺失告警，重新启用每模型编码时一并恢复。
+- 官方模型与 BYOK 不再读取每模型 `tokenizerEncoding` / `charsPerToken`。旧分词器实现和历史存储字段保留，但不参与运行；管理端和 BYOK 表单不再提交这些配置。词表加载（`misc/agent-custom-tokenizers.ts`）、管理端点 `admin/agents/tokenizer-status` 与 `scripts/convert-hf-tokenizer-to-tiktoken.mjs` 同样保留；管理页不再调用该端点，也不显示词表缺失告警。`Dockerfile` 默认跳过 Gemini/GLM/DeepSeek 词表下载（`PREFETCH_AGENT_TOKENIZERS=0`），如需恢复按模型分词再以 `--build-arg PREFETCH_AGENT_TOKENIZERS=1` 构建即可。
 - 已知文本（系统提示、规则、协议、历史正文、指令）按 o200k 计数。尚未生成的回复使用 `maxOutputTokensPerCall` 预留；记忆内容采用固定预留槽，实际注入再按 o200k 裁剪到槽内。便签和记忆检索的字符上限仍是内容限制，不用于推导每模型 Token 比率。
 - 普通回复、主动消息、上下文窗口和压缩预览共用 `buildSendPathBudgets`。最终发送前 `fitAgentPromptToTokenBudget` 再按包装后的实际文本排除最旧历史；必需内容本身超限时返回 `AGENTS_CONTEXT_BUDGET_EXCEEDED`，不截断当前用户输入。
 - 精确超窗后，该条及更旧消息永久确定为窗外；展示用的字符估算不得改变窗口成员、区带或便签状态。零预算不伪造最新一条在窗内。
 
 ## 压缩便签与消息历史
 
-便签注入上限是站点配置 `meta.agentCompressionInjectMaxChars`（默认 4000，范围 200～50000），仅由管理员在「控制面板 → 智能体管理 → 压缩」保存，统一作用于所有便签压缩会话。预算、实际注入和用户/审查只读预览均使用该值；用户会话不可覆盖，读取和导出不将其作为会话设置，导入不应用此项。阿里云 DashScope / Mem0 长期记忆已退役：服务、读写端点、云端节点管理、检索与写回均已移除，长期记忆只保留便签压缩。历史配置列暂留数据库但不再读取，待后续数据清理时单独处理。
+便签注入上限是站点配置 `meta.agentCompressionInjectMaxChars`（默认 4000，范围 200～50000），仅由管理员在「控制面板 → 智能体管理 → 压缩」保存，统一作用于所有便签压缩会话。预算、实际注入和用户/审查只读预览均使用该值；用户会话不可覆盖，读取和导出不将其作为会话设置，导入不应用此项。阿里云 DashScope / Mem0 长期记忆已退役：服务、读写端点、云端节点管理、检索与写回均已移除，长期记忆只保留便签压缩；遗留的 `meta.agentMem0*` 与 `agent_session.agentLongMemoryEnabled/TopK/MinScore/InjectMaxChars/AddMaxRounds/AddEveryNRounds` 历史列已随迁移 `1795757826541-DropRetiredAgentMem0Columns.js` 清理。
 
 迁移 `1784700000000-AgentCompressionInjectSiteSetting.js` 新增站点列并移除错误的会话列，以站点默认 4000 初始化，不将任一用户会话配置提升为全站设置。已提交的 `1784600000000` 保留迁移历史；部署须先完成待执行迁移链再启动新版后端，助手不执行迁移。
 
@@ -72,7 +74,7 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 `ChatService`、`AgentMessageNotifyService` 使用 Redis MULTI 同步 marker、firstUnread、count 与聚合集合。read-all 只移除本次读取的集合成员，不能删除整个集合，以免抹掉并发的新对话。
 
-删消息后通过 `misc/reconcile-unread.ts` 重查仍存在的未读消息，用 Lua 对三个 Redis 快照值做 compare-and-set；被新消息或已读操作改变则重试。缺少旧数据的 first/count 时保留未知计数，不虚构已读状态。会话删除清除该会话三键及集合成员。前端先抓未读快照再发 read，审查模式不发 read；前端协议仍以项目规范的未读章节为准。
+删消息后通过 `misc/reconcile-unread.ts` 重查仍存在的未读消息，用 Lua 对三个 Redis 快照值做 compare-and-set；被新消息或已读操作改变则重试。缺少旧数据的 first/count 时保留未知计数，不虚构已读状态。会话删除清除该会话三键及集合成员；空会话清理任务、账号级联删除等绕过 `readAgentMessages` 的路径会留下孤儿标记，`hasUnreadAgentMessages`（导航栏黄点）与 `agents/sessions/list-mine` 首页经 `pruneOrphanUnread` 按会话是否存在自愈并广播 `agentRead`。前端先抓未读快照再发 read，审查模式不发 read；前端协议仍以项目规范的未读章节为准。
 
 ## 额度与签到
 
@@ -86,6 +88,19 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 `agents/_billing-logs.ts` 在 SQL 内 UNION 用量和兑换，统一筛选、稳定排序、计数和分页；PostgreSQL numeric 的原始结果显式转 number。签到治理汇总保持全历史口径，重聚合缓存 5 分钟；因此写入后汇总可能延迟，明细不借此删掉历史记录。
 
+## 智能体成就
+
+23 项 `agent*` 成就（13 普通、10 隐藏）由后端发放，实现为 `core/AgentAchievementService.ts`，判定用纯函数与常量在 `core/agent-achievements.ts`。普通与隐藏只是设计上的区分，没有标记字段：未解锁时界面一律显示「???」，成就页无需改动。名称、条件与阈值以这两个文件为准，不在此重复。
+
+- 发放一律在主流程已提交之后，以 `void service.grant(...)` 触发且不 await；该服务所有方法自己吞掉异常只记 warn，成就失败不得影响发消息、计费、审核等主流程。不回填老用户，下次触发时补发，所以老用户可能一次收到多条成就通知。
+- `AchievementService.create` 为单条条件 `UPDATE`（`achievements || 新项`，条件 `NOT achievements @> 同名项`），不再先读后写整个数组：服务端一次可能连发多项，读改写会互相覆盖。受影响行数为 0 即已持有，不再发通知。已用临时 PostgreSQL 实测：同一用户并发 20 项全部保留，同名并发 20 次只写入一次。
+- 累计类（对话 1/100/1000、生图 1/100）数 `agent_model_usage_log` 中 `usageKind` 与 `status = 'success'` 的行，而不是消息表；只在对应档位尚未持有时才计数，所有档位已持有则不查库。一次跨多个档位（老用户）按升序补发。
+- 单会话单日 100 轮、单日 5 个不同角色用 Redis 计数（`agent:achv:turns:<会话>:<日期>`、`agent:achv:chars:<用户>:<日期>`），日期与时段一律北京时间，INCR/SADD 与 EXPIRE 经 Lua 原子执行，TTL 为距次日 0 点的秒数加 1 小时余量。
+- 「弹尽粮绝」在 `AgentModelUsageService.finishLog` 扣费事务内读取扣费后余额，扣费前余额按「扣费后 + 费用」还原，仅当 **扣费前 ≥ 0.5 且扣费后 < 0.5** 才发放；注册时余额已低于阈值、余额本来就为负的用户不会触发。`nonModelUsageKinds`（签到、奖励、补偿、迁移）不参与；重复结算不触发。
+- 时段类按用户消息到达的时刻判定（LLM 调用可能跨过整点）。被外审拦截的回复、仅含内部控制指令的回复不会触发任何对话类判定；但它们的模型调用已计费并写入成功流水，所以仍计入累计数，只在下一次有效回复时据此补发档位。便签成就只在摘要真正写入且非失败状态时发放，来源消息已变化而被丢弃的摘要不算。
+- 新增成就须同步：后端 `models/UserProfile.ts` 的 `ACHIEVEMENT_TYPES`、前端 `utility/achievements.ts` 的 `ACHIEVEMENT_TYPES` 与 `ACHIEVEMENT_BADGES`、`locales/ja-JP.yml`、`zh-CN.yml`、`en-US.yml` 的 `_achievements._types`，然后 `pnpm --filter i18n generate && build`；misskey-js 联合类型日常手改 `src/autogen/types.ts` 的两处，发布前准备再按 CI 要求同步。`test/unit/AgentAchievements.ts` 会校验这几处是否齐全，漏一处即失败。
+- 单测不替代真实 Redis/PostgreSQL 与浏览器验收：成就通知文案、成就页展示未做浏览器实测。
+
 ## 正则与上游响应
 
 角色正则保留 JavaScript `gu` 语义，在 Node worker_threads 或浏览器 Worker 中按批次编译一次。后端默认 2 秒，超时抛明确 API 错误；浏览器默认 1 秒，失败回退原文，过滤完成前不闪出隐藏文本，流式更新可保留上一版已过滤文本。浏览器发送前用 `deepClone` 去除请求中的嵌套 Vue Proxy；回归测试须实际经过结构化克隆。Worker 终止会结算待处理调用，创建失败或终止后下一批重建；服务释放不得遗留 pending promise。
@@ -93,6 +108,16 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 上游请求复用 `assertSafeLlmHttpsUrl`、`readBodyWithLimit` 并禁止重定向。外审响应预算见 [外审文档](agent-external-audit.md)。生成图片在大小、MIME 检测后经 sharp 实际解码，不能仅靠 base64 字符集或 metadata 认定有效；当前不声称检查了动画全部帧。
 
 图片封禁两张数据库表同事务更新，S3 ACL 在事务外改动并在失败时补偿，补偿失败记日志。它不构成跨存储事务，也未串行化所有并发 ACL 操作。
+
+## 冻结账号：登录分流与数据导出
+
+被冻结账号没有登录态，登录必须先通过凭证再得知冻结。`SigninApiService` / `SigninWithPasskeyApiService` 在密码（含 2FA）或 Passkey 验证通过之后才返回 `e03a5f46-…` 并附带 `reason`、`suspendedUntil`、`exportToken`；凭证错误一律走原有错误，不泄露账号是否被冻结。冻结已到期（`isUserEffectivelySuspended` 为假）按正常登录处理。已登录会话在 API 层被拦截时（`YOUR_ACCOUNT_SUSPENDED`）没有凭证验证，前端只展示冻结信息，不带导出令牌，导出须重新登录验证。
+
+`exportToken` 由 `SuspendedDataExportService.issueToken` 签发，Redis 存 30 分钟，只绑定用户 id，只对 `POST /api/suspended-export` 有效，不能调用任何其他接口；每次请求还会复核账号仍在冻结中。该路由独立注册，限流 30 次/小时/IP；浏览器下载用原生表单提交（`token` 与 `options` 两个字段，`token` 字段名会被访问日志按键名遮蔽，禁止把令牌塞进别的字段名或 URL）。
+
+导出为流式 ZIP（`@zip.js/zip.js`，不落盘、不整体进内存）：`agent-sessions/`（v7 会话格式，与 `agents/sessions/export` 共用 `_export-payload.ts`）、`notes.jsonl`、`drive/`（按文件夹还原目录）、`drive-index.json`、`skipped-files.json`、`manifest.json`。网盘原件本地存储读磁盘、对象存储（OSS/S3）经 `S3Service.getObject` 带凭证流式读取；对象缺失或读取失败的文件跳过并记入 `skipped-files.json`，不中断整体导出（zip.js 会整体丢弃失败条目，已实测 ZIP 仍有效）。条目名对用户可控的文件名做净化。远程链接文件（`isLink`）没有原件，同样记入清单。
+
+未验证：真实 OSS 凭证下的大文件流式读取、数 GB 级账号的内存与耗时、浏览器真实下载与页面交互；单测覆盖令牌、范围选择、OSS 与本地读取、缺失对象跳过、路径净化与登录分流。
 
 ## 网盘对象丢失：上报 → 待审 → 管理员批量删除
 
@@ -113,6 +138,7 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 ## 验证与部署边界
 
+- App 安装包中转镜像（`AppReleaseService`）优先写入 `<rootDir>/files/app-releases`，若目录不可写则回退系统临时目录 `os.tmpdir()`；生产容器应将 `/misskey/files` 挂载为可写持久卷（参考 `compose_example.yml` 与 `chart/templates/Deployment.yml`），避免重启后丢失镜像缓存并反复从 GitHub 回源。
 - 本地不连库验证：`pnpm --filter backend typecheck`；定向 Vitest 命令及数据库边界统一见 [CI 检查清单](ci-checklist.md)，清理与删用户的回归文件为 `test/unit/AgentSessionCleanupService.ts`、`test/unit/UserService.ts`。
 - 迁移必须由部署者执行。生产 Docker 的 `MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1` 启用并发建索引；索引构建中断后的 invalid 索引可重跑修复；事务内 revert 不使用 `CONCURRENTLY`。
 - 单测覆盖调用顺序、SQL 生成及 Redis 去重边界，不替代真实 PostgreSQL 并发验收。上线后对照慢查询频次与执行计划确认实际改善，不能用静态检查声称生产耗时已经下降。

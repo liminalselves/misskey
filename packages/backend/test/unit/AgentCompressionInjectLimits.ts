@@ -34,7 +34,7 @@ function memoryService() {
 	return new AgentCompressionMemoryService({} as never, {} as never, {} as never, {
 		resolveModelConnectionForUser: async () => ({ maxContextTokens: 32000, maxOutputTokensPerCall: 2048 }),
 		buildSystemPrompt: () => '', buildBudgetWorldbookEntries: () => [], buildLatestUserDirectiveBlock: () => '', normalizeRules: () => [], resolveActiveRules: () => [],
-	} as never, {} as never, tokens);
+	} as never, {} as never, tokens, {} as never);
 }
 
 function updateMetaEndpoint() {
@@ -42,7 +42,7 @@ function updateMetaEndpoint() {
 	const update = vi.fn(async (patch: Partial<MiMeta>) => { Object.assign(instance, patch); });
 	const metaService = { fetch: async () => instance, update };
 	const endpoint = new UpdateMeta(instance, metaService as never, { log: async () => {} } as never,
-		memoryService(), {} as never, {} as never, {} as never);
+		memoryService(), {} as never, {} as never, {} as never, {} as never);
 	return { instance, endpoint, update, metaService };
 }
 

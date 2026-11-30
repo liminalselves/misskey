@@ -148,7 +148,7 @@ describe('Compression result commit boundary', () => {
 			newId: () => 'sticky1',
 		} as never, {
 			canAffordModelCall: async () => true, startLog: async () => ({}), finishLog: async () => {},
-		} as never, {} as never);
+			} as never, {} as never, { grant: async () => {} } as never);
 		Object.defineProperties(service, {
 			gatherCompressionCandidates: { value: async () => ({
 				candidates: [source], fromId: source.id, toId: source.id, textBlob: 'user: original',

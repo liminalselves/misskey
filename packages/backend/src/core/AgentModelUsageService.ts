@@ -20,6 +20,7 @@ import { MiUserProfile } from '@/models/UserProfile.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { MiUser } from '@/models/User.js';
 import { AgentService } from '@/core/AgentService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { isAgentUserModelId } from '@/core/AgentUserModelService.js';
 import { getEffectiveLlmModels, isAgentLlmPeakTimeBeijing } from '@/misc/agent-llm-models.js';
 
@@ -82,6 +83,7 @@ export class AgentModelUsageService {
 
 		private idService: IdService,
 		private agentService: AgentService,
+		private agentAchievementService: AgentAchievementService,
 	) {}
 
 	@bindThis
@@ -165,6 +167,8 @@ export class AgentModelUsageService {
 			}
 		}
 
+		// Balance right after this settlement's deduction, read inside the transaction (see below).
+		const settled: { balanceAfter: number | null } = { balanceAfter: null };
 		// 结算与扣费同事务：条件更新 status='pending' → 只有首次结算生效并扣费（幂等）
 		const applied = await this.db.transaction(async em => {
 			const patch: QueryDeepPartialEntity<MiAgentModelUsageLog> = {
@@ -186,6 +190,10 @@ export class AgentModelUsageService {
 			if (cost > 0) {
 				// 允许余额为负；管理端可再充值或调整模型价格
 				await em.decrement(MiUserProfile, { userId: log.userId }, 'agentCreditBalance', cost);
+				// The row lock taken by the decrement serializes concurrent settlements, so this read is
+				// exactly "balance before - cost" and `balanceAfter + cost` is the exact balance before.
+				const profile = await em.findOne(MiUserProfile, { where: { userId: log.userId }, select: { agentCreditBalance: true } });
+				settled.balanceAfter = profile?.agentCreditBalance ?? null;
 			}
 			return true;
 		}).catch(async (err: unknown) => {
@@ -208,6 +216,27 @@ export class AgentModelUsageService {
 		// A duplicate settlement returns only the quota slot reserved by this attempt.
 		if (!applied && quotaConsumedKey != null) {
 			await this.redisClient.decr(quotaConsumedKey).catch(() => this.logger.error('Failed to compensate agent free quota'));
+		}
+
+		if (applied) this.grantAchievementsAfterSettlement(log, params.status, cost, settled.balanceAfter);
+	}
+
+	/**
+	 * Fire-and-forget after the settlement committed: achievements must never delay or fail billing.
+	 * The agent achievement service resolves even when its own work fails.
+	 */
+	private grantAchievementsAfterSettlement(
+		log: MiAgentModelUsageLog,
+		status: AgentModelUsageStatus,
+		cost: number,
+		balanceAfter: number | null,
+	): void {
+		if (nonModelUsageKinds.includes(log.usageKind)) return;
+		if (status === 'success' && log.usageKind === 'image_generation') {
+			void this.agentAchievementService.onImageGenerated(log.userId);
+		}
+		if (balanceAfter != null) {
+			void this.agentAchievementService.onCreditDeducted(log.userId, balanceAfter + cost, balanceAfter);
 		}
 	}
 

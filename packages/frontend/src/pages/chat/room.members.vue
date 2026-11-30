@@ -121,7 +121,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { userPage } from '@/filters/user.js';
+import { userPage } from '@@/js/user.js';
 import { ensureSignin } from '@/i.js';
 import * as os from '@/os.js';
 import { chatApiWithDialog, formatChatError } from '@/utility/chat-error.js';

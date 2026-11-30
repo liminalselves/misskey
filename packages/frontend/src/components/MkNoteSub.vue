@@ -101,11 +101,12 @@ import MkNoteAgentsPlazaReview from '@/components/MkNoteAgentsPlazaReview.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
 import MkCwButton from '@/components/MkCwButton.vue';
 import MkReactionsViewer from '@/components/MkReactionsViewer.vue';
-import { notePage } from '@/filters/note.js';
+import { notePage } from '@@/js/note.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { useGlobalEvent } from '@/events.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
-import { userPage } from '@/filters/user.js';
+import { userPage } from '@@/js/user.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
 import { getAgentsPlazaReviewMeta } from '@/utility/get-agents-plaza-review-meta.js';
 import number from '@/filters/number.js';
@@ -160,6 +161,12 @@ if (props.expandReplies && props.note && props.note.repliesCount > 0) {
 		console.error('Failed to load note reply branch:', err);
 	});
 }
+
+useGlobalEvent('notePosted', (posted) => {
+	if (!props.expandReplies || props.note == null || posted.replyId !== props.note.id) return;
+	if (replies.value.some(reply => reply.id === posted.id)) return;
+	replies.value.unshift(posted);
+});
 
 function openDetail(ev?: MouseEvent | KeyboardEvent) {
 	if (!props.navigate || props.note == null) return;

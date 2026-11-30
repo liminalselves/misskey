@@ -1,4 +1,4 @@
-# syntax = docker/dockerfile:1.23
+# syntax = docker/dockerfile:1.27
 
 ARG NODE_VERSION=22.23.4-bookworm
 
@@ -42,24 +42,13 @@ COPY --link . ./
 
 RUN pnpm build
 
-# 预下载 Gemini gemma3 分词器词表，供生产环境离线使用（生产服务器无法访问 raw.githubusercontent.com）。
-# 缓存路径与 @google/genai LocalTokenizer 一致：${TMPDIR:-/tmp}/vertexai_tokenizer_model/sha1(modelUrl)。
-# 下载后校验 sha256，失败则中断构建，避免生成损坏缓存。
-RUN mkdir -p /tmp/vertexai_tokenizer_model \
-	&& node -e "const fs=require('fs');const crypto=require('crypto');fetch('https://raw.githubusercontent.com/google/gemma_pytorch/014acb7ac4563a5f77c76d7ff98f31b568c16508/tokenizer/gemma3_cleaned_262144_v2.spiece.model').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>{const buf=Buffer.from(b);const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c')throw new Error('gemma3 vocab sha256 mismatch: '+h);fs.writeFileSync('/tmp/vertexai_tokenizer_model/df5c78e8def68e67515aeca297169a4f6c7f5920',buf);console.log('gemma3 tokenizer vocab pre-downloaded OK')})"
-
-# 预置 GLM / DeepSeek 真分词器词表（与上方 Gemini 词表同思路），供 AgentTokenService 精确计数、生产离线可用。
-# 运行时若词表缺失会自动回退 cl100k 兼容近似（approx），故此处获取/转换失败不阻断构建。
+# 全站已统一使用 o200k_base 计数，默认跳过 Gemini/GLM/DeepSeek 词表预下载与转换（创建空目录占位以保持 COPY 兼容）；
+# 若未来恢复按模型精确分词，构建时传 --build-arg PREFETCH_AGENT_TOKENIZERS=1 即可启用离线词表预置。
 # 国内构建可以 --build-arg HF_ENDPOINT=https://hf-mirror.com 覆盖下载源。
 # 词表 URL 固定到官方仓库的具体 commit，并在下载后校验 sha256，防止上游分支移动或镜像被篡改悄悄改变词表；
 # 换用新型号词表仓库时须同步更新 *_REVISION 与 *_SHA256 这三个 build-arg（可通过
 # https://huggingface.co/api/models/<repo>/revision/main 查询当前 commit 后下载计算 sha256）。
-# 同系列词表同源（GLM 全系 tiktoken 格式 ~151k 词表；DeepSeek 全系 byte-level BPE 129280 词表），
-# 新型号（如 GLM-5.x / DeepSeek-V4）若确认词表格式不变，可用 build-arg 切换词表仓库：
-#   --build-arg GLM_TOKENIZER_REPO=THUDM/glm-5.5 --build-arg GLM_TOKENIZER_REVISION=<commit> --build-arg GLM_TOKENIZER_SHA256=<sha256>
-#   --build-arg DEEPSEEK_TOKENIZER_REPO=deepseek-ai/DeepSeek-V4 --build-arg DEEPSEEK_TOKENIZER_REVISION=<commit> --build-arg DEEPSEEK_TOKENIZER_SHA256=<sha256>
-# - GLM 的 tokenizer.model 原生即 tiktoken 格式（每行 "base64 rank"），直接用作 glm.tiktoken；
-# - DeepSeek 的 tokenizer.json 为 HF BPE，用随附脚本转换为 deepseek.tiktoken + deepseek.json。
+ARG PREFETCH_AGENT_TOKENIZERS=0
 ARG HF_ENDPOINT=https://huggingface.co
 ARG GLM_TOKENIZER_REPO=THUDM/glm-4-9b-chat
 ARG GLM_TOKENIZER_REVISION=bd8234fe5e0c09c48637a92abb0c797cb5fa0e73
@@ -67,15 +56,20 @@ ARG GLM_TOKENIZER_SHA256=5a493598071550244b2ee7f26118f3edec2150b9dfa967929a99052
 ARG DEEPSEEK_TOKENIZER_REPO=deepseek-ai/DeepSeek-V3
 ARG DEEPSEEK_TOKENIZER_REVISION=e815299b0bcbac849fa540c768ef21845365c9eb
 ARG DEEPSEEK_TOKENIZER_SHA256=621ac2e32d0dba658404412318818aaa8ce8cda492e59830109d8da6b517fb41
-RUN mkdir -p /tmp/agent_tokenizers \
-	&& node -e "(async()=>{const fs=require('fs');const crypto=require('crypto');try{const r=await fetch('${HF_ENDPOINT}/${GLM_TOKENIZER_REPO}/resolve/${GLM_TOKENIZER_REVISION}/tokenizer.model');if(!r.ok)throw new Error('HTTP '+r.status);const buf=Buffer.from(await r.arrayBuffer());const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='${GLM_TOKENIZER_SHA256}')throw new Error('glm vocab sha256 mismatch: '+h);const t=buf.toString('utf8');const n=t.split('\n').filter(l=>l.trim());if(n.length<100000)throw new Error('glm vocab too small: '+n.length);if(!/^[A-Za-z0-9+/=]+ \d+\s*$/.test(n[0]))throw new Error('glm vocab bad format');fs.writeFileSync('/tmp/agent_tokenizers/glm.tiktoken',t);console.log('GLM tokenizer vocab pre-provisioned ('+n.length+' tokens)')}catch(e){console.warn('WARN: GLM vocab skipped (runtime falls back to cl100k approx): '+e.message)}})()" \
-	&& node -e "(async()=>{const fs=require('fs');const crypto=require('crypto');try{const r=await fetch('${HF_ENDPOINT}/${DEEPSEEK_TOKENIZER_REPO}/resolve/${DEEPSEEK_TOKENIZER_REVISION}/tokenizer.json');if(!r.ok)throw new Error('HTTP '+r.status);const buf=Buffer.from(await r.arrayBuffer());const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='${DEEPSEEK_TOKENIZER_SHA256}')throw new Error('deepseek vocab sha256 mismatch: '+h);fs.writeFileSync('/tmp/agent_tokenizers/deepseek_src.json',buf);console.log('DeepSeek tokenizer.json downloaded')}catch(e){console.warn('WARN: DeepSeek vocab download skipped (runtime falls back to cl100k approx): '+e.message)}})()" \
-	&& if [ -f /tmp/agent_tokenizers/deepseek_src.json ]; then \
-		node scripts/convert-hf-tokenizer-to-tiktoken.mjs /tmp/agent_tokenizers/deepseek_src.json /tmp/agent_tokenizers/deepseek \
-		|| { echo 'WARN: DeepSeek vocab convert failed (runtime falls back to cl100k approx)'; rm -f /tmp/agent_tokenizers/deepseek.tiktoken /tmp/agent_tokenizers/deepseek.json; }; \
-		rm -f /tmp/agent_tokenizers/deepseek_src.json; \
+RUN mkdir -p /tmp/vertexai_tokenizer_model /tmp/agent_tokenizers \
+	&& if [ "${PREFETCH_AGENT_TOKENIZERS}" = "1" ]; then \
+		node -e "const fs=require('fs');const crypto=require('crypto');fetch('https://raw.githubusercontent.com/google/gemma_pytorch/014acb7ac4563a5f77c76d7ff98f31b568c16508/tokenizer/gemma3_cleaned_262144_v2.spiece.model').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>{const buf=Buffer.from(b);const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='1299c11d7cf632ef3b4e11937501358ada021bbdf7c47638d13c0ee982f2e79c')throw new Error('gemma3 vocab sha256 mismatch: '+h);fs.writeFileSync('/tmp/vertexai_tokenizer_model/df5c78e8def68e67515aeca297169a4f6c7f5920',buf);console.log('gemma3 tokenizer vocab pre-downloaded OK')})" \
+		&& node -e "(async()=>{const fs=require('fs');const crypto=require('crypto');try{const r=await fetch('${HF_ENDPOINT}/${GLM_TOKENIZER_REPO}/resolve/${GLM_TOKENIZER_REVISION}/tokenizer.model');if(!r.ok)throw new Error('HTTP '+r.status);const buf=Buffer.from(await r.arrayBuffer());const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='${GLM_TOKENIZER_SHA256}')throw new Error('glm vocab sha256 mismatch: '+h);const t=buf.toString('utf8');const n=t.split('\n').filter(l=>l.trim());if(n.length<100000)throw new Error('glm vocab too small: '+n.length);if(!/^[A-Za-z0-9+/=]+ \d+\s*$/.test(n[0]))throw new Error('glm vocab bad format');fs.writeFileSync('/tmp/agent_tokenizers/glm.tiktoken',t);console.log('GLM tokenizer vocab pre-provisioned ('+n.length+' tokens)')}catch(e){console.warn('WARN: GLM vocab skipped (runtime falls back to cl100k approx): '+e.message)}})()" \
+		&& node -e "(async()=>{const fs=require('fs');const crypto=require('crypto');try{const r=await fetch('${HF_ENDPOINT}/${DEEPSEEK_TOKENIZER_REPO}/resolve/${DEEPSEEK_TOKENIZER_REVISION}/tokenizer.json');if(!r.ok)throw new Error('HTTP '+r.status);const buf=Buffer.from(await r.arrayBuffer());const h=crypto.createHash('sha256').update(buf).digest('hex');if(h!=='${DEEPSEEK_TOKENIZER_SHA256}')throw new Error('deepseek vocab sha256 mismatch: '+h);fs.writeFileSync('/tmp/agent_tokenizers/deepseek_src.json',buf);console.log('DeepSeek tokenizer.json downloaded')}catch(e){console.warn('WARN: DeepSeek vocab download skipped (runtime falls back to cl100k approx): '+e.message)}})()" \
+		&& if [ -f /tmp/agent_tokenizers/deepseek_src.json ]; then \
+			node scripts/convert-hf-tokenizer-to-tiktoken.mjs /tmp/agent_tokenizers/deepseek_src.json /tmp/agent_tokenizers/deepseek \
+			|| { echo 'WARN: DeepSeek vocab convert failed (runtime falls back to cl100k approx)'; rm -f /tmp/agent_tokenizers/deepseek.tiktoken /tmp/agent_tokenizers/deepseek.json; }; \
+			rm -f /tmp/agent_tokenizers/deepseek_src.json; \
+		fi; \
+	else \
+		echo 'Skipping agent tokenizer vocab prefetch (PREFETCH_AGENT_TOKENIZERS!=1)'; \
 	fi \
-	&& ls -la /tmp/agent_tokenizers || true
+	&& ls -la /tmp/vertexai_tokenizer_model /tmp/agent_tokenizers || true
 
 # build native dependencies for target platform
 
@@ -143,6 +137,7 @@ COPY --chown=misskey:misskey --from=native-builder /tmp/vertexai_tokenizer_model
 # 预置的 GLM/DeepSeek 真分词器词表（让 AgentTokenService 离线精确计数；缺失时运行期回退 cl100k 近似）
 COPY --chown=misskey:misskey --from=native-builder /tmp/agent_tokenizers /tmp/agent_tokenizers
 COPY --chown=misskey:misskey . ./
+RUN mkdir -p /misskey/files
 
 ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
 ENV NODE_ENV=production

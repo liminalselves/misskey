@@ -99,7 +99,7 @@ import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import { useRouter } from '@/router.js';
-import { userPage } from '@/filters/user.js';
+import { userPage } from '@@/js/user.js';
 import MkUserName from '@/components/global/MkUserName.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 

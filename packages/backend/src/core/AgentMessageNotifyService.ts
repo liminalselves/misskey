@@ -10,7 +10,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { PushNotificationService } from '@/core/PushNotificationService.js';
 import { bindThis } from '@/decorators.js';
 import type { MainEventTypes } from '@/core/GlobalEventService.js';
-import type { AgentMessagesRepository } from '@/models/_.js';
+import type { AgentMessagesRepository, AgentSessionsRepository } from '@/models/_.js';
 import { reconcileUnread } from '@/misc/reconcile-unread.js';
 
 export type AgentMessageNotifyPayload = MainEventTypes['newAgentMessage'];
@@ -27,6 +27,9 @@ export class AgentMessageNotifyService {
 	constructor(
 		@Inject(DI.agentMessagesRepository)
 		private agentMessagesRepository: AgentMessagesRepository,
+
+		@Inject(DI.agentSessionsRepository)
+		private agentSessionsRepository: AgentSessionsRepository,
 
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
@@ -119,10 +122,41 @@ export class AgentMessageNotifyService {
 		await this.emitAgentRead(userId);
 	}
 
+	/**
+	 * 清除指向已不存在会话的未读标记，返回清除条数。
+	 * 会话可被清理任务（只有开场白的空会话）、账号级联删除等绕过 readAgentMessages 的路径删除，
+	 * 残留标记会让导航栏黄点常亮而列表里没有任何未读会话。
+	 */
+	@bindThis
+	public async pruneOrphanUnread(userId: string): Promise<number> {
+		const sessionIds = await this.redisClient.smembers(`newAgentMessagesExists:${userId}`);
+		if (sessionIds.length === 0) return 0;
+
+		const alive = await this.agentSessionsRepository.createQueryBuilder('session')
+			.select('session.id', 'id')
+			.where('session.userId = :userId AND session.id IN (:...sessionIds)', { userId, sessionIds })
+			.getRawMany<{ id: string }>();
+		const aliveIds = new Set(alive.map(row => row.id));
+		const orphanIds = sessionIds.filter(id => !aliveIds.has(id));
+		if (orphanIds.length === 0) return 0;
+
+		const redisPipeline = this.redisClient.multi();
+		for (const id of orphanIds) {
+			redisPipeline.srem(`newAgentMessagesExists:${userId}`, id);
+			redisPipeline.del(`newAgentMessageExists:${userId}:${id}`);
+			redisPipeline.del(`firstUnreadAgentMessage:${userId}:${id}`);
+			redisPipeline.del(`unreadAgentMessagesCount:${userId}:${id}`);
+		}
+		await redisPipeline.exec();
+		return orphanIds.length;
+	}
+
 	@bindThis
 	public async hasUnreadAgentMessages(userId: string): Promise<boolean> {
 		const card = await this.redisClient.scard(`newAgentMessagesExists:${userId}`);
-		return card > 0;
+		if (card === 0) return false;
+		if (await this.pruneOrphanUnread(userId) === 0) return true;
+		return (await this.redisClient.scard(`newAgentMessagesExists:${userId}`)) > 0;
 	}
 
 	/**

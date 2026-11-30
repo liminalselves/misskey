@@ -122,7 +122,7 @@ export class MiAgentSession {
 	public lastMessageAt: Date | null;
 
 	/**
-	 * 长期记忆提供方：none / aliyun / compression
+	 * 长期记忆提供方：none / compression
 	 * 新建会话默认 none；展示层可将「与实例能力不符」时解析为实际生效值。
 	 */
 	@Column('varchar', {
@@ -130,44 +130,6 @@ export class MiAgentSession {
 		default: 'none',
 	})
 	public agentLongMemoryProvider: string;
-
-	/**
-	 * 本会话是否使用阿里云百炼长期记忆（Add/Search）；仅 agentLongMemoryProvider=aliyun 时有效。
-	 * 库默认见迁移 `1772300000000-AgentLongMemoryDefaultOff.js`：自该迁移起 DB 默认 `false`，故此装饰器默认与之对齐，
-	 * 避免「ORM 新建对象时 true、INSERT 后从库读出 false」的不一致。
-	 */
-	@Column('boolean', {
-		default: false,
-	})
-	public agentLongMemoryEnabled: boolean;
-
-	@Column('integer', {
-		default: 8,
-	})
-	public agentLongMemoryTopK: number;
-
-	/** 语义检索最小分数 [0,1]，null 表示不传（由百炼默认） */
-	@Column('double precision', {
-		nullable: true,
-	})
-	public agentLongMemoryMinScore: number | null;
-
-	@Column('integer', {
-		default: 4000,
-	})
-	public agentLongMemoryInjectMaxChars: number;
-
-	/** 写入记忆时上传的对话轮数；null 表示使用站点 meta.agentMem0AddMemoryMaxRounds */
-	@Column('integer', {
-		nullable: true,
-	})
-	public agentLongMemoryAddMaxRounds: number | null;
-
-	/** 每多少轮对话触发一次 add 记忆；null 表示使用站点 meta.agentMem0AddMemoryEveryNRounds */
-	@Column('integer', {
-		nullable: true,
-	})
-	public agentLongMemoryAddEveryNRounds: number | null;
 
 	/** 已写入用户消息、正在等待模型生成助手回复（用于刷新后恢复「等待中」） */
 	@Column('boolean', {
