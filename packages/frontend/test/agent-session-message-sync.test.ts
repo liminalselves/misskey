@@ -80,6 +80,7 @@ function setup(ids: string[], sending = false) {
 		pollSessionReplyState: vi.fn(async () => {}),
 		abortedRequestIds: new Set<string>(),
 		sessionModelNameForFailure: () => null,
+		visionModelNameForFailure: () => null,
 		localClientRequestIds: new Set<string>(),
 		recoveredSendRequests: new Map<string, string | null>(),
 		formRef: { value: { restoreDraft: vi.fn() } },

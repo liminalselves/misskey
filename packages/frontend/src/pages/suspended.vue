@@ -49,7 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkLoading v-if="summary == null && !summaryError"/>
 				<MkInfo v-else-if="summaryError" warn>{{ summaryError }}</MkInfo>
 				<div v-else-if="summary != null" :class="$style.options">
-					<div :class="$style.option">
+					<div>
 						<MkSwitch v-model="pickSessions" :disabled="summary.sessions.length === 0">
 							<template #label>{{ i18n.ts._suspendedPage.exportSessions }}</template>
 							<template #caption>{{ i18n.tsx._suspendedPage.exportSessionsCount({ count: summary.sessions.length }) }}</template>
