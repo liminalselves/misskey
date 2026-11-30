@@ -32,7 +32,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			key="password"
 			ref="passwordPageEl"
 
-			:user="userInfo!"
+			:user="userInfo"
+			:username="typedUsername"
 			:needCaptcha="needCaptcha"
 
 			@passwordSubmitted="onPasswordSubmitted"
@@ -72,7 +73,7 @@ import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON 
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import type { PwResponse } from '@/components/MkSignin.password.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
+import { openSuspendedPage } from '@/utility/suspended-state.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 
@@ -84,6 +85,7 @@ import { login } from '@/accounts.js';
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
+	(ev: 'suspended'): void;
 }>();
 
 const props = withDefaults(defineProps<{
@@ -105,6 +107,8 @@ const passwordPageEl = useTemplateRef('passwordPageEl');
 const needCaptcha = ref(false);
 
 const userInfo = ref<null | Misskey.entities.UserDetailed>(null);
+// users/show 对被冻结用户返回「不存在」，userInfo 因此可能为空；登录仍要凭输入的用户名继续
+const typedUsername = ref('');
 const password = ref('');
 
 //#region Passkey Passwordless
@@ -143,9 +147,9 @@ function onPasskeyDone(credential: AuthenticationResponseJSON): void {
 			emit('login', res.signinResponse);
 			onLoginSucceeded(res.signinResponse);
 		}).catch(onSigninApiError);
-	} else if (userInfo.value != null) {
+	} else if (typedUsername.value !== '') {
 		tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: password.value,
 			credential: credential,
 		});
@@ -159,6 +163,7 @@ function onUseTotp(): void {
 
 async function onUsernameSubmitted(username: string) {
 	waiting.value = true;
+	typedUsername.value = username;
 
 	userInfo.value = await misskeyApi('users/show', {
 		username,
@@ -173,17 +178,9 @@ async function onPasswordSubmitted(pw: PwResponse) {
 	waiting.value = true;
 	password.value = pw.password;
 
-	if (userInfo.value == null) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
+	{
 		await tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: pw.password,
 			'hcaptcha-response': pw.captcha.hCaptchaResponse,
 			'm-captcha-response': pw.captcha.mCaptchaResponse,
@@ -198,17 +195,9 @@ async function onPasswordSubmitted(pw: PwResponse) {
 async function onTotpSubmitted(token: string) {
 	waiting.value = true;
 
-	if (userInfo.value == null) {
-		await os.alert({
-			type: 'error',
-			title: i18n.ts.noSuchUser,
-			text: i18n.ts.signinFailed,
-		});
-		waiting.value = false;
-		return;
-	} else {
+	{
 		await tryLogin({
-			username: userInfo.value.username,
+			username: userInfo.value?.username ?? typedUsername.value,
 			password: password.value,
 			token,
 		});
@@ -308,7 +297,9 @@ function onSigninApiError(err?: any): void {
 			break;
 		}
 		case 'e03a5f46-d309-4865-9b69-56282d94e1eb': {
-			showSuspendedDialog(err?.info);
+			// 凭证（密码 / 2FA / Passkey）通过后才会返回冻结详情；交给专用页展示并提供数据导出
+			emit('suspended');
+			openSuspendedPage(err?.info, userInfo.value?.username);
 			break;
 		}
 		case '22d05606-fbcf-421a-a2db-b32610dcfd1b': {
@@ -384,6 +375,7 @@ onBeforeUnmount(() => {
 	password.value = '';
 	needCaptcha.value = false;
 	userInfo.value = null;
+	typedUsername.value = '';
 });
 </script>
 

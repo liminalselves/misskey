@@ -12,7 +12,7 @@ import { clear } from '@/utility/idb-proxy.js';
 import { $i } from '@/i.js';
 import { encodePushSubscriptionKey } from '@/utility/encode-push-subscription-key.js';
 
-export async function signout() {
+export async function signout(redirectTo = '/') {
 	if (!$i) return;
 
 	waiting();
@@ -21,6 +21,7 @@ export async function signout() {
 		await cloudBackup();
 	}
 
+	// sessionStorage 不受 localStorage.clear 影响，冻结详情（suspendedState）可跨登出传递给专用页
 	localStorage.clear();
 
 	const idbAbortController = new AbortController();
@@ -78,5 +79,5 @@ export async function signout() {
 	}
 	//#endregion
 
-	unisonReload('/');
+	unisonReload(redirectTo);
 }

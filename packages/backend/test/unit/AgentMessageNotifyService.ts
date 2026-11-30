@@ -15,6 +15,7 @@ function createNotifyHarness(opts: {
 	firstUnread?: string | null;
 	count?: string | null;
 	reconcileRemaining?: { count: number; first: string | null; last: string | null };
+	aliveSessionIds?: string[];
 } = {}) {
 	const pipelineOps: Array<[string, ...unknown[]]> = [];
 	const redisClient = {
@@ -40,13 +41,15 @@ function createNotifyHarness(opts: {
 		where: () => qb,
 		andWhere: () => qb,
 		getRawOne: vi.fn(async () => opts.reconcileRemaining ?? { count: 0, first: null, last: null }),
+		getRawMany: vi.fn(async () => (opts.aliveSessionIds ?? []).map(id => ({ id }))),
 	};
 	const globalEventService = {
 		publishMainStream: vi.fn(),
 	};
 	const service = new AgentMessageNotifyService(
 		{ createQueryBuilder: () => qb } as never,
-		redisClient as never,
+			{ createQueryBuilder: () => qb } as never,
+			redisClient as never,
 		globalEventService as never,
 		{ pushNotification: vi.fn() } as never,
 	);
@@ -84,6 +87,22 @@ describe('AgentMessageNotifyService agentRead emission', () => {
 		expect(h.globalEventService.publishMainStream).toHaveBeenCalledWith('user1', 'agentRead', {
 			hasUnreadAgentMessages: false,
 		});
+	});
+
+	test('pruneOrphanUnread clears markers of sessions that no longer exist', async () => {
+		const h = createNotifyHarness({ unreadSessions: ['alive', 'gone'], aliveSessionIds: ['alive'] });
+		expect(await h.service.pruneOrphanUnread('user1')).toBe(1);
+		expect(h.pipelineOps).toContainEqual(['srem', 'newAgentMessagesExists:user1', 'gone']);
+		expect(h.pipelineOps).toContainEqual(['del', 'newAgentMessageExists:user1:gone']);
+		expect(h.pipelineOps).toContainEqual(['del', 'firstUnreadAgentMessage:user1:gone']);
+		expect(h.pipelineOps).toContainEqual(['del', 'unreadAgentMessagesCount:user1:gone']);
+		expect(h.pipelineOps).not.toContainEqual(['srem', 'newAgentMessagesExists:user1', 'alive']);
+	});
+
+	test('hasUnreadAgentMessages is false when every unread marker is an orphan', async () => {
+		const h = createNotifyHarness({ unreadSessions: ['gone'], aliveSessionIds: [] });
+		h.redisClient.scard.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+		expect(await h.service.hasUnreadAgentMessages('user1')).toBe(false);
 	});
 
 	test('agents/sessions/read delegates agentRead emission to AgentMessageNotifyService', async () => {

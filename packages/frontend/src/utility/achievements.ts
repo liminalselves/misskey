@@ -85,6 +85,29 @@ export const ACHIEVEMENT_TYPES = [
 	'tutorialCompleted',
 	'bubbleGameExplodingHead',
 	'bubbleGameDoubleExplodingHead',
+	'agentFirstChat',
+	'agentChat100',
+	'agentChat1000',
+	'agentCharacterCreated',
+	'agentCharacterPublished',
+	'agentStylePublished',
+	'agentCharacterFirstGuest',
+	'agentImage1',
+	'agentImage100',
+	'agentProactiveFirst',
+	'agentCompressionSticky',
+	'agentByokModel',
+	'agentRedeemFirst',
+	'agentMidnightChat',
+	'agentNewYearChat',
+	'agentAbort',
+	'agentRollback',
+	'agentOneStar',
+	'agentFiveStar',
+	'agentManyCharacters',
+	'agentVeteranSession',
+	'agentCreditLow',
+	'agentChatMarathon',
 ] as const;
 
 export const ACHIEVEMENT_BADGES = {
@@ -476,6 +499,121 @@ export const ACHIEVEMENT_BADGES = {
 	'bubbleGameDoubleExplodingHead': {
 		img: '/fluent-emoji/1f92f.png',
 		bg: 'linear-gradient(0deg, rgb(255 77 77), rgb(247 155 214))',
+		frame: 'silver',
+	},
+	'agentFirstChat': {
+		img: '/fluent-emoji/1f4ac.png',
+		bg: 'linear-gradient(0deg, rgb(59 187 116), rgb(199 211 102))',
+		frame: 'bronze',
+	},
+	'agentChat100': {
+		img: '/fluent-emoji/1f5e3.png',
+		bg: 'linear-gradient(0deg, rgb(59 187 116), rgb(199 211 102))',
+		frame: 'bronze',
+	},
+	'agentChat1000': {
+		img: '/fluent-emoji/1f9e1.png',
+		bg: 'linear-gradient(0deg, rgb(220 223 225), rgb(172 192 207))',
+		frame: 'silver',
+	},
+	'agentCharacterCreated': {
+		img: '/fluent-emoji/2728.png',
+		bg: 'linear-gradient(0deg, rgb(144 224 255), rgb(255 168 252))',
+		frame: 'bronze',
+	},
+	'agentCharacterPublished': {
+		img: '/fluent-emoji/1f3ad.png',
+		bg: 'linear-gradient(0deg, rgb(220 223 225), rgb(172 192 207))',
+		frame: 'silver',
+	},
+	'agentStylePublished': {
+		img: '/fluent-emoji/1f58b.png',
+		bg: 'linear-gradient(0deg, rgb(220 223 225), rgb(172 192 207))',
+		frame: 'silver',
+	},
+	'agentCharacterFirstGuest': {
+		img: '/fluent-emoji/1f6aa.png',
+		bg: 'linear-gradient(0deg, rgb(220 223 225), rgb(172 192 207))',
+		frame: 'silver',
+	},
+	'agentImage1': {
+		img: '/fluent-emoji/1f3a8.png',
+		bg: 'linear-gradient(0deg, rgb(144 224 255), rgb(255 168 252))',
+		frame: 'bronze',
+	},
+	'agentImage100': {
+		img: '/fluent-emoji/1f5bc.png',
+		bg: 'linear-gradient(0deg, rgb(220 223 225), rgb(172 192 207))',
+		frame: 'silver',
+	},
+	'agentProactiveFirst': {
+		img: '/fluent-emoji/1f48c.png',
+		bg: 'linear-gradient(0deg, rgb(255 77 77), rgb(247 155 214))',
+		frame: 'silver',
+	},
+	'agentCompressionSticky': {
+		img: '/fluent-emoji/1f4cc.png',
+		bg: 'linear-gradient(0deg, rgb(187 183 59), rgb(255 143 77))',
+		frame: 'bronze',
+	},
+	'agentByokModel': {
+		img: '/fluent-emoji/1f511.png',
+		bg: 'linear-gradient(0deg, rgb(187 183 59), rgb(255 143 77))',
+		frame: 'bronze',
+	},
+	'agentRedeemFirst': {
+		img: '/fluent-emoji/1f3ab.png',
+		bg: 'linear-gradient(0deg, rgb(187 183 59), rgb(255 143 77))',
+		frame: 'bronze',
+	},
+	'agentMidnightChat': {
+		img: '/fluent-emoji/1f989.png',
+		bg: 'linear-gradient(0deg, rgb(197 69 192), rgb(2 112 155))',
+		frame: 'bronze',
+	},
+	'agentNewYearChat': {
+		img: '/fluent-emoji/1f386.png',
+		bg: 'linear-gradient(0deg, rgb(255 144 144), rgb(255 232 168))',
+		frame: 'silver',
+	},
+	'agentAbort': {
+		img: '/fluent-emoji/270b.png',
+		bg: 'linear-gradient(0deg, rgb(144 224 255), rgb(255 168 252))',
+		frame: 'bronze',
+	},
+	'agentRollback': {
+		img: '/fluent-emoji/23ea.png',
+		bg: 'linear-gradient(0deg, rgb(144 224 255), rgb(255 168 252))',
+		frame: 'bronze',
+	},
+	'agentOneStar': {
+		img: '/fluent-emoji/1f336.png',
+		bg: 'linear-gradient(0deg, rgb(255 77 77), rgb(247 155 214))',
+		frame: 'bronze',
+	},
+	'agentFiveStar': {
+		img: '/fluent-emoji/2b50.png',
+		bg: 'linear-gradient(0deg, rgb(187 183 59), rgb(255 143 77))',
+		frame: 'bronze',
+	},
+	'agentManyCharacters': {
+		img: '/fluent-emoji/1f308.png',
+		bg: 'linear-gradient(0deg, rgb(144 224 255), rgb(255 168 252))',
+		frame: 'silver',
+	},
+	'agentVeteranSession': {
+		img: '/fluent-emoji/23f3.png',
+		bg: 'linear-gradient(0deg, rgb(255 144 144), rgb(255 232 168))',
+		frame: 'gold',
+	},
+	'agentCreditLow': {
+		img: '/fluent-emoji/1faab.png',
+		bg: 'linear-gradient(0deg, rgb(255 77 77), rgb(247 155 214))',
+		frame: 'bronze',
+	},
+	'agentChatMarathon': {
+		img: '/fluent-emoji/1f3c3.png',
+		bg: 'linear-gradient(0deg, rgb(197 69 192), rgb(2 112 155))',
 		frame: 'silver',
 	},
 /* @see <https://github.com/misskey-dev/misskey/pull/10365#discussion_r1155511107>

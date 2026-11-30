@@ -2328,6 +2328,91 @@ _achievements:
       title: "ダブル🤯"
       description: "バブルゲームで最も大きいモノを2つ同時に出した"
       flavor: "これくらいの　おべんとばこに　🤯　🤯　ちょっとつめて"
+    _agentFirstChat:
+      title: "はじめまして"
+      description: "エージェントから初めて返信を受け取った"
+      flavor: "こんにちは、会えてうれしいです。"
+    _agentChat100:
+      title: "話が弾む"
+      description: "エージェントとの会話が累計100回成功した"
+      flavor: "おしゃべりに火がついた。"
+    _agentChat1000:
+      title: "古い友だち"
+      description: "エージェントとの会話が累計1000回成功した"
+      flavor: "気づけば、こんなに話していた。"
+    _agentCharacterCreated:
+      title: "創造主"
+      description: "初めてキャラクターを作成した"
+      flavor: "今日から、この世界にもうひとり増えた。"
+    _agentCharacterPublished:
+      title: "広場デビュー"
+      description: "キャラクターが初めて審査を通過して公開された"
+    _agentStylePublished:
+      title: "文体の匠"
+      description: "文体が初めて審査を通過して公開された"
+    _agentCharacterFirstGuest:
+      title: "お客さま"
+      description: "公開したキャラクターと、初めて他のユーザーが会話を始めた"
+      flavor: "呼び鈴が鳴った。"
+    _agentImage1:
+      title: "最初の一枚"
+      description: "初めて画像の生成に成功した"
+    _agentImage100:
+      title: "ギャラリー"
+      description: "画像の生成が累計100枚成功した"
+      flavor: "もう壁に飾りきれない。"
+    _agentProactiveFirst:
+      title: "向こうから話しかけてきた"
+      description: "エージェントから初めて自発的なメッセージを受け取った"
+      flavor: "毎回こっちから話さなくてもよかったんだ。"
+    _agentCompressionSticky:
+      title: "メモ帳"
+      description: "付箋形式の長期記憶を初めて生成した"
+      flavor: "このことは、ちゃんと覚えてくれた。"
+    _agentByokModel:
+      title: "持ち込み歓迎"
+      description: "自分のキーを使うモデルを初めて追加した"
+    _agentRedeemFirst:
+      title: "ひとつください"
+      description: "初めてコードを引き換えた"
+      flavor: "クレジットをひとつ、お願いします。"
+    _agentMidnightChat:
+      title: "夜更かしさん"
+      description: "北京時間の午前3時から5時の間にエージェントと会話していた"
+      flavor: "もう寝よう、ほんとうに。"
+    _agentNewYearChat:
+      title: "年またぎの一言"
+      description: "北京時間の1月1日0時台にエージェントと会話した"
+      flavor: "新しい年の最初のひとことは、あなたに。"
+    _agentAbort:
+      title: "詠唱中断"
+      description: "生成中の返信を中断した"
+      flavor: "まだ話の途中だったのに。"
+    _agentRollback:
+      title: "時間よ戻れ"
+      description: "会話を巻き戻した"
+      flavor: "さっきのことは、なかったことに。"
+    _agentOneStar:
+      title: "辛口レビュアー"
+      description: "広場のコンテンツに星1つをつけた"
+    _agentFiveStar:
+      title: "星5つの絶賛"
+      description: "広場のコンテンツに星5つをつけた"
+    _agentManyCharacters:
+      title: "みんなと仲良く"
+      description: "同じ日に5人以上の別々のキャラクターと会話した"
+    _agentVeteranSession:
+      title: "変わらぬ縁"
+      description: "作成から100日経ったセッションで会話を続けた"
+      flavor: "久しぶり、覚えていてくれたんだね。"
+    _agentCreditLow:
+      title: "弾切れ"
+      description: "料金の差し引きで残高が0.5を下回った"
+      flavor: "そろそろチェックインしよう。"
+    _agentChatMarathon:
+      title: "おしゃべりマラソン"
+      description: "ひとつのセッションで1日に100往復会話した"
+      flavor: "喉は疲れないの？"
 
 _role:
   new: "ロールの作成"
@@ -2493,6 +2578,35 @@ _forgotPassword:
   ifNoEmail: "メールアドレスを登録していない場合は、管理者までお問い合わせください。"
   contactAdmin: "このサーバーではメールがサポートされていないため、パスワードリセットを行う場合は管理者までお問い合わせください。"
 
+_suspendedPage:
+  title: "アカウントは凍結されています"
+  lead: "このアカウントは現在凍結されており、サービスをご利用いただけません。"
+  reason: "凍結理由"
+  noReason: "理由は記載されていません。"
+  period: "凍結期間"
+  until: "{date} まで（この日時を過ぎると自動的に解除されます）"
+  untilLabel: "解除予定日時"
+  permanent: "無期限（管理者が解除するまで継続します）"
+  appealTitle: "異議・お問い合わせ"
+  appealBody: "この措置に異議がある場合は、下記の「連絡先」または「お問い合わせ」からご連絡ください。ご連絡の際は、ユーザー名と状況をお書き添えください。"
+  noContact: "連絡先は設定されていません。"
+  exportTitle: "データのエクスポート"
+  exportDescription: "凍結中でも、ご自身のデータをダウンロードできます。含める項目を選択してください。ファイルは ZIP にまとめて保存されます。"
+  exportSessions: "エージェントの会話"
+  exportSessionsAll: "すべての会話"
+  exportSessionsCount: "{count} 件"
+  exportNotesCount: "{count} 件"
+  exportMessages: "{count} メッセージ"
+  exportNotes: "自分のノート"
+  exportDrive: "ドライブのファイル"
+  exportDriveSummary: "{count} 件・{size}"
+  exportNothingSelected: "エクスポートする項目を選択してください。"
+  exportStart: "ZIP をダウンロード"
+  exportPreparing: "準備しています…"
+  exportExpired: "認証の有効期限が切れました。もう一度ログインしてパスワードを確認してください。"
+  exportFailed: "エクスポートに失敗しました。時間をおいてもう一度お試しください。"
+  exportNoSession: "データをエクスポートするには本人確認が必要です。ログイン画面に戻り、パスワード（設定している場合は認証コードまたはパスキーも）を入力してください。"
+  backToLogin: "ログイン画面に戻る"
 _gallery:
   my: "自分の投稿"
   liked: "いいねした投稿"
@@ -4038,7 +4152,6 @@ _agents:
   adminImageModelDescriptionCaption: "ユーザー側の画像生成モデル選択カードに表示されます。空欄の場合は表示されません。"
   adminVisionTitle: "画像認識"
   adminVisionCaption: "画像メッセージ用の OpenAI 互換画像認識モデルを設定します。"
-  adminVisionDefaultModel: "既定の画像認識モデル"
   adminVisionModel: "画像認識モデル"
   adminVisionRequestUrl: "認識リクエスト URL"
   adminVisionRequestUrlCaption: "OpenAI 互換のベース URL を指定します。末尾が completions でない場合は /chat/completions を自動追加します（バージョン部分（/v1、/v4 など）はご自身で記入）。"
@@ -4047,7 +4160,6 @@ _agents:
   adminVisionCost: "認識ごとの料金"
   adminVisionAddModel: "認識モデルを追加"
   adminVisionInvalid: "画像認識モデルには一意の ID、名前、HTTPS URL、API キー、上流モデル名、0 以上の料金が必要です。"
-  adminVisionInvalidDefault: "既定の画像認識モデルは有効である必要があります。"
   visionModel: "画像認識モデル"
   visionModelCost: "認識料金"
   visionModelSaveFailed: "画像認識モデルを保存できませんでした。更新して再試行してください。"
@@ -4207,8 +4319,8 @@ _agents:
   modelFailureKindDisabled: "モデル停止"
   modelFailureTitleVisionNotConfigured: "画像認識モデルが未選択です"
   modelFailureGuideVisionNotConfigured: "画像を認識するには利用可能な画像認識モデルが必要です。送信した内容は入力欄に復元されているので、「モデル」ページで画像認識モデルを選択してから再送してください。一覧が空の場合は管理者にお問い合わせください。"
-  modelFailureTitleVisionDisabled: "画像認識モデルが停止されています"
-  modelFailureGuideVisionDisabled: "選択中の画像認識モデルは停止されています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。"
+  modelFailureTitleVisionDisabled: "画像認識モデルは利用できません"
+  modelFailureGuideVisionDisabled: "選択中の画像認識モデルは取り下げられたか無効になっています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。"
   modelFailureKindUnknown: "不明なエラー"
   modelFailureReason: "エラーの理由"
   modelFailureHttpStatus: "HTTPステータス"
@@ -4406,6 +4518,7 @@ _agents:
   sessionModelDefault: "デフォルト"
   sessionModelNotSelected: "未選択"
   sessionModelUnavailable: "以前選択したモデルは公開停止または利用不可になりました。メッセージを送信する前に、別のモデルを選択してください。"
+  sessionVisionModelUnavailable: "以前選択した画像認識モデルは公開停止または利用不可になりました。画像付きのメッセージを送信する前に、別の画像認識モデルを選択してください。"
   modelFailureTitleUnavailable: "選択したモデルは利用できません"
   modelFailureGuideUnavailable: "このセッションで以前選択したモデルは公開停止または無効になりました。入力内容は復元されています。「モデル」タブで別のモデルを選択してから送信してください。"
   modelFailureKindUnavailable: "モデルが存在しません"

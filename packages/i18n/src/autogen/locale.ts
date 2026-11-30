@@ -8998,6 +8998,300 @@ export interface Locale extends ILocale {
                  */
                 "flavor": string;
             };
+            "_agentFirstChat": {
+                /**
+                 * はじめまして
+                 */
+                "title": string;
+                /**
+                 * エージェントから初めて返信を受け取った
+                 */
+                "description": string;
+                /**
+                 * こんにちは、会えてうれしいです。
+                 */
+                "flavor": string;
+            };
+            "_agentChat100": {
+                /**
+                 * 話が弾む
+                 */
+                "title": string;
+                /**
+                 * エージェントとの会話が累計100回成功した
+                 */
+                "description": string;
+                /**
+                 * おしゃべりに火がついた。
+                 */
+                "flavor": string;
+            };
+            "_agentChat1000": {
+                /**
+                 * 古い友だち
+                 */
+                "title": string;
+                /**
+                 * エージェントとの会話が累計1000回成功した
+                 */
+                "description": string;
+                /**
+                 * 気づけば、こんなに話していた。
+                 */
+                "flavor": string;
+            };
+            "_agentCharacterCreated": {
+                /**
+                 * 創造主
+                 */
+                "title": string;
+                /**
+                 * 初めてキャラクターを作成した
+                 */
+                "description": string;
+                /**
+                 * 今日から、この世界にもうひとり増えた。
+                 */
+                "flavor": string;
+            };
+            "_agentCharacterPublished": {
+                /**
+                 * 広場デビュー
+                 */
+                "title": string;
+                /**
+                 * キャラクターが初めて審査を通過して公開された
+                 */
+                "description": string;
+            };
+            "_agentStylePublished": {
+                /**
+                 * 文体の匠
+                 */
+                "title": string;
+                /**
+                 * 文体が初めて審査を通過して公開された
+                 */
+                "description": string;
+            };
+            "_agentCharacterFirstGuest": {
+                /**
+                 * お客さま
+                 */
+                "title": string;
+                /**
+                 * 公開したキャラクターと、初めて他のユーザーが会話を始めた
+                 */
+                "description": string;
+                /**
+                 * 呼び鈴が鳴った。
+                 */
+                "flavor": string;
+            };
+            "_agentImage1": {
+                /**
+                 * 最初の一枚
+                 */
+                "title": string;
+                /**
+                 * 初めて画像の生成に成功した
+                 */
+                "description": string;
+            };
+            "_agentImage100": {
+                /**
+                 * ギャラリー
+                 */
+                "title": string;
+                /**
+                 * 画像の生成が累計100枚成功した
+                 */
+                "description": string;
+                /**
+                 * もう壁に飾りきれない。
+                 */
+                "flavor": string;
+            };
+            "_agentProactiveFirst": {
+                /**
+                 * 向こうから話しかけてきた
+                 */
+                "title": string;
+                /**
+                 * エージェントから初めて自発的なメッセージを受け取った
+                 */
+                "description": string;
+                /**
+                 * 毎回こっちから話さなくてもよかったんだ。
+                 */
+                "flavor": string;
+            };
+            "_agentCompressionSticky": {
+                /**
+                 * メモ帳
+                 */
+                "title": string;
+                /**
+                 * 付箋形式の長期記憶を初めて生成した
+                 */
+                "description": string;
+                /**
+                 * このことは、ちゃんと覚えてくれた。
+                 */
+                "flavor": string;
+            };
+            "_agentByokModel": {
+                /**
+                 * 持ち込み歓迎
+                 */
+                "title": string;
+                /**
+                 * 自分のキーを使うモデルを初めて追加した
+                 */
+                "description": string;
+            };
+            "_agentRedeemFirst": {
+                /**
+                 * ひとつください
+                 */
+                "title": string;
+                /**
+                 * 初めてコードを引き換えた
+                 */
+                "description": string;
+                /**
+                 * クレジットをひとつ、お願いします。
+                 */
+                "flavor": string;
+            };
+            "_agentMidnightChat": {
+                /**
+                 * 夜更かしさん
+                 */
+                "title": string;
+                /**
+                 * 北京時間の午前3時から5時の間にエージェントと会話していた
+                 */
+                "description": string;
+                /**
+                 * もう寝よう、ほんとうに。
+                 */
+                "flavor": string;
+            };
+            "_agentNewYearChat": {
+                /**
+                 * 年またぎの一言
+                 */
+                "title": string;
+                /**
+                 * 北京時間の1月1日0時台にエージェントと会話した
+                 */
+                "description": string;
+                /**
+                 * 新しい年の最初のひとことは、あなたに。
+                 */
+                "flavor": string;
+            };
+            "_agentAbort": {
+                /**
+                 * 詠唱中断
+                 */
+                "title": string;
+                /**
+                 * 生成中の返信を中断した
+                 */
+                "description": string;
+                /**
+                 * まだ話の途中だったのに。
+                 */
+                "flavor": string;
+            };
+            "_agentRollback": {
+                /**
+                 * 時間よ戻れ
+                 */
+                "title": string;
+                /**
+                 * 会話を巻き戻した
+                 */
+                "description": string;
+                /**
+                 * さっきのことは、なかったことに。
+                 */
+                "flavor": string;
+            };
+            "_agentOneStar": {
+                /**
+                 * 辛口レビュアー
+                 */
+                "title": string;
+                /**
+                 * 広場のコンテンツに星1つをつけた
+                 */
+                "description": string;
+            };
+            "_agentFiveStar": {
+                /**
+                 * 星5つの絶賛
+                 */
+                "title": string;
+                /**
+                 * 広場のコンテンツに星5つをつけた
+                 */
+                "description": string;
+            };
+            "_agentManyCharacters": {
+                /**
+                 * みんなと仲良く
+                 */
+                "title": string;
+                /**
+                 * 同じ日に5人以上の別々のキャラクターと会話した
+                 */
+                "description": string;
+            };
+            "_agentVeteranSession": {
+                /**
+                 * 変わらぬ縁
+                 */
+                "title": string;
+                /**
+                 * 作成から100日経ったセッションで会話を続けた
+                 */
+                "description": string;
+                /**
+                 * 久しぶり、覚えていてくれたんだね。
+                 */
+                "flavor": string;
+            };
+            "_agentCreditLow": {
+                /**
+                 * 弾切れ
+                 */
+                "title": string;
+                /**
+                 * 料金の差し引きで残高が0.5を下回った
+                 */
+                "description": string;
+                /**
+                 * そろそろチェックインしよう。
+                 */
+                "flavor": string;
+            };
+            "_agentChatMarathon": {
+                /**
+                 * おしゃべりマラソン
+                 */
+                "title": string;
+                /**
+                 * ひとつのセッションで1日に100往復会話した
+                 */
+                "description": string;
+                /**
+                 * 喉は疲れないの？
+                 */
+                "flavor": string;
+            };
         };
     };
     "_role": {
@@ -9603,6 +9897,120 @@ export interface Locale extends ILocale {
          * このサーバーではメールがサポートされていないため、パスワードリセットを行う場合は管理者までお問い合わせください。
          */
         "contactAdmin": string;
+    };
+    "_suspendedPage": {
+        /**
+         * アカウントは凍結されています
+         */
+        "title": string;
+        /**
+         * このアカウントは現在凍結されており、サービスをご利用いただけません。
+         */
+        "lead": string;
+        /**
+         * 凍結理由
+         */
+        "reason": string;
+        /**
+         * 理由は記載されていません。
+         */
+        "noReason": string;
+        /**
+         * 凍結期間
+         */
+        "period": string;
+        /**
+         * {date} まで（この日時を過ぎると自動的に解除されます）
+         */
+        "until": ParameterizedString<"date">;
+        /**
+         * 解除予定日時
+         */
+        "untilLabel": string;
+        /**
+         * 無期限（管理者が解除するまで継続します）
+         */
+        "permanent": string;
+        /**
+         * 異議・お問い合わせ
+         */
+        "appealTitle": string;
+        /**
+         * この措置に異議がある場合は、下記の「連絡先」または「お問い合わせ」からご連絡ください。ご連絡の際は、ユーザー名と状況をお書き添えください。
+         */
+        "appealBody": string;
+        /**
+         * 連絡先は設定されていません。
+         */
+        "noContact": string;
+        /**
+         * データのエクスポート
+         */
+        "exportTitle": string;
+        /**
+         * 凍結中でも、ご自身のデータをダウンロードできます。含める項目を選択してください。ファイルは ZIP にまとめて保存されます。
+         */
+        "exportDescription": string;
+        /**
+         * エージェントの会話
+         */
+        "exportSessions": string;
+        /**
+         * すべての会話
+         */
+        "exportSessionsAll": string;
+        /**
+         * {count} 件
+         */
+        "exportSessionsCount": ParameterizedString<"count">;
+        /**
+         * {count} 件
+         */
+        "exportNotesCount": ParameterizedString<"count">;
+        /**
+         * {count} メッセージ
+         */
+        "exportMessages": ParameterizedString<"count">;
+        /**
+         * 自分のノート
+         */
+        "exportNotes": string;
+        /**
+         * ドライブのファイル
+         */
+        "exportDrive": string;
+        /**
+         * {count} 件・{size}
+         */
+        "exportDriveSummary": ParameterizedString<"count" | "size">;
+        /**
+         * エクスポートする項目を選択してください。
+         */
+        "exportNothingSelected": string;
+        /**
+         * ZIP をダウンロード
+         */
+        "exportStart": string;
+        /**
+         * 準備しています…
+         */
+        "exportPreparing": string;
+        /**
+         * 認証の有効期限が切れました。もう一度ログインしてパスワードを確認してください。
+         */
+        "exportExpired": string;
+        /**
+         * エクスポートに失敗しました。時間をおいてもう一度お試しください。
+         */
+        "exportFailed": string;
+        /**
+         * データをエクスポートするには本人確認が必要です。ログイン画面に戻り、パスワード（設定している場合は認証コードまたはパスキーも）を入力してください。
+         */
+        "exportNoSession": string;
+        /**
+         * ログイン画面に戻る
+         */
+        "backToLogin": string;
     };
     "_gallery": {
         /**
@@ -15185,10 +15593,6 @@ export interface Locale extends ILocale {
          */
         "adminVisionCaption": string;
         /**
-         * 既定の画像認識モデル
-         */
-        "adminVisionDefaultModel": string;
-        /**
          * 画像認識モデル
          */
         "adminVisionModel": string;
@@ -15220,10 +15624,6 @@ export interface Locale extends ILocale {
          * 画像認識モデルには一意の ID、名前、HTTPS URL、API キー、上流モデル名、0 以上の料金が必要です。
          */
         "adminVisionInvalid": string;
-        /**
-         * 既定の画像認識モデルは有効である必要があります。
-         */
-        "adminVisionInvalidDefault": string;
         /**
          * 画像認識モデル
          */
@@ -15861,11 +16261,11 @@ export interface Locale extends ILocale {
          */
         "modelFailureGuideVisionNotConfigured": string;
         /**
-         * 画像認識モデルが停止されています
+         * 画像認識モデルは利用できません
          */
         "modelFailureTitleVisionDisabled": string;
         /**
-         * 選択中の画像認識モデルは停止されています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。
+         * 選択中の画像認識モデルは取り下げられたか無効になっています。送信した内容は入力欄に復元されているので、「モデル」ページで別の画像認識モデルを選択してから再送してください。
          */
         "modelFailureGuideVisionDisabled": string;
         /**
@@ -16658,6 +17058,10 @@ export interface Locale extends ILocale {
          * 以前選択したモデルは公開停止または利用不可になりました。メッセージを送信する前に、別のモデルを選択してください。
          */
         "sessionModelUnavailable": string;
+        /**
+         * 以前選択した画像認識モデルは公開停止または利用不可になりました。画像付きのメッセージを送信する前に、別の画像認識モデルを選択してください。
+         */
+        "sessionVisionModelUnavailable": string;
         /**
          * 選択したモデルは利用できません
          */

@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService, AGENT_TEXT_FIELD_MAX, AGENT_EXAMPLE_TURN_CONTENT_MAX, AGENT_RULE_MAX, AGENT_RULE_NAME_MAX, AGENT_RULE_DESC_MAX } from '@/core/AgentService.js';
 import { AgentStickerService } from '@/core/AgentStickerService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 
 export const meta = {
 	tags: ['agents'],
@@ -140,6 +141,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private agentService: AgentService,
 
 		private agentStickerService: AgentStickerService,
+
+		private agentAchievementService: AgentAchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -192,6 +195,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				stickers,
 				promptOpenSourced: ps.promptOpenSourced === true,
 			});
+			void this.agentAchievementService.grant(me.id, 'agentCharacterCreated');
 
 			return {
 				id: row.id,

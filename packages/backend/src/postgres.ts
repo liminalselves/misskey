@@ -303,7 +303,21 @@ export const entities = [
 
 const log = process.env.NODE_ENV !== 'production';
 
+/**
+ * 测试环境会对目标库 dropSchema + synchronize。库名不含 `test` 时一律拒绝，
+ * 防止直接运行 vitest 却读到开发/生产配置（built/.config.json）而清空实库。
+ * 导出供单测直接验证。
+ */
+export function assertSafeTestDatabase(config: Pick<Config, 'db'>, nodeEnv = process.env.NODE_ENV): void {
+	if (nodeEnv !== 'test') return;
+	const name = String(config.db.db ?? '');
+	if (!/test/i.test(name)) {
+		throw new Error(`Refusing to run in NODE_ENV=test against database "${name}": the test mode drops the whole schema. Point the test config (.config/test.yml, then \`NODE_ENV=test pnpm compile-config\`) at a database whose name contains "test".`);
+	}
+}
+
 export function createPostgresDataSource(config: Config) {
+	assertSafeTestDatabase(config);
 	return new DataSource({
 		type: 'postgres',
 		host: config.db.host,

@@ -65,6 +65,8 @@ export class UserSuspendService {
 
 		if (oldToken != null && newToken != null) {
 			this.globalEventService.publishInternalEvent('userTokenRegenerated', { id: user.id, oldToken, newToken });
+			// 先发冻结详情，客户端据此带着原因进入冻结页；myTokenRegenerated 仍保留给其他客户端按旧方式登出
+			this.globalEventService.publishMainStream(user.id, 'mySuspended', { reason, suspendedUntil: expiresAt ? expiresAt.toISOString() : null });
 			this.globalEventService.publishMainStream(user.id, 'myTokenRegenerated');
 		}
 

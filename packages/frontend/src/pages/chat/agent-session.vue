@@ -748,14 +748,119 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="session == null">{{ i18n.ts.somethingHappened }}</MkInfo>
 				<template v-else>
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
-					<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
-						<div v-if="agentModels.length > 0" class="_gaps_s">
-						<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-							<div :class="$style.modelHeroSummary">
-								<span :class="$style.modelHeroSummaryItem">
-										<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
-										<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
-								</span>
+						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
+						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
+						<!-- 对话 / 识图子视图：识图只有「选一个模型」，不值得单开顶层面板（顶层面板属嵌入协议） -->
+						<div v-if="visionModels.length > 0" :class="$style.modelGroupTabs" role="tablist">
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'chat'"
+								:class="[$style.modelGroupTab, activeModelKind === 'chat' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'chat'"
+							>
+								<span :class="$style.modelGroupTabLabel">对话模型</span>
+								<span :class="$style.modelGroupTabCount">{{ agentModels.length }}</span>
+							</button>
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'vision'"
+								:class="[$style.modelGroupTab, activeModelKind === 'vision' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'vision'"
+							>
+								<span :class="$style.modelGroupTabLabel">{{ i18n.ts._agents.visionModel }}</span>
+								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
+							</button>
+						</div>
+						<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
+							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+								<template #prefix><i class="ti ti-search"></i></template>
+							</MkInput>
+							<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
+								<template #prefix><i class="ti ti-arrows-sort"></i></template>
+							</MkSelect>
+						</div>
+						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
+								<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel?.name ?? '-' }}</span>
+									</span>
+									<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
+										<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
+									</span>
+								</div>
+							</div>
+								<MkInfo v-if="visibleVisionModels.length === 0">没有匹配的模型</MkInfo>
+								<div :class="$style.selectCardList">
+									<div
+										v-for="m in visibleVisionModels"
+									:key="m.id"
+									v-panel
+									:class="[$style.selectCard, $style.modelSelectCard, visionModelSelectionId === m.id ? $style.selectCardActive : '']"
+								>
+									<div :class="[$style.selectCardMain, $style.modelSelectCardMain]">
+										<div :class="[$style.selectCardHead, $style.modelSelectCardHead]">
+											<div :class="$style.selectCardTitleWrap">
+												<div :class="$style.modelSelectCardTitle">{{ m.name }}</div>
+												<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+												<div :class="$style.modelMetaChips" role="list">
+													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.visionModelCost" role="listitem">
+														<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+														<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
+													</span>
+													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.successRate1h" role="listitem">
+														<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+														<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
+															<!-- 动态类名必须用 $style 字面量引用，同对话模型卡片的写法（生产构建只能静态替换） -->
+															<span
+																:class="[
+																	$style.modelMetaChipVal,
+																	$style.modelMetaChipValLong,
+																	{
+																		successRateHigh: $style.successRateHigh,
+																		successRateMedium: $style.successRateMedium,
+																		successRateLow: $style.successRateLow,
+																	}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
+																]"
+															>
+																{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
+															</span>
+														</template>
+														<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+													</span>
+												</div>
+											</div>
+											<MkButton
+												rounded
+												:primary="visionModelSelectionId !== m.id"
+												:disabled="savingSettings || moderationLocksSessionWrites || visionModelSelectionId === m.id"
+												@click="selectVisionModel(m.id)"
+											>
+												{{ visionModelSelectionId === m.id ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
+											</MkButton>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+						<template v-else>
+							<div v-if="agentModels.length > 0" class="_gaps_s">
+							<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+											<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
+											<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
+									</span>
+									<span v-if="selectedVisionModel != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel.name }}</span>
+									</span>
 								<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
 									<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
 									<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
@@ -785,6 +890,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<i class="ti ti-flag"></i> 上报异常
 							</MkButton>
 						</div>
+						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
 						<div :class="$style.selectCardList">
 							<div
 								v-for="m in visibleAgentModels"
@@ -895,22 +1001,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 				</div>
-				<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
-				<div v-if="visionModels.length > 0" v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-					<MkSelect
-						:modelValue="visionModelSelectionId"
-						:items="visionModelSelectItems"
-						placeholder="请选择识图模型"
-						:disabled="savingSettings || moderationLocksSessionWrites"
-						@update:modelValue="selectVisionModel"
-					>
-						<template #label>{{ i18n.ts._agents.visionModel }}</template>
-						<template #caption>
-							{{ i18n.ts._agents.visionModelCost }}: {{ selectedVisionModel?.costPerCall.toLocaleString() ?? '-' }}
+					<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
 						</template>
-					</MkSelect>
-				</div>
-			</template>
+				</template>
 		</div>
 	</div>
 
@@ -945,6 +1038,8 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import type { DateSeparetedTimelineItem } from '@/utility/timeline-date-separate.js';
 import type { AgentsStylesListUsableResponse, DriveFile, UserLite } from 'misskey-js/entities.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
+import { matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
+import type { ModelSortKey } from '@/utility/agent-model-sort.js';
 import type { MenuItem } from '@/types/menu.js';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkAvatar from '@/components/global/MkAvatar.vue';
@@ -1148,13 +1243,13 @@ type SessionRule = import('./agent-session.rules.vue').SessionRule;
 const messages = ref<AgentMsg[]>([]);
 /** 本次页面存活期间新到达（发送/流式）的助手消息 id：仅这些消息的占位符允许自动生图，历史消息只查已有记录 */
 const liveArrivedMessageIds = reactive(new Set<string>());
-const visionModels = ref<Array<{ id: string; name: string; costPerCall: number; isDefault: boolean }>>([]);
+const visionModels = ref<Array<{ id: string; name: string; description?: string | null; costPerCall: number }>>([]);
 const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
-const visionModelSelectItems = computed((): MkSelectItem[] => visionModels.value.map(model => ({
-	value: model.id,
-	label: model.name,
-})));
+/** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
+const modelKind = ref<'chat' | 'vision'>('chat');
+const activeModelKind = computed(() => modelKind.value === 'vision' && visionModels.value.length > 0 ? 'vision' : 'chat');
+
 const loading = ref(true);
 const chatInitializing = ref(false);
 const sending = ref(false);
@@ -1891,13 +1986,71 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 	return tabs;
 });
 
-/** 按当前分组筛选后的模型列表 */
+/** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
+const modelSearch = ref('');
+
+function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
+	return matchModelSearch(m, modelSearch.value);
+}
+
+const chatModelSortItems: MkSelectItem[] = [
+	{ value: 'default', label: '默认顺序' },
+	{ value: 'priceAsc', label: '价格：低到高' },
+	{ value: 'priceDesc', label: '价格：高到低' },
+	{ value: 'successDesc', label: '成功率：高到低' },
+	{ value: 'contextDesc', label: '上下文：大到小' },
+	{ value: 'outputDesc', label: '单次输出：大到小' },
+];
+const visionModelSortItems: MkSelectItem[] = chatModelSortItems.slice(0, 4);
+
+const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
+const modelSortKeys = new Set<string>(chatModelSortItems.map(i => (i as { value: string }).value));
+
+/** 排序偏好随浏览器记忆；存储值失效时回到默认顺序 */
+function loadModelSortKey(): ModelSortKey {
+	try {
+		const raw = window.localStorage.getItem(MODEL_SORT_STORAGE_KEY);
+		if (raw != null && modelSortKeys.has(raw)) return raw as ModelSortKey;
+	} catch {
+		// 存储不可用时按默认处理
+	}
+	return 'default';
+}
+
+const modelSortKey = ref<ModelSortKey>(loadModelSortKey());
+watch(modelSortKey, v => {
+	try {
+		window.localStorage.setItem(MODEL_SORT_STORAGE_KEY, v);
+	} catch {
+		// 偏好只是便利，写失败不影响使用
+	}
+});
+
+/** 当前视图实际生效的排序键：识图视图没有上下文/输出两个维度，对话专属键在其中按默认顺序处理 */
+const effectiveModelSortKey = computed<ModelSortKey>({
+	get: () => activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')
+		? 'default'
+		: modelSortKey.value,
+	set: v => { modelSortKey.value = v; },
+});
+
+/** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
+function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[]): T[] {
+	return sortModelList(list, effectiveModelSortKey.value, modelSuccessRates.value);
+}
+
+/** 按当前分组筛选、搜索过滤并排序后的模型列表 */
 const visibleAgentModels = computed(() => {
 	const models = agentModels.value;
-	if (modelGroupFilter.value === '__all__') return models;
-	if (modelGroupFilter.value === '__none__') return models.filter(m => !m.group);
-	return models.filter(m => m.group === modelGroupFilter.value);
+	const grouped = modelGroupFilter.value === '__all__'
+		? models
+		: modelGroupFilter.value === '__none__'
+			? models.filter(m => !m.group)
+			: models.filter(m => m.group === modelGroupFilter.value);
+	return sortModels(grouped.filter(matchesModelSearch));
 });
+
+const visibleVisionModels = computed(() => sortModels(visionModels.value.filter(matchesModelSearch)));
 
 /** 上报模型异常：对话框内可选对话 + 绘图全部模型 */
 function openModelReportDialog() {
@@ -2019,6 +2172,12 @@ const styleCardSelectionId = computed(() => {
 const sessionModelUnavailable = computed(() => {
 	const stored = session.value?.agentModelId?.trim() ?? '';
 	return stored !== '' && !agentModels.value.some(m => m.id === stored);
+});
+
+/** 会话明确保存的识图模型已不在可用列表中：与对话模型同一口径，要求用户主动选择。 */
+const sessionVisionModelUnavailable = computed(() => {
+	const stored = session.value?.agentVisionModelId?.trim() ?? '';
+	return stored !== '' && !visionModels.value.some(m => m.id === stored);
 });
 
 const selectedStyleMeta = computed(() => usableStyles.value.find(s => s.id === selectedStyleId.value) ?? null);
@@ -2768,19 +2927,19 @@ async function loadSession() {
 
 function syncVisionModelSelection() {
 	const savedId = session.value?.agentVisionModelId?.trim() || '';
-	if (savedId !== '' && visionModels.value.some(model => model.id === savedId)) {
-		visionModelSelectionId.value = savedId;
+	if (savedId !== '') {
+		// 与对话模型同一口径：会话明确保存过的模型已下架/不存在时不得静默高亮其他模型，
+		// 否则 UI 误显示另一个模型已启用而实际发送仍报错（见 sessionVisionModelUnavailable 警告）
+		visionModelSelectionId.value = visionModels.value.some(model => model.id === savedId) ? savedId : '';
 		return;
 	}
-	// 未选择或保存的模型已下架：后端发信时会自动回退默认识图模型，
-	// 下拉框同步显示实际生效的默认项，避免「看似未选择却能识别」的不一致。
-	// 这里只改显示不写库；用户另行选择时才会持久化覆盖悬空 id。
-	visionModelSelectionId.value = visionModels.value.find(model => model.isDefault)?.id ?? visionModels.value[0]?.id ?? '';
+	// 未选择（null）= 跟随列表第一个上架模型
+	visionModelSelectionId.value = visionModels.value[0]?.id ?? '';
 }
 
 async function loadVisionModels() {
 	try {
-		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { defaultModelId: string | null; models: Array<{ id: string; name: string; costPerCall: number; isDefault: boolean }> };
+		const result = await misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {}) as { models: Array<{ id: string; name: string; description?: string | null; costPerCall: number }> };
 		visionModels.value = result.models;
 		syncVisionModelSelection();
 	} catch {
@@ -2794,21 +2953,20 @@ async function selectVisionModel(value: unknown) {
 	const modelId = value.trim();
 	if (!session.value || !modelId || savingSettings.value || moderationLocksSessionWrites.value) return;
 	const previousModelId = visionModelSelectionId.value;
-	// 显示值相同但库里是悬空/未保存的 id（下架回退显示）时仍要落库：
-	// 用户显式点选即把选择固定下来，不再跟随默认模型的后续变化
-	if (modelId === previousModelId && (session.value.agentVisionModelId?.trim() ?? '') === modelId) return;
+	// 显式点选即固定写入 id；没有「默认识图模型」概念，未选择时跟随列表第一个上架模型
+	const writeId: string | null = modelId;
 	visionModelSelectionId.value = modelId;
 	savingSettings.value = true;
 	try {
 		const updated = await misskeyApi('agents/sessions/update' as Parameters<typeof misskeyApi>[0], {
 			sessionId,
-			agentVisionModelId: modelId,
+			agentVisionModelId: writeId,
 		} as any) as { agentVisionModelId?: string | null };
-		if (updated.agentVisionModelId !== modelId) {
+		if ((updated.agentVisionModelId ?? null) !== writeId) {
 			throw new Error(i18n.ts._agents.visionModelSaveFailed);
 		}
 		if (session.value) {
-			session.value.agentVisionModelId = modelId;
+			session.value.agentVisionModelId = writeId;
 		}
 	} catch (error) {
 		visionModelSelectionId.value = previousModelId;
@@ -5135,6 +5293,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 				// 会话未选择识图模型且全站无任何可用识图模型（或选中的已下架且无默认可回退）。
 				// 后端已对下架/失效的选择自动回退默认模型，走到这里说明无可回退对象，
 				// 重试无意义：引用户去「模型」页重新选择识图模型。
+				modelKind.value = 'vision';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
@@ -5145,6 +5304,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 				});
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_DISABLED') {
 				// 选中的识图模型已被管理员停用：停用不回退默认模型，须用户改选其他识图模型
+				modelKind.value = 'vision';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
@@ -5156,6 +5316,7 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENTS_MODEL_UNAVAILABLE') {
 				// 已下架模型不允许静默切默认模型：明确要求用户在模型 tab 重新选择。
 				selectedModelId.value = '';
+				modelKind.value = 'chat';
 				tab.value = 'model';
 				showAgentModelFailureFeedback({
 					...agentModelFailureFromError(e),
@@ -5853,6 +6014,29 @@ async function onAbortRequest() {
 .modelTabsAction {
 	margin-left: auto;
 	flex-shrink: 0;
+}
+
+/* 模型 tab 工具栏：搜索 + 排序并排，窄屏自动换行；吸顶便于长列表里随时改条件 */
+.modelToolbar {
+	position: sticky;
+	top: var(--MI-stickyTop, 0px);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 0;
+	background: var(--MI_THEME-bg);
+}
+
+.modelSearchInput {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.modelSortSelect {
+	flex: 0 1 200px;
+	min-width: 150px;
 }
 
 .drawFieldRow {

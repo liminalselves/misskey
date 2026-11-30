@@ -76,6 +76,7 @@ export type Channels = {
 			agentRead: (payload: { hasUnreadAgentMessages: boolean }) => void;
 			readAllAnnouncements: () => void;
 			myTokenRegenerated: () => void;
+			mySuspended: (payload: { reason: string | null; suspendedUntil: string | null }) => void;
 			signin: (payload: Signin) => void;
 			registryUpdated: (payload: {
 				scope?: string[];

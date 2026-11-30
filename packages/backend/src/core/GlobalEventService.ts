@@ -103,6 +103,8 @@ export interface MainEventTypes {
 	};
 	readAllAnnouncements: undefined;
 	myTokenRegenerated: undefined;
+	// 在线时被冻结：携带冻结详情，客户端据此登出并进入冻结说明页（令牌已被重置，旧令牌无法再取到详情）
+	mySuspended: { reason: string | null; suspendedUntil: string | null };
 	signin: {
 		id: MiSignin['id'];
 		createdAt: string;

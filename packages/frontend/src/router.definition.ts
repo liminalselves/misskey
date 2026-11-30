@@ -268,6 +268,9 @@ export const ROUTE_DEF = [{
 		component: page(() => import('@/pages/_empty_.vue')),
 	}],
 }, {
+	path: '/suspended',
+	component: page(() => import('@/pages/suspended.vue')),
+}, {
 	path: '/reset-password/:token?',
 	component: page(() => import('@/pages/reset-password.vue')),
 }, {

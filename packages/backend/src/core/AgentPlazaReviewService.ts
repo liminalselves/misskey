@@ -22,6 +22,7 @@ import { NoteCreateService } from '@/core/NoteCreateService.js';
 import { NoteDeleteService } from '@/core/NoteDeleteService.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import { IdService } from '@/core/IdService.js';
+import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { bindThis } from '@/decorators.js';
@@ -46,6 +47,7 @@ export class AgentPlazaReviewService {
 		private noteDeleteService: NoteDeleteService,
 		private noteEntityService: NoteEntityService,
 		private idService: IdService,
+		private agentAchievementService: AgentAchievementService,
 	) {}
 
 	@bindThis
@@ -201,6 +203,9 @@ export class AgentPlazaReviewService {
 			stars,
 		});
 		await this.agentPlazaReviewsRepository.insert(review);
+
+		if (stars === 1) void this.agentAchievementService.grant(me.id, 'agentOneStar');
+		if (stars === 5) void this.agentAchievementService.grant(me.id, 'agentFiveStar');
 
 		return {
 			note: await this.noteEntityService.pack(note, me),

@@ -51,7 +51,7 @@ function harness(rows: CompressionScanRow[], stored: MiAgentSessionCompressionSt
 		findOne: vi.fn(async (options: { where: Partial<MiAgentSessionCompressionSticky> }) =>
 			stored.find(row => Object.entries(options.where).every(([key, value]) => row[key as keyof MiAgentSessionCompressionSticky] === value)) ?? null),
 		update: vi.fn(async () => ({ affected: 1 })),
-		manager: { transaction: vi.fn(async (callback: (value: typeof manager) => Promise<void>) => callback(manager)) },
+			manager: { transaction: vi.fn(async (callback: (value: typeof manager) => Promise<unknown>) => callback(manager)) },
 	};
 	const messages = { find: vi.fn(async () => [...rows].reverse()) };
 	const invoke = vi.fn(async (_params: { userText: string }) => ({ text: 'summary' }));
@@ -64,13 +64,14 @@ function harness(rows: CompressionScanRow[], stored: MiAgentSessionCompressionSt
 		effectiveCharacterForLlm: () => ({}), effectiveStyleForSession: () => ({}),
 	};
 	const tokens = new AgentTokenService();
+	const achievements = { grant: vi.fn(async (..._args: unknown[]) => {}) };
 	const service = new AgentCompressionMemoryService(messages as never, repository as never, {} as never,
-		agent as never, usage as never, tokens);
+		agent as never, usage as never, tokens, achievements as never);
 	const session = { id: 's1', userId: 'owner', characterId: 'character', dialogueStyleId: 'style', agentLongMemoryProvider: 'compression', timeAwarenessEnabled: false } as MiAgentSession;
 	const instance = { agentCompressionMaxInputChars: 500, agentCompressionInjectMaxChars: 4000 } as MiMeta;
 	const sidecar = { dMap: new Map(rows.map((row, i) => [row.id, 95 - i * 5])), hSend: 100, t1: 80, t2: 90 };
 	const run = () => service.afterAssistantForCompression(session, {} as never, {} as never, instance, 'owner', [...rows].reverse(), sidecar);
-	return { service, session, instance, sidecar, stored, repository, messages, manager, builder, insert, invoke, usage, agent, tokens, run };
+	return { service, session, instance, sidecar, stored, repository, messages, manager, builder, insert, invoke, usage, agent, tokens, achievements, run };
 }
 
 describe('Compression context state projection', () => {
@@ -143,6 +144,40 @@ describe('Compression source coverage', () => {
 		expect(h.builder.where).toHaveBeenCalledWith(expect.objectContaining({ state: 'failed', userOverridden: false, updatedAt: expect.any(Date) }));
 	});
 
+	describe('sticky achievement', () => {
+		test('a stored summary grants "agentCompressionSticky" to the session owner', async () => {
+			const h = harness([message('m1', 1)]);
+			await h.run();
+			expect(h.insert).toHaveBeenCalledTimes(1);
+			expect(h.achievements.grant).toHaveBeenCalledWith('owner', 'agentCompressionSticky');
+		});
+
+		test('a failed compression leaves only a placeholder and grants nothing', async () => {
+			const h = harness([message('m1', 1)]);
+			h.invoke.mockResolvedValueOnce({ text: ' ' });
+			await h.run();
+			expect(h.insert).toHaveBeenCalledWith(MiAgentSessionCompressionSticky, expect.objectContaining({ state: 'failed' }));
+			expect(h.achievements.grant).not.toHaveBeenCalled();
+		});
+
+		test('a summary discarded because the sources changed grants nothing', async () => {
+			const h = harness([message('m1', 1)]);
+			h.manager.find.mockResolvedValueOnce([]);
+			await h.run();
+			expect(h.insert).not.toHaveBeenCalled();
+			expect(h.achievements.grant).not.toHaveBeenCalled();
+		});
+
+		test('retrying a failed sticky into a real summary grants it', async () => {
+			const h = harness([message('m1', 1)]);
+			h.invoke.mockResolvedValueOnce({ text: '' });
+			await h.run();
+			expect(h.achievements.grant).not.toHaveBeenCalled();
+			await h.run();
+			expect(h.achievements.grant).toHaveBeenCalledWith('owner', 'agentCompressionSticky');
+		});
+	});
+
 	test('retries a legacy empty success instead of treating it as covered forever', async () => {
 		const fingerprint = createHash('sha256').update('user: source-m1').digest('hex');
 		const h = harness([message('m1', 1)], [sticky('empty', 'm1', 'm1', { summaryText: ' ', sourceFingerprint: fingerprint })]);
@@ -186,8 +221,10 @@ describe('Message mutation compression boundaries', () => {
 
 	test.each(['delete', 'rollback'])('%s resolves and invalidates sources before deleting their boundaries', async kind => {
 		const h = mutationHarness();
-		const Endpoint = kind === 'delete' ? DeleteMessage : RollbackMessage;
-		const endpoint = new Endpoint(h.db as never, h.notifications as never, h.sessions as never, h.agent as never, h.chat as never);
+			const common = [h.db, h.notifications, h.sessions, h.agent, h.chat] as never[];
+			const endpoint = kind === 'delete'
+				? new DeleteMessage(...common as [never, never, never, never, never])
+				: new RollbackMessage(...common as [never, never, never, never, never], { grant: async () => {} } as never);
 		await endpoint.exec({ sessionId: 's1', messageId: 'm1' }, { id: 'owner' } as never, null);
 		expect(h.manager.update).toHaveBeenCalledWith(MiAgentSessionCompressionSticky, expect.anything(), expect.objectContaining({ state: 'stale' }));
 		expect(h.manager.update.mock.invocationCallOrder[0]).toBeLessThan(h.remove.mock.invocationCallOrder.at(0) ?? -Infinity);

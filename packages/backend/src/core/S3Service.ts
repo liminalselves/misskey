@@ -80,6 +80,13 @@ export class S3Service {
 		return client.send(new DeleteObjectCommand(input));
 	}
 
+	/** 带凭证流式读取对象（Body 为 Node.js Readable）；失败时抛出 SDK 原始错误，由调用方分类。 */
+	@bindThis
+	public getObject(meta: MiMeta, input: GetObjectCommandInput) {
+		const client = this.getS3Client(meta);
+		return client.send(new GetObjectCommand(input));
+	}
+
 	/** 带凭证的 HEAD，用于确认对象是否真实存在；失败时抛出 SDK 原始错误，由调用方分类。 */
 	@bindThis
 	public head(meta: MiMeta, input: HeadObjectCommandInput) {

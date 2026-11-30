@@ -882,14 +882,76 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template #label>{{ i18n.ts._agents.adminVisionTitle }}</template>
 				<div class="_gaps">
 					<MkInfo>{{ i18n.ts._agents.adminVisionCaption }}</MkInfo>
-					<MkSelect v-model="form.state.agentVisionDefaultModelId" data-settings-anchor="vision-default" :items="agentVisionDefaultItems"><template #label>{{ i18n.ts._agents.adminVisionDefaultModel }}</template></MkSelect>
-					<div v-for="(row, i) in form.state.agentVisionModelRows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :class="[$style.modelCard, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null]" class="_gaps_s">
-						<div :class="$style.modelCardHead"><b>{{ row.name.trim() || `${i18n.ts._agents.adminVisionModel} #${i + 1}` }}</b><button type="button" class="_button" :class="$style.iconWarn" @click="removeVisionModel(i)"><i class="ti ti-trash"></i></button></div>
-						<FormSplit :minWidth="220"><MkInput v-model="row.name"><template #label>{{ i18n.ts._agents.adminVisionModel }}</template></MkInput><MkSwitch v-model="row.enabled"><template #label>{{ i18n.ts.enabled }}</template></MkSwitch></FormSplit>
-						<FormSplit :minWidth="220"><MkInput v-model="row.apiUrl"><template #label>{{ i18n.ts._agents.adminVisionRequestUrl }}</template><template #caption>{{ i18n.ts._agents.adminVisionRequestUrlCaption }}</template></MkInput><MkInput v-model="row.apiKey" type="password"><template #label>{{ i18n.ts._agents.adminVisionApiKey }}</template></MkInput></FormSplit>
-						<FormSplit :minWidth="220"><MkInput v-model="row.apiModelName"><template #label>{{ i18n.ts._agents.adminVisionUpstreamModel }}</template></MkInput><MkInput v-model="row.costPerCall" type="text"><template #label>{{ i18n.ts._agents.adminVisionCost }}</template></MkInput></FormSplit>
+					<MkInfo>没有「默认识图模型」：用户未选择时使用列表中第一个上架模型（拖动排序即优先级）。已下架的识图模型用户侧不可选；从未被任何会话、用量记录引用过的下架模型，保存时会直接删除。</MkInfo>
+					<div :class="$style.listToolbar">
+						<MkInput v-model="visionModelQuery" type="search" :class="$style.listSearch" placeholder="搜索名称、上游模型名、请求地址">
+							<template #prefix><i class="ti ti-search"></i></template>
+						</MkInput>
+						<MkButton small rounded @click="setAllVisionExpanded(expandedVisionModelIds.length === 0)"><i :class="expandedVisionModelIds.length === 0 ? 'ti ti-arrows-maximize' : 'ti ti-arrows-minimize'"></i> {{ expandedVisionModelIds.length === 0 ? '全部展开' : '全部收起' }}</MkButton>
 					</div>
-					<MkButton rounded @click="addVisionModel"><i class="ti ti-plus"></i> {{ i18n.ts._agents.adminVisionAddModel }}</MkButton>
+					<template v-for="section in visibleVisionModelSections" :key="section.key">
+						<div v-if="section.key === 'active' || section.rows.length > 0" :class="[$style.modelSectionHead, section.key === 'unlisted' ? $style.modelSectionHeadMuted : null]">
+							<span>{{ section.label }}<span :class="$style.modelSectionCount">{{ section.rows.length }}</span></span>
+							<MkButton v-if="section.key === 'active'" small rounded @click="addVisionModel"><i class="ti ti-plus"></i> {{ i18n.ts._agents.adminVisionAddModel }}</MkButton>
+						</div>
+						<div v-if="section.key === 'active' && section.rows.length === 0" :class="$style.emptyModels">当前没有上架中的识图模型。</div>
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+							<div :class="$style.modelRowHead" @click="toggleVisionModelExpanded(row.id)">
+								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isVisionModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
+								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名识图模型' }}</span>
+								<span v-if="!row.enabled" :class="$style.unlistedBadge">{{ i18n.ts._agents.adminModelUnlistedBadge }}</span>
+								<span :class="$style.modelRowMeta">{{ visionModelRowMeta(row) }}</span>
+								<div :class="$style.modelCardActions" @click.stop>
+									<button type="button" class="_button" :class="$style.iconMuted" :title="i18n.ts._agents.adminModelCopy" @click="copyVisionModelRow(row)">
+										<i class="ti ti-copy"></i>
+									</button>
+									<template v-if="row.enabled">
+										<button type="button" class="_button" :class="$style.iconWarn" :title="i18n.ts._agents.adminModelUnlist" @click="toggleVisionModelEnabled(row, false)">
+											<i class="ti ti-archive"></i>
+										</button>
+										<span v-if="visionModelQuery.trim() === ''" :class="$style.modelRowGrip" title="长按拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'vision', row)" @contextmenu.prevent>
+											<i class="ti ti-grip-vertical"></i>
+										</span>
+									</template>
+									<button v-else type="button" class="_button" :class="$style.iconMuted" :title="i18n.ts._agents.adminModelRelist" @click="toggleVisionModelEnabled(row, true)">
+										<i class="ti ti-eye"></i>
+									</button>
+								</div>
+							</div>
+							<div v-if="isVisionModelExpanded(row.id)" :class="$style.modelRowBody" class="_gaps_s">
+								<MkInput v-model="row.name" :readonly="!row.enabled"><template #label>{{ i18n.ts._agents.adminVisionModel }}</template></MkInput>
+								<div v-if="row.id.trim() !== ''" :class="$style.internalIdRow">
+									<span :class="$style.internalIdLabel">{{ i18n.ts._agents.fieldModelInternalId }}</span>
+									<code :class="$style.internalIdValue">{{ row.id }}</code>
+									<p :class="$style.internalIdCaption">{{ i18n.ts._agents.fieldModelInternalIdCaption }}</p>
+								</div>
+								<MkTextarea v-model="row.description" :readonly="!row.enabled">
+									<template #label>{{ i18n.ts._agents.modelDescription }}</template>
+								</MkTextarea>
+								<MkInput v-model="row.apiUrl" :readonly="!row.enabled"><template #label>{{ i18n.ts._agents.adminVisionRequestUrl }}</template><template #caption>{{ i18n.ts._agents.adminVisionRequestUrlCaption }}</template></MkInput>
+								<MkSwitch v-model="row.multiKeyEnabled" :disabled="!row.enabled">
+									<template #label>{{ i18n.ts._agents.modelMultiKeyEnabled }}</template>
+									<template #caption>{{ i18n.ts._agents.modelMultiKeyEnabledCaption }}</template>
+								</MkSwitch>
+								<MkInput v-if="!row.multiKeyEnabled" v-model="row.apiKeys[0]" type="password" :readonly="!row.enabled">
+									<template #label>{{ i18n.ts._agents.adminVisionApiKey }}</template>
+									<template #caption>{{ i18n.ts._agents.modelSingleKeyCaption }}</template>
+								</MkInput>
+								<div v-else :class="$style.multiKeyList">
+									<div v-for="(_, keyIndex) in row.apiKeys" :key="keyIndex" :class="$style.multiKeyRow">
+										<MkInput v-model="row.apiKeys[keyIndex]" type="password" :readonly="!row.enabled">
+											<template #label>{{ i18n.tsx._agents.modelApiKeyNumber({ n: keyIndex + 1 }) }}</template>
+										</MkInput>
+										<button type="button" class="_button" :class="$style.iconWarn" :disabled="!row.enabled || row.apiKeys.length <= 1" :title="i18n.ts._agents.modelApiKeyRemove" @click="removeVisionApiKey(row, keyIndex)">
+											<i class="ti ti-trash"></i>
+										</button>
+									</div>
+									<MkButton small rounded :disabled="!row.enabled" @click="row.apiKeys.push('')"><i class="ti ti-plus"></i> {{ i18n.ts._agents.modelApiKeyAdd }}</MkButton>
+								</div>
+								<FormSplit :minWidth="220"><MkInput v-model="row.apiModelName" :readonly="!row.enabled"><template #label>{{ i18n.ts._agents.adminVisionUpstreamModel }}</template></MkInput><MkInput v-model="row.costPerCall" type="text" :readonly="!row.enabled"><template #label>{{ i18n.ts._agents.adminVisionCost }}</template></MkInput></FormSplit>
+							</div>
+						</div>
+					</template>
 				</div>
 			</MkFolder>
 
@@ -1161,7 +1223,7 @@ type AgentImageArtistPresetRow = {
 	thumbnailUrl: string;
 };
 
-type AgentVisionModelRow = { id: string; name: string; enabled: boolean; apiUrl: string; apiKey: string; apiModelName: string; costPerCall: string };
+type AgentVisionModelRow = { id: string; name: string; description: string; enabled: boolean; apiUrl: string; apiKeys: string[]; multiKeyEnabled: boolean; apiModelName: string; costPerCall: string };
 
 type AgentExternalAuditModelRow = {
 	id: string;
@@ -1423,7 +1485,19 @@ function initAgentVisionModelRows(): AgentVisionModelRow[] {
 	if (!Array.isArray(raw)) return [];
 	return raw.map(item => {
 		const o = item && typeof item === 'object' ? item as Record<string, unknown> : {};
-		return { id: typeof o.id === 'string' && o.id ? o.id : genId(), name: typeof o.name === 'string' ? o.name : '', enabled: o.enabled !== false, apiUrl: typeof o.apiUrl === 'string' ? o.apiUrl : '', apiKey: typeof o.apiKey === 'string' ? o.apiKey : '', apiModelName: typeof o.apiModelName === 'string' ? o.apiModelName : '', costPerCall: typeof o.costPerCall === 'number' ? String(o.costPerCall) : '0' };
+		const apiKeys = Array.isArray(o.apiKeys) ? o.apiKeys.filter((key): key is string => typeof key === 'string') : [];
+		if (apiKeys.length === 0) apiKeys.push(typeof o.apiKey === 'string' ? o.apiKey : '');
+		return {
+			id: typeof o.id === 'string' && o.id ? o.id : genId(),
+			name: typeof o.name === 'string' ? o.name : '',
+			description: typeof o.description === 'string' ? o.description : '',
+			enabled: o.enabled !== false,
+			apiUrl: typeof o.apiUrl === 'string' ? o.apiUrl : '',
+			apiKeys,
+			multiKeyEnabled: o.multiKeyEnabled === true,
+			apiModelName: typeof o.apiModelName === 'string' ? o.apiModelName : '',
+			costPerCall: typeof o.costPerCall === 'number' ? String(o.costPerCall) : '0',
+		};
 	});
 }
 
@@ -1540,7 +1614,6 @@ const initialFormState = {
 	agentImagePromptPrefix: typeof imageParams.promptPrefix === 'string' ? imageParams.promptPrefix : '',
 	agentImagePromptSuffix: typeof imageParams.promptSuffix === 'string' ? imageParams.promptSuffix : 'masterpiece,best quality,very aesthetic,highres,absurdres',
 	agentVisionModelRows: initAgentVisionModelRows(),
-	agentVisionDefaultModelId: typeof meta.agentVisionDefaultModelId === 'string' ? meta.agentVisionDefaultModelId : '',
 	agentExternalAuditEnabled: Boolean(meta.agentExternalAuditEnabled),
 	agentExternalAuditModelRows: initAgentExternalAuditModelRows(),
 	agentExternalAuditTimeoutMs: String(numFromMeta(meta.agentExternalAuditTimeoutMs, 10000)),
@@ -1601,8 +1674,57 @@ const form = useForm(initialFormState, async (state) => {
 		os.alert({ type: 'error', title: '保存失败', text: formatApiError(err) });
 		throw err;
 	}
+	await syncPrunedModelRows(payload);
 	void fetchInstance(true);
 });
+
+/**
+ * 后端保存时会直接删除「已下架且从未被引用」的模型：以服务端结果为准，把表单里对应的行同步移除并提示，
+ * 避免已删除的模型还留在列表里、下次保存又被重新提交。
+ */
+async function syncPrunedModelRows(payload: Record<string, unknown>) {
+	const submittedUnlisted = (key: string, isUnlisted: (m: Record<string, unknown>) => boolean): boolean =>
+		Array.isArray(payload[key]) && (payload[key] as Record<string, unknown>[]).some(isUnlisted);
+	const hasLlm = submittedUnlisted('agentLlmModels', m => m.unlisted === true);
+	const hasImage = submittedUnlisted('agentImageModels', m => m.enabled === false);
+	const hasVision = submittedUnlisted('agentVisionModels', m => m.enabled === false);
+	if (!hasLlm && !hasImage && !hasVision) return;
+	let latest: Record<string, unknown>;
+	try {
+		latest = await misskeyApi('admin/meta') as Record<string, unknown>;
+	} catch {
+		return;
+	}
+	const idsOf = (key: string): Set<string> => new Set(
+		(Array.isArray(latest[key]) ? latest[key] as Record<string, unknown>[] : []).map(m => String(m.id)),
+	);
+	const removed: string[] = [];
+	if (hasLlm) {
+		const alive = idsOf('agentLlmModels');
+		form.state.agentLlmModelRows = form.state.agentLlmModelRows.filter(row => {
+			const gone = row.unlisted && !rowIsBlank(row) && !alive.has(row.id.trim());
+			if (gone) removed.push(row.name.trim() || row.id);
+			return !gone;
+		});
+	}
+	if (hasImage) {
+		const alive = idsOf('agentImageModels');
+		form.state.agentImageModelRows = form.state.agentImageModelRows.filter(row => {
+			const gone = !row.enabled && !alive.has(row.id.trim());
+			if (gone) removed.push(row.name.trim() || row.id);
+			return !gone;
+		});
+	}
+	if (hasVision) {
+		const alive = idsOf('agentVisionModels');
+		form.state.agentVisionModelRows = form.state.agentVisionModelRows.filter(row => {
+			const gone = !row.enabled && !visionRowIsBlank(row) && !alive.has(row.id.trim());
+			if (gone) removed.push(row.name.trim() || row.id);
+			return !gone;
+		});
+	}
+	if (removed.length > 0) os.toast(`已清理 ${removed.length} 个从未被使用的下架模型：${removed.join('、')}`);
+}
 
 // ---- 分区保存：只校验、只提交有改动的分区 ----
 function fail(section: SaveSection, message: string, anchor: string | null = null, leaf: LeafKey | null = null): never {
@@ -1819,28 +1941,35 @@ function buildImagesPayload(state: FormState): Record<string, unknown> {
 	};
 }
 
+function visionRowIsBlank(row: AgentVisionModelRow): boolean {
+	return !row.name.trim() && !row.description.trim() && !row.apiUrl.trim()
+		&& !row.apiKeys.some(key => key.trim() !== '') && !row.apiModelName.trim();
+}
+
 function buildVisionPayload(state: FormState): Record<string, unknown> {
 	const models: Record<string, unknown>[] = [];
 	const ids = new Set<string>();
 	for (const row of state.agentVisionModelRows) {
-		if (row.name.trim() === '' && row.apiUrl.trim() === '' && row.apiModelName.trim() === '') continue;
+		if (visionRowIsBlank(row)) continue;
 		const anchor = `vision:${row.id}`;
 		const id = row.id.trim() || genId();
-		if (!row.name.trim() || !row.apiUrl.trim() || !row.apiKey.trim() || !row.apiModelName.trim() || ids.has(id)) fail('vision', i18n.ts._agents.adminVisionInvalid, anchor);
+		const apiKeys = [...new Set(row.apiKeys.map(key => key.trim()).filter(key => key !== ''))];
+		if (!row.name.trim() || !row.apiUrl.trim() || apiKeys.length === 0 || !row.apiModelName.trim() || ids.has(id)) fail('vision', i18n.ts._agents.adminVisionInvalid, anchor);
 		ids.add(id);
 		models.push({
 			id,
 			name: row.name.trim(),
+			description: nullIfBlank(row.description),
 			enabled: row.enabled,
 			apiUrl: row.apiUrl.trim(),
-			apiKey: row.apiKey.trim(),
+			apiKey: apiKeys[0],
+			apiKeys,
+			multiKeyEnabled: row.multiKeyEnabled,
 			apiModelName: row.apiModelName.trim(),
 			costPerCall: numField('vision', row.costPerCall || '0', 0, 1_000_000, `${row.name} · 每次扣费`, anchor),
 		});
 	}
-	const def = state.agentVisionDefaultModelId.trim();
-	if (def !== '' && !models.some(m => m.id === def && m.enabled)) fail('vision', i18n.ts._agents.adminVisionInvalidDefault, 'vision-default');
-	return { agentVisionModels: models, agentVisionDefaultModelId: def === '' ? null : def };
+	return { agentVisionModels: models };
 }
 
 function buildExternalAuditPayload(state: FormState): Record<string, unknown> {
@@ -2227,18 +2356,73 @@ function loadMoreMigrationLogs() {
 	void loadMigrationLogs(true);
 }
 
-const agentVisionDefaultItems = computed(() => [
-	{ value: '', label: i18n.ts.none },
-	...form.state.agentVisionModelRows.filter(row => row.enabled && row.name.trim() !== '').map(row => ({ value: row.id, label: row.name.trim() })),
-]);
-
 function addVisionModel() {
-	form.state.agentVisionModelRows.push({ id: genId(), name: '', enabled: true, apiUrl: '', apiKey: '', apiModelName: '', costPerCall: '0' });
+	const id = genId();
+	form.state.agentVisionModelRows.push({ id, name: '', description: '', enabled: true, apiUrl: '', apiKeys: [''], multiKeyEnabled: false, apiModelName: '', costPerCall: '0' });
+	expandedVisionModelIds.value.push(id);
 }
 
-function removeVisionModel(index: number) {
-	const [removed] = form.state.agentVisionModelRows.splice(index, 1);
-	if (removed && form.state.agentVisionDefaultModelId === removed.id) form.state.agentVisionDefaultModelId = '';
+/** 复制识图模型：深拷贝该行并生成新 id，插入到原模型之后 */
+function copyVisionModelRow(src: AgentVisionModelRow) {
+	const index = form.state.agentVisionModelRows.indexOf(src);
+	if (index < 0) return;
+	const copy: AgentVisionModelRow = {
+		...src,
+		apiKeys: [...src.apiKeys],
+		id: genId(),
+		name: `${src.name.trim()}${i18n.ts._agents.adminModelCopySuffix}`,
+		enabled: true,
+	};
+	form.state.agentVisionModelRows.splice(index + 1, 0, copy);
+	expandedVisionModelIds.value.push(copy.id);
+}
+
+/** 下架识图模型：保留配置但用户侧不可选，取消下架即恢复；保存时从未被引用过的下架模型会被后端直接清理 */
+async function toggleVisionModelEnabled(row: AgentVisionModelRow, next: boolean) {
+	if (next === false) {
+		const ok = await os.confirm({
+			type: 'warning',
+			text: i18n.tsx._agents.adminModelUnlistConfirm({ name: row.name.trim() || row.id }),
+		});
+		if (ok.canceled) return;
+	}
+	row.enabled = next;
+}
+
+function removeVisionApiKey(row: AgentVisionModelRow, index: number) {
+	if (row.apiKeys.length <= 1) return;
+	row.apiKeys.splice(index, 1);
+}
+
+const expandedVisionModelIds = ref<string[]>([]);
+const visionModelQuery = ref('');
+
+function isVisionModelExpanded(id: string): boolean {
+	return expandedVisionModelIds.value.includes(id);
+}
+
+function toggleVisionModelExpanded(id: string) {
+	if (isVisionModelExpanded(id)) expandedVisionModelIds.value = expandedVisionModelIds.value.filter(x => x !== id);
+	else expandedVisionModelIds.value.push(id);
+}
+
+function setAllVisionExpanded(open: boolean) {
+	expandedVisionModelIds.value = open ? form.state.agentVisionModelRows.map(r => r.id) : [];
+}
+
+/** 列表分区：上架中在前，已下架统一沉底 */
+const visionModelSections = computed(() => [
+	{ key: 'active', label: '上架中', rows: form.state.agentVisionModelRows.filter(r => r.enabled) },
+	{ key: 'unlisted', label: '已下架', rows: form.state.agentVisionModelRows.filter(r => !r.enabled) },
+]);
+
+const visibleVisionModelSections = computed(() => visionModelSections.value.map(section => ({
+	...section,
+	rows: section.rows.filter(r => matchModelQuery(visionModelQuery.value, [r.name, r.apiModelName, r.apiUrl, r.id])),
+})));
+
+function visionModelRowMeta(row: AgentVisionModelRow): string {
+	return [row.apiModelName.trim() || '未填上游模型', `每次 ${row.costPerCall || '0'}`].join(' · ');
 }
 
 const redeemQuery = ref('');
@@ -2779,8 +2963,17 @@ function copyModelRow(src: AgentLlmModelRow) {
 const MODEL_ROW_DRAG_HOLD_MS = 400;
 const MODEL_ROW_SNAP_MS = 170;
 
+type ModelRowKind = 'llm' | 'image' | 'vision';
+
+/** 拖拽排序所用的上架区行（与模板第一个分区一致） */
+function activeModelRows(kind: ModelRowKind): { id: string }[] {
+	if (kind === 'llm') return llmModelSections.value[0].rows;
+	if (kind === 'image') return imageModelSections.value[0].rows;
+	return visionModelSections.value[0].rows;
+}
+
 type ModelRowDrag = {
-	kind: 'llm' | 'image';
+	kind: ModelRowKind;
 	id: string;
 	startY: number;
 	dy: number;
@@ -2801,7 +2994,7 @@ const modelRowDrag = ref<ModelRowDrag | null>(null);
 let dragHoldTimer: number | null = null;
 let dragSnapTimer: number | null = null;
 
-function onModelRowGripPointerDown(ev: PointerEvent, kind: 'llm' | 'image', row: { id: string }) {
+function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { id: string }) {
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
 	ev.preventDefault();
 	const startX = ev.clientX;
@@ -2826,13 +3019,13 @@ function onModelRowGripPointerDown(ev: PointerEvent, kind: 'llm' | 'image', row:
 	window.addEventListener('pointercancel', cancelHold);
 }
 
-function activeModelRowEls(kind: 'llm' | 'image'): HTMLElement[] {
-	const activeIds = new Set((kind === 'llm' ? llmModelSections.value[0].rows : imageModelSections.value[0].rows).map(r => r.id));
+function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
+	const activeIds = new Set(activeModelRows(kind).map(r => r.id));
 	return Array.from(window.document.querySelectorAll<HTMLElement>('[data-model-row-id]')).filter(el => activeIds.has(el.dataset.modelRowId!));
 }
 
-function beginModelRowDrag(kind: 'llm' | 'image', id: string, startY: number) {
-	const rows = kind === 'llm' ? llmModelSections.value[0].rows : imageModelSections.value[0].rows;
+function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
+	const rows = activeModelRows(kind);
 	const from = rows.findIndex(r => r.id === id);
 	// 行距 = 行高 + 间距，用相邻行 offsetTop 差量取（不受 transform 影响）；量不到时退化为自身高度
 	const els = activeModelRowEls(kind);
@@ -2878,7 +3071,7 @@ function onModelRowDragMove(ev: PointerEvent) {
 	if (overId == null) {
 		drag.insertIndex = drag.from;
 	} else {
-		const others = (drag.kind === 'llm' ? llmModelSections.value[0].rows : imageModelSections.value[0].rows).filter(r => r.id !== drag.id);
+		const others = activeModelRows(drag.kind).filter(r => r.id !== drag.id);
 		const k = others.findIndex(r => r.id === overId);
 		drag.insertIndex = k < 0 ? drag.from : k + (overPos === 'after' ? 1 : 0);
 	}
@@ -2894,8 +3087,10 @@ function endModelRowDrag() {
 		if (noMove) return;
 		if (drag.kind === 'llm') {
 			reorderModelRowById(form.state.agentLlmModelRows, drag.id, drag.overId!, drag.overPos);
-		} else {
+		} else if (drag.kind === 'image') {
 			reorderModelRowById(form.state.agentImageModelRows, drag.id, drag.overId!, drag.overPos);
+		} else {
+			reorderModelRowById(form.state.agentVisionModelRows, drag.id, drag.overId!, drag.overPos);
 		}
 	});
 }
@@ -2922,7 +3117,7 @@ function modelRowDragStyle(rowId: string): { transform: string } | null {
 	const drag = modelRowDrag.value;
 	if (!drag) return null;
 	if (drag.id === rowId) return { transform: `translateY(${drag.dy}px)` };
-	const rows = drag.kind === 'llm' ? llmModelSections.value[0].rows : imageModelSections.value[0].rows;
+	const rows = activeModelRows(drag.kind);
 	const j = rows.filter(r => r.id !== drag.id).findIndex(r => r.id === rowId);
 	if (j < 0) return null;
 	if (j >= drag.from && j < drag.insertIndex) return { transform: `translateY(${-drag.rowH}px)` };

@@ -92,10 +92,17 @@ export type MiAgentImageArtistPreset = {
 export type MiAgentVisionModel = {
 	id: string;
 	name: string;
+	description?: string | null;
+	/** false = 已下架：保留配置与历史引用，用户侧不可选；从未被引用过的下架模型保存时自动清理。 */
 	enabled?: boolean;
 	/** Full OpenAI-compatible /v1/chat/completions endpoint URL. */
 	apiUrl: string;
+	/** Mirrors apiKeys[0] for older readers. */
 	apiKey: string;
+	/** All configured credentials, in configured order. */
+	apiKeys?: string[] | null;
+	/** Round-robin over apiKeys per request; when off only the first key is used. */
+	multiKeyEnabled?: boolean;
 	apiModelName: string;
 	costPerCall?: number | null;
 };
@@ -1151,12 +1158,6 @@ export class MiMeta {
 		default: [],
 	})
 	public agentVisionModels: MiAgentVisionModel[];
-
-	@Column('varchar', {
-		length: 128,
-		nullable: true,
-	})
-	public agentVisionDefaultModelId: string | null;
 
 	/** 是否启用智能体表情包（全站表情 + 角色专属表情包） */
 	@Column('boolean', {

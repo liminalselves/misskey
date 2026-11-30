@@ -29,7 +29,7 @@ function harness(files = [image]) {
 	const stickers = { validateCharacterStickersForOwner: async () => [] };
 	const insertOne = vi.fn(async (data: Partial<MiAgentCharacter>) => data as MiAgentCharacter);
 	const update = new UpdateCharacter(db as never, { findOneBy } as never, agent as never, stickers as never);
-	const create = new CreateCharacter({ insertOne } as never, { findOneBy } as never, agent as never, stickers as never);
+		const create = new CreateCharacter({ insertOne } as never, { findOneBy } as never, agent as never, stickers as never, { grant: async () => {} } as never);
 	return { row, findOneBy, save, insertOne, update, create };
 }
 

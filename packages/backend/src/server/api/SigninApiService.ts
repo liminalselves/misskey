@@ -24,6 +24,7 @@ import { bindThis } from '@/decorators.js';
 import { isUserEffectivelySuspended } from '@/misc/user-effective-suspension.js';
 import { WebAuthnService } from '@/core/WebAuthnService.js';
 import { UserAuthService } from '@/core/UserAuthService.js';
+import { SuspendedDataExportService } from '@/core/SuspendedDataExportService.js';
 import { CaptchaService } from '@/core/CaptchaService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { FastifyReplyError } from '@/misc/fastify-reply-error.js';
@@ -62,6 +63,7 @@ export class SigninApiService {
 		private userAuthService: UserAuthService,
 		private webAuthnService: WebAuthnService,
 		private captchaService: CaptchaService,
+		private suspendedDataExportService: SuspendedDataExportService,
 	) {
 		this.logger = this.loggerService.getLogger('Signin');
 	}
@@ -134,16 +136,6 @@ export class SigninApiService {
 		if (user == null) {
 			return error(404, {
 				id: '6cc579cc-885d-43d8-95c2-b8c7fc963280',
-			});
-		}
-
-		if (isUserEffectivelySuspended(user)) {
-			return error(403, {
-				id: 'e03a5f46-d309-4865-9b69-56282d94e1eb',
-				info: {
-					reason: user.suspensionReason,
-					suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
-				},
 			});
 		}
 
@@ -224,9 +216,24 @@ export class SigninApiService {
 			return error(status ?? 500, failure ?? { id: '4e30e80c-e338-45a0-8c8f-44455efa3b76' });
 		};
 
+		// 凭证全部通过后才分流：被冻结用户在此拿到冻结详情与导出令牌，未通过验证者得不到任何冻结信息
+		const finish = async () => {
+			if (isUserEffectivelySuspended(user)) {
+				return error(403, {
+					id: 'e03a5f46-d309-4865-9b69-56282d94e1eb',
+					info: {
+						reason: user.suspensionReason,
+						suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
+						exportToken: await this.suspendedDataExportService.issueToken(user.id),
+					},
+				});
+			}
+			return this.signinService.signin(request, reply, user);
+		};
+
 		if (!profile.twoFactorEnabled) {
 			if (same) {
-				return this.signinService.signin(request, reply, user);
+				return await finish();
 			} else {
 				return await fail(403, {
 					id: '932c904e-9460-45b7-9ce6-7ed33be7eb2c',
@@ -249,7 +256,7 @@ export class SigninApiService {
 				});
 			}
 
-			return this.signinService.signin(request, reply, user);
+			return await finish();
 		} else if (body.credential) {
 			if (!same && !profile.usePasswordLessLogin) {
 				return await fail(403, {
@@ -260,7 +267,7 @@ export class SigninApiService {
 			const authorized = await this.webAuthnService.verifyAuthentication(user.id, body.credential);
 
 			if (authorized) {
-				return this.signinService.signin(request, reply, user);
+				return await finish();
 			} else {
 				return await fail(403, {
 					id: '93b86c4b-72f9-40eb-9815-798928603d1e',
