@@ -126,4 +126,3 @@ describe('SuspendedDataExportService.writeZip', () => {
 		expect(lines.map(l => l.text)).toEqual(['one', 'two']);
 	});
 });
-
