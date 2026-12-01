@@ -790,7 +790,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 						</div>
 						<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
-							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型" :class="$style.modelSearchInput">
 								<template #prefix><i class="ti ti-search"></i></template>
 							</MkInput>
 							<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
@@ -810,7 +810,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</span>
 								</div>
 							</div>
-								<MkInfo v-if="visibleVisionModels.length === 0">没有匹配的模型</MkInfo>
+								<MkInfo v-if="visibleVisionModels.length === 0">没有符合条件的模型<template v-if="modelFiltersActive">，<button type="button" class="_textButton" @click="resetModelFilters">清除筛选</button></template></MkInfo>
 								<div :class="$style.selectCardList">
 									<div
 										v-for="m in visibleVisionModels"
@@ -906,7 +906,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<i class="ti ti-flag"></i> 上报异常
 							</MkButton>
 						</div>
-						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
+						<MkInfo v-if="visibleAgentModels.length === 0">没有符合条件的模型<template v-if="modelFiltersActive">，<button type="button" class="_textButton" @click="resetModelFilters">清除筛选</button></template></MkInfo>
 						<div :class="$style.selectCardList">
 							<div
 								v-for="m in visibleAgentModels"
@@ -2031,13 +2031,21 @@ function matchesModelSearch(m: { name: string; description?: string | null; grou
 	return matchModelSearch(m, modelSearch.value);
 }
 
+/** 搜索词或分组筛选生效中；用于无结果时提供「清除筛选」 */
+const modelFiltersActive = computed(() => modelSearch.value.trim() !== '' || (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__'));
+
+function resetModelFilters() {
+	modelSearch.value = '';
+	modelGroupFilter.value = '__all__';
+}
+
 const chatModelSortItems: MkSelectItem[] = [
-	{ value: 'default', label: '默认顺序' },
-	{ value: 'priceAsc', label: '价格：低到高' },
-	{ value: 'priceDesc', label: '价格：高到低' },
-	{ value: 'successDesc', label: '成功率：高到低' },
-	{ value: 'contextDesc', label: '上下文：大到小' },
-	{ value: 'outputDesc', label: '单次输出：大到小' },
+	{ value: 'default', label: '默认排序' },
+	{ value: 'priceAsc', label: '价格最低' },
+	{ value: 'priceDesc', label: '价格最高' },
+	{ value: 'successDesc', label: '成功率最高' },
+	{ value: 'contextDesc', label: '上下文最长' },
+	{ value: 'outputDesc', label: '输出最长' },
 ];
 const visionModelSortItems: MkSelectItem[] = chatModelSortItems.slice(0, 4);
 
@@ -6166,13 +6174,12 @@ async function onAbortRequest() {
 	flex-shrink: 0;
 }
 
-/* 模型 tab 工具栏：搜索 + 排序并排，窄屏自动换行；吸顶便于长列表里随时改条件 */
+/* 模型 tab 工具栏：搜索 + 排序固定一行（手机上也不换行，避免吸顶后常驻两行）；吸顶便于长列表里随时改条件 */
 .modelToolbar {
 	position: sticky;
 	top: var(--MI-stickyTop, 0px);
 	z-index: 2;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	padding: 8px 0;
@@ -6180,13 +6187,13 @@ async function onAbortRequest() {
 }
 
 .modelSearchInput {
-	flex: 1 1 220px;
+	flex: 1 1 0;
 	min-width: 0;
 }
 
 .modelSortSelect {
-	flex: 0 1 200px;
-	min-width: 150px;
+	flex: 0 0 9.5em;
+	min-width: 0;
 }
 
 .drawFieldRow {
