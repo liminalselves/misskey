@@ -44,15 +44,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 	</div>
-
-	<template #footer>
-		<div :class="$style.footer">
-			<MkSwitch :modelValue="item.enabled" :disabled="disabled" @update:modelValue="onToggle">
-				<template #label>允许智能体使用此表情包</template>
-				<template v-if="disabledReason" #caption>{{ disabledReason }}</template>
-			</MkSwitch>
-		</div>
-	</template>
 </MkModalWindow>
 </template>
 
@@ -60,13 +51,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, useTemplateRef } from 'vue';
 import type { DriveFile } from 'misskey-js/entities.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
 import MkDeletedFileMedia from '@/components/MkDeletedFileMedia.vue';
 import bytes from '@/filters/bytes.js';
 
-/** 预览弹窗展示所需的数据（由面板把列表项整理成同一形状） */
+/** 预览弹窗展示所需的数据（由面板把列表项整理成同一形状）；弹窗只读，启用与否在列表中设置 */
 export type StickerPreviewItem = {
-	/** 面板里用于保存的条目 id（`emoji:<名字>` / `character:<key>`） */
+	/** 条目 id（`emoji:<名字>` / `character:<key>`），用于在列表中定位 */
 	id: string;
 	title: string;
 	kindLabel: string;
@@ -81,16 +71,11 @@ export type StickerPreviewItem = {
 
 const props = defineProps<{
 	item: StickerPreviewItem;
-	/** 会话审查或保存中：开关不可操作 */
-	disabled: boolean;
-	/** 开关被锁定时展示给用户的原因 */
-	disabledReason?: string | null;
 	/** 会话的总开关是否打开 */
 	sessionEnabled: boolean;
 }>();
 
 const emit = defineEmits<{
-	(ev: 'toggle', id: string, enabled: boolean): void;
 	(ev: 'closed'): void;
 }>();
 
@@ -111,10 +96,6 @@ const stateText = computed(() => {
 	if (!props.sessionEnabled) return props.item.enabled ? '已启用（本会话已关闭表情包功能，暂不生效）' : '已禁用';
 	return props.item.enabled ? '已启用' : '已禁用';
 });
-
-function onToggle(enabled: boolean) {
-	emit('toggle', props.item.id, enabled);
-}
 
 function close() {
 	dialog.value?.close();
@@ -210,9 +191,5 @@ function close() {
 
 .rowBlock .value {
 	text-align: left;
-}
-
-.footer {
-	padding: 12px 16px;
 }
 </style>

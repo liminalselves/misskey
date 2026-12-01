@@ -136,7 +136,7 @@ describe('agent session stickers panel', () => {
 		expect(popups.calls[0].props.item).toMatchObject({ id: 'emoji:happy', title: ':happy:', kindLabel: '站点表情', usage: ':happy:', category: '开心', imageUrl: '/emoji/happy.png', description: '开心的猫' });
 	});
 
-	test('the preview follows the list: a rolled-back switch and a saving state reach the open dialog', async () => {
+	test('the read-only preview follows the list: a rolled-back state reaches the open dialog', async () => {
 		mount();
 		await nextTick();
 		(root.querySelector('button[aria-label="查看表情 happy"]') as HTMLButtonElement).click();
@@ -144,20 +144,11 @@ describe('agent session stickers panel', () => {
 		const props = popups.calls[0].props;
 		expect(props.item.enabled).toBe(true);
 		state.data!.emojis[0].enabled = false;
-		state.saving = true;
 		await nextTick();
 		expect(props.item.enabled).toBe(false);
-		expect(props.disabled).toBe(true);
-		expect(props.disabledReason).toBe('正在保存，请稍候。');
-	});
-
-	test('the preview switch emits the same event as the list switch', async () => {
-		mount();
-		await nextTick();
-		(root.querySelector('button[aria-label="查看表情 cry"]') as HTMLButtonElement | null)?.click();
-		await nextTick();
-		popups.calls[0].events.toggle('emoji:cry', true);
-		expect(emitted).toContainEqual(['toggleItem', 'emoji:cry', true]);
+		// 弹窗不再提供开关，也就没有写操作相关的属性与事件
+		expect(Object.keys(props).sort()).toEqual(['item', 'sessionEnabled']);
+		expect(Object.keys(popups.calls[0].events)).toEqual(['closed']);
 	});
 
 	test('the preview closes by itself when its item disappears from the list', async () => {
@@ -172,15 +163,14 @@ describe('agent session stickers panel', () => {
 		expect(popups.calls[0].disposed).toBe(true);
 	});
 
-	test('review mode locks every switch and explains it in the preview', async () => {
+	test('review mode locks every switch in the list while the preview stays viewable', async () => {
 		mount();
 		state.review = true;
 		await nextTick();
 		expect([...root.querySelectorAll('button[data-switch]')].every(b => (b as HTMLButtonElement).disabled)).toBe(true);
 		(root.querySelector('button[aria-label="查看表情 happy"]') as HTMLButtonElement).click();
 		await nextTick();
-		expect(popups.calls[0].props.disabled).toBe(true);
-		expect(popups.calls[0].props.disabledReason).toBe('审查模式下仅可查看，不可修改。');
+		expect(popups.calls).toHaveLength(1);
 	});
 
 	test('bulk actions on a filtered list only touch the visible emoji', async () => {
@@ -200,13 +190,8 @@ describe('agent session stickers panel', () => {
 		mount();
 		state.data = { ...makeData(), siteEnabled: false };
 		await nextTick();
-		// 面板可见文字（含弹窗的状态与锁定原因）既不出现内部术语，也不使用口语化说法
-		const texts = [root.textContent ?? ''];
-		(root.querySelector('button[aria-label="查看表情 happy"]') as HTMLButtonElement).click();
-		state.review = true;
-		await nextTick();
-		texts.push(String(popups.calls[0].props.disabledReason ?? ''));
-		const text = texts.join('\n');
+		// 面板可见文字既不出现内部术语，也不使用口语化说法（预览弹窗的文字见 agent-session-stickers-preview.test.ts）
+		const text = root.textContent ?? '';
 		for (const banned of ['提示词', '标记符', '注入', 'token', 'agent_sticker']) expect(text).not.toContain(banned);
 		for (const colloquial of ['一下', '马上', '别', '咱', '啦', '呢', '吧', '哦', '就行', '搜索']) expect(text).not.toContain(colloquial);
 	});

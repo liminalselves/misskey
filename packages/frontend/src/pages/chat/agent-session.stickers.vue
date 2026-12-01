@@ -192,7 +192,7 @@ function stickerFull(file: DriveFile | null): string | null {
 }
 
 //#region 预览弹窗
-// 弹窗里的开关状态要跟着列表走（保存失败回滚、批量操作都会改变它），所以每次从当前数据重新整理，不保存快照
+// 弹窗只读。启用状态会随列表变化（保存失败回滚、批量操作），所以每次从当前数据重新整理，不保存快照
 const previewId = ref<string | null>(null);
 let previewHandle: { dispose: () => void } | null = null;
 
@@ -233,12 +233,6 @@ const previewItem = computed<StickerPreviewItem | null>(() => {
 	};
 });
 
-const previewDisabledReason = computed(() => {
-	if (props.review) return '审查模式下仅可查看，不可修改。';
-	if (props.saving) return '正在保存，请稍候。';
-	return null;
-});
-
 function closePreview() {
 	previewHandle?.dispose();
 	previewHandle = null;
@@ -247,11 +241,9 @@ function closePreview() {
 }
 
 // 弹窗的 props 是一个 reactive 对象，由下面的 watch 持续同步最新状态，
-// 这样保存失败回滚、批量操作、角色作者改动后，弹窗里的开关和说明都会跟着变。
-const popupProps = reactive<{ item: StickerPreviewItem | null; disabled: boolean; disabledReason: string | null; sessionEnabled: boolean }>({
+// 这样保存失败回滚、批量操作、角色作者改动后，弹窗里显示的启用状态和说明都会跟着变。
+const popupProps = reactive<{ item: StickerPreviewItem | null; sessionEnabled: boolean }>({
 	item: null,
-	disabled: false,
-	disabledReason: null,
 	sessionEnabled: true,
 });
 
@@ -261,7 +253,6 @@ function openPreview(id: string) {
 	syncPopupProps();
 	if (popupProps.item == null) return;
 	previewHandle = os.popup(XPreview, popupProps as never, {
-		toggle: (itemId: string, enabled: boolean) => emit('toggleItem', itemId, enabled),
 		closed: () => {
 			previewHandle?.dispose();
 			previewHandle = null;
@@ -273,12 +264,10 @@ function openPreview(id: string) {
 function syncPopupProps() {
 	// 弹窗关闭动画期间条目可能已不存在，保留最后一份内容避免闪空
 	if (previewItem.value != null) popupProps.item = previewItem.value;
-	popupProps.disabled = props.saving || props.review;
-	popupProps.disabledReason = previewDisabledReason.value;
 	popupProps.sessionEnabled = props.enabled;
 }
 
-watch([previewItem, () => props.saving, () => props.review, () => props.enabled], () => {
+watch([previewItem, () => props.enabled], () => {
 	if (previewId.value == null) return;
 	// 条目被移除（例如角色作者删了它、或站点表情说明被清空）时自动关闭弹窗
 	if (previewItem.value == null) {
