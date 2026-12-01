@@ -8,7 +8,7 @@ import { dirtyLeaves, dirtySections, groupOfLeaf, leafKeys, resolveLeaf, saveSec
 
 describe('agents-settings sections', () => {
 	test('old ?view links still resolve to a sub page', () => {
-		for (const view of ['overview', 'basic', 'models', 'compression', 'externalAudit', 'images', 'sticker', 'pet', 'vision', 'credits', 'migration', 'checkin', 'proactive', 'reports']) {
+		for (const view of ['overview', 'basic', 'models', 'compression', 'externalAudit', 'images', 'sticker', 'pet', 'knowledge', 'vision', 'credits', 'migration', 'checkin', 'proactive', 'reports']) {
 			expect(resolveLeaf(view)).toBe(view);
 		}
 		expect(resolveLeaf('memory')).toBe('overview');

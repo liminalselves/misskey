@@ -114,7 +114,7 @@ git merge upstream/master
 - 时序 id 用 `IdService.gen()`（makePaginationQuery 依赖 aid 时序）；`insertOne` 不自动填 createdAt/updatedAt，须显式给。
 - QueryBuilder 分页禁止 `.take()` 与 `.offset()` 混用：TypeORM `createLimitOffsetExpression` 仅在未设显式 limit/offset 时才把 skip/take 写进 SQL，`.offset()`（含 0）会让 `.take()` 被静默丢弃（翻页退化为全量）。用 `.take()/.skip()` 或 `.limit()/.offset()` 其中一对；深分页流水优先原生 SQL LIMIT/OFFSET（先例 `_billing-logs.ts`）。
 - 会话写入/资源删除、压缩便签、未读重算、额度签到、智能体成就、正则执行、批量贴纸锁及定时维护契约见 `docs/backend-maintenance.md`。
-- 模型配置与复审：外审协议、Provider 落点、待复审保留及处理范围见 `docs/agent-external-audit.md`；用户侧更新公告与已读契约见 `docs/agent-model-announcements.md`。
+- 模型配置与复审：外审协议、Provider 落点、待复审保留及处理范围见 `docs/agent-external-audit.md`；用户侧更新公告与已读契约见 `docs/agent-model-announcements.md`；角色外部知识源（MCP 检索、注入 `<active-knowledge>`）见 `docs/agent-knowledge-source.md`。
 - admin 治理列表端点模板：`endpoints/admin/agents/governance/external-audit/list.ts`（requireModerator + makePaginationQuery + packMany UserLite）。可空 enum 参数若前端会传 `null`，`enum` 必须显式包含 `null`（`nullable: true` 不会让 AJV 的 enum 自动允许 null）；更稳妥的是前端不发送空筛选字段。
 
 ## misskey-js 类型

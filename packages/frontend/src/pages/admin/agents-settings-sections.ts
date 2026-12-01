@@ -17,6 +17,7 @@ export type SaveSection =
 	| 'images'
 	| 'sticker'
 	| 'pet'
+	| 'knowledge'
 	| 'vision'
 	| 'credits'
 	| 'checkin'
@@ -32,6 +33,7 @@ export type LeafKey =
 	| 'vision'
 	| 'sticker'
 	| 'pet'
+	| 'knowledge'
 	| 'compression'
 	| 'proactive'
 	| 'externalAudit'
@@ -65,6 +67,7 @@ export const settingsGroups: GroupDef[] = [
 		{ key: 'vision', title: '识图', icon: 'ti ti-eye', sections: ['vision'] },
 		{ key: 'sticker', title: '表情包', icon: 'ti ti-sticker', sections: ['sticker'] },
 		{ key: 'pet', title: '桌宠', icon: 'ti ti-paw', sections: ['pet'] },
+		{ key: 'knowledge', title: '知识源', icon: 'ti ti-database-search', sections: ['knowledge'] },
 	] },
 	{ key: 'conversation', title: '行为', icon: 'ti ti-message-chatbot', leaves: [
 		{ key: 'compression', title: '压缩', icon: 'ti ti-file-zip', sections: ['compression'] },
@@ -108,6 +111,7 @@ export const saveSectionLabels: Record<SaveSection, string> = {
 	images: '绘图模型',
 	sticker: '表情包',
 	pet: '桌宠',
+	knowledge: '知识源',
 	vision: '识图',
 	credits: '额度',
 	checkin: '签到',
@@ -123,6 +127,7 @@ export const saveSectionHomeLeaf: Record<SaveSection, LeafKey> = {
 	images: 'images',
 	sticker: 'sticker',
 	pet: 'pet',
+	knowledge: 'knowledge',
 	vision: 'vision',
 	credits: 'credits',
 	checkin: 'checkin',
@@ -140,6 +145,7 @@ const sectionPrefixes: [string, SaveSection][] = [
 	['agentSticker', 'sticker'],
 	['agentEmojiPrompt', 'sticker'],
 	['agentPerformance', 'pet'],
+	['agentKnowledge', 'knowledge'],
 	['agentVision', 'vision'],
 	['agentRedeem', 'credits'],
 	['checkin', 'checkin'],
