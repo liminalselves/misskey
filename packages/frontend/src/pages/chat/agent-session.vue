@@ -766,8 +766,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
 						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
-						<!-- 对话 / 识图子视图：识图只有「选一个模型」，不值得单开顶层面板（顶层面板属嵌入协议） -->
-						<div v-if="visionModels.length > 0" :class="$style.modelGroupTabs" role="tablist">
+				<!-- 筛选条：搜索 / 排序 / 上报在上，对话·识图与分组在下（单行横向滚动）；识图只有「选一个模型」，不单开顶层面板（顶层面板属嵌入协议） -->
+				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelFilterBar">
+					<div :class="$style.modelToolbar">
+						<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+							<template #prefix><i class="ti ti-search"></i></template>
+						</MkInput>
+						<button
+							type="button"
+							class="_button"
+							:class="[$style.modelToolBtn, effectiveModelSortKey !== 'default' ? $style.modelToolBtnActive : '']"
+							:title="'排序：' + currentModelSortLabel"
+							aria-label="排序"
+							@click="openModelSortMenu"
+						>
+							<i class="ti ti-arrows-sort"></i>
+							<span :class="$style.modelToolBtnText">{{ effectiveModelSortKey === 'default' ? '排序' : currentModelSortLabel }}</span>
+						</button>
+						<button v-if="!isReviewMode" type="button" class="_button" :class="$style.modelToolBtn" title="上报异常" aria-label="上报异常" @click="openModelReportDialog">
+							<i class="ti ti-flag"></i>
+						</button>
+					</div>
+					<div v-if="visionModels.length > 0 || (activeModelKind === 'chat' && modelGroupTabs.length > 1)" :class="$style.modelPills" role="tablist">
+						<template v-if="visionModels.length > 0">
 							<button
 								type="button"
 								role="tab"
@@ -788,15 +809,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.modelGroupTabLabel">{{ i18n.ts._agents.visionModel }}</span>
 								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
 							</button>
-						</div>
-						<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
-							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
-								<template #prefix><i class="ti ti-search"></i></template>
-							</MkInput>
-							<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
-								<template #prefix><i class="ti ti-arrows-sort"></i></template>
-							</MkSelect>
-						</div>
+						</template>
+						<template v-if="activeModelKind === 'chat' && modelGroupTabs.length > 1">
+							<span v-if="visionModels.length > 0" :class="$style.modelPillsDivider" aria-hidden="true"></span>
+							<button
+								v-for="t in modelGroupTabs"
+								:key="t.key"
+								type="button"
+								role="tab"
+								:aria-selected="modelGroupFilter === t.key"
+								:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
+								@click="modelGroupFilter = t.key"
+							>
+								<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
+								<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
+							</button>
+						</template>
+					</div>
+				</div>
 						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
 								<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
 								<div :class="$style.modelHeroSummary">
@@ -886,25 +916,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<span :class="$style.modelHeroSummaryValue">{{ expectedCallCostForSession.toLocaleString() }}</span>
 								</span>
 							</div>
-						</div>
-						<div :class="$style.modelTabsRow">
-							<div v-if="modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
-								<button
-									v-for="t in modelGroupTabs"
-									:key="t.key"
-									type="button"
-									role="tab"
-									:aria-selected="modelGroupFilter === t.key"
-									:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
-									@click="modelGroupFilter = t.key"
-								>
-									<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
-									<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
-								</button>
-							</div>
-							<MkButton v-if="!isReviewMode" rounded small :class="$style.modelTabsAction" @click="openModelReportDialog">
-								<i class="ti ti-flag"></i> 上报异常
-							</MkButton>
 						</div>
 						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
 						<div :class="$style.selectCardList">
@@ -2071,6 +2082,27 @@ const effectiveModelSortKey = computed<ModelSortKey>({
 		: modelSortKey.value,
 	set: v => { modelSortKey.value = v; },
 });
+
+const currentModelSortLabel = computed(() => {
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	return (items.find(i => 'value' in i && i.value === effectiveModelSortKey.value) as { label: string } | undefined)?.label ?? '默认顺序';
+});
+
+function openModelSortMenu(ev: MouseEvent) {
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	os.popupMenu([
+		{ type: 'label', text: '排序方式' },
+		...items.map(i => {
+			const item = i as { value: ModelSortKey; label: string };
+			return {
+				type: 'radioOption' as const,
+				text: item.label,
+				active: effectiveModelSortKey.value === item.value,
+				action: () => { effectiveModelSortKey.value = item.value; },
+			};
+		}),
+	], ev.currentTarget ?? ev.target);
+}
 
 /** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
 function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[]): T[] {
@@ -6146,47 +6178,81 @@ async function onAbortRequest() {
 	gap: 0.75em;
 }
 
-/* 模型 tab 次级分组导航：全部 / 各分组 / 其他 */
-.modelGroupTabs {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4em;
-}
-
-/* 模型 tab 分组筛选行：pills 在左，上报按钮在右 */
-.modelTabsRow {
-	display: flex;
-	align-items: center;
-	gap: 0.5em 0.75em;
-	flex-wrap: wrap;
-}
-
-.modelTabsAction {
-	margin-left: auto;
-	flex-shrink: 0;
-}
-
-/* 模型 tab 工具栏：搜索 + 排序并排，窄屏自动换行；吸顶便于长列表里随时改条件 */
-.modelToolbar {
+/* 模型 tab 筛选条：吸顶，第一行搜索/排序/上报，第二行对话·识图与分组胶囊（单行横向滚动） */
+.modelFilterBar {
 	position: sticky;
 	top: var(--MI-stickyTop, 0px);
 	z-index: 2;
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	flex-direction: column;
 	gap: 8px;
-	padding: 8px 0;
+	margin: 0 -2px;
+	padding: 8px 2px;
 	background: var(--MI_THEME-bg);
 }
 
+.modelToolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
 .modelSearchInput {
-	flex: 1 1 220px;
+	flex: 1 1 auto;
 	min-width: 0;
 }
 
-.modelSortSelect {
-	flex: 0 1 200px;
-	min-width: 150px;
+.modelToolBtn {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 36px;
+	height: 36px;
+	padding: 0 10px;
+	border-radius: 8px;
+	border: solid 1px var(--MI_THEME-divider);
+	background: var(--MI_THEME-panel);
+	font-size: 0.9em;
+	white-space: nowrap;
+	transition: border-color 0.15s, color 0.15s;
+
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+	}
+}
+
+.modelToolBtnActive {
+	border-color: var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-accent);
+}
+
+.modelToolBtnText {
+	max-width: 8em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.modelPills {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
+.modelPillsDivider {
+	flex-shrink: 0;
+	width: 1px;
+	height: 18px;
+	background: var(--MI_THEME-divider);
 }
 
 .drawFieldRow {
@@ -6202,9 +6268,12 @@ async function onAbortRequest() {
 
 .modelGroupTab {
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 0.45em;
-	padding: 0.32em 0.8em;
+	min-height: 34px;
+	padding: 0 0.9em;
+	white-space: nowrap;
 	border-radius: 999px;
 	border: solid 1px var(--MI_THEME-divider);
 	background: var(--MI_THEME-panel);
