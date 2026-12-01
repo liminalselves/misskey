@@ -766,51 +766,50 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
 						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
-				<!-- 对话 / 识图子视图：识图只有「选一个模型」，不单开顶层面板（顶层面板属嵌入协议） -->
-				<MkTab v-if="visionModels.length > 0" v-model="modelKind" :tabs="modelKindTabs"/>
-				<div v-if="agentModels.length > 0 || visionModels.length > 0" v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-					<div :class="$style.modelHeroSummary">
-						<span v-if="agentModels.length > 0" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
-						</span>
-						<span v-if="selectedVisionModel != null" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel.name }}</span>
-						</span>
-						<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
-							<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
-						</span>
-						<span v-if="activeModelKind === 'chat' && expectedCallCostForSession > 0" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModelExpectedCost }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ expectedCallCostForSession.toLocaleString() }}</span>
-						</span>
-					</div>
-				</div>
-				<!-- 搜索与排序同一行；分组胶囊单行横向滚动 -->
-				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
-					<MkInput v-model="modelSearch" type="search" placeholder="搜索模型" :class="$style.modelSearchInput">
-						<template #prefix><i class="ti ti-search"></i></template>
-					</MkInput>
-					<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
-						<template #prefix><i class="ti ti-arrows-sort"></i></template>
-					</MkSelect>
-				</div>
-				<div v-if="activeModelKind === 'chat' && modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
-					<button
-						v-for="t in modelGroupTabs"
-						:key="t.key"
-						type="button"
-						role="tab"
-						:aria-selected="modelGroupFilter === t.key"
-						:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
-						@click="modelGroupFilter = t.key"
-					>
-						{{ t.label }}<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
-					</button>
-				</div>
+						<!-- 对话 / 识图子视图：识图只有「选一个模型」，不值得单开顶层面板（顶层面板属嵌入协议） -->
+						<div v-if="visionModels.length > 0" :class="$style.modelGroupTabs" role="tablist">
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'chat'"
+								:class="[$style.modelGroupTab, activeModelKind === 'chat' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'chat'"
+							>
+								<span :class="$style.modelGroupTabLabel">对话模型</span>
+								<span :class="$style.modelGroupTabCount">{{ agentModels.length }}</span>
+							</button>
+							<button
+								type="button"
+								role="tab"
+								:aria-selected="activeModelKind === 'vision'"
+								:class="[$style.modelGroupTab, activeModelKind === 'vision' ? $style.modelGroupTabActive : '']"
+								@click="modelKind = 'vision'"
+							>
+								<span :class="$style.modelGroupTabLabel">{{ i18n.ts._agents.visionModel }}</span>
+								<span :class="$style.modelGroupTabCount">{{ visionModels.length }}</span>
+							</button>
+						</div>
+						<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
+							<MkInput v-model="modelSearch" type="search" placeholder="搜索模型名称、简介" :class="$style.modelSearchInput">
+								<template #prefix><i class="ti ti-search"></i></template>
+							</MkInput>
+							<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
+								<template #prefix><i class="ti ti-arrows-sort"></i></template>
+							</MkSelect>
+						</div>
 						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
+								<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel?.name ?? '-' }}</span>
+									</span>
+									<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
+										<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
+									</span>
+								</div>
+							</div>
 								<MkInfo v-if="visibleVisionModels.length === 0">没有匹配的模型</MkInfo>
 								<div :class="$style.selectCardList">
 									<div
@@ -868,6 +867,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 						<template v-else>
 							<div v-if="agentModels.length > 0" class="_gaps_s">
+							<div v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
+								<div :class="$style.modelHeroSummary">
+									<span :class="$style.modelHeroSummaryItem">
+											<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
+											<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
+									</span>
+									<span v-if="selectedVisionModel != null" :class="$style.modelHeroSummaryItem">
+										<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
+										<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel.name }}</span>
+									</span>
+								<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
+									<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
+									<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
+								</span>
+								<span v-if="expectedCallCostForSession > 0" :class="$style.modelHeroSummaryItem">
+									<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModelExpectedCost }}</span>
+									<span :class="$style.modelHeroSummaryValue">{{ expectedCallCostForSession.toLocaleString() }}</span>
+								</span>
+							</div>
+						</div>
+						<div :class="$style.modelTabsRow">
+							<div v-if="modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
+								<button
+									v-for="t in modelGroupTabs"
+									:key="t.key"
+									type="button"
+									role="tab"
+									:aria-selected="modelGroupFilter === t.key"
+									:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
+									@click="modelGroupFilter = t.key"
+								>
+									<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
+									<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
+								</button>
+							</div>
+							<MkButton v-if="!isReviewMode" rounded small :class="$style.modelTabsAction" @click="openModelReportDialog">
+								<i class="ti ti-flag"></i> 上报异常
+							</MkButton>
+						</div>
 						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
 						<div :class="$style.selectCardList">
 							<div
@@ -981,9 +1019,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 					<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
 						</template>
-						<button v-if="!isReviewMode && (agentModels.length > 0 || visionModels.length > 0)" type="button" class="_button" :class="$style.modelReportLink" @click="openModelReportDialog">
-							<i class="ti ti-flag"></i> 上报模型异常
-						</button>
 				</template>
 		</div>
 	</div>
@@ -1035,7 +1070,6 @@ import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
-import MkTab from '@/components/MkTab.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkAgentAuditFeedbackDialog from '@/components/MkAgentAuditFeedbackDialog.vue';
 import MkAgentModelFailureDialog from '@/components/MkAgentModelFailureDialog.vue';
@@ -1232,10 +1266,6 @@ const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
 /** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
 const modelKind = ref<'chat' | 'vision'>('chat');
-const modelKindTabs = computed(() => [
-	{ key: 'chat' as const, label: `对话模型 ${agentModels.value.length}` },
-	{ key: 'vision' as const, label: `${i18n.ts._agents.visionModel} ${visionModels.value.length}` },
-]);
 const activeModelKind = computed(() => modelKind.value === 'vision' && visionModels.value.length > 0 ? 'vision' : 'chat');
 
 const loading = ref(true);
@@ -2002,12 +2032,12 @@ function matchesModelSearch(m: { name: string; description?: string | null; grou
 }
 
 const chatModelSortItems: MkSelectItem[] = [
-	{ value: 'default', label: '默认排序' },
-	{ value: 'priceAsc', label: '价格最低' },
-	{ value: 'priceDesc', label: '价格最高' },
-	{ value: 'successDesc', label: '成功率最高' },
-	{ value: 'contextDesc', label: '上下文最长' },
-	{ value: 'outputDesc', label: '输出最长' },
+	{ value: 'default', label: '默认顺序' },
+	{ value: 'priceAsc', label: '价格：低到高' },
+	{ value: 'priceDesc', label: '价格：高到低' },
+	{ value: 'successDesc', label: '成功率：高到低' },
+	{ value: 'contextDesc', label: '上下文：大到小' },
+	{ value: 'outputDesc', label: '单次输出：大到小' },
 ];
 const visionModelSortItems: MkSelectItem[] = chatModelSortItems.slice(0, 4);
 
@@ -6116,44 +6146,47 @@ async function onAbortRequest() {
 	gap: 0.75em;
 }
 
-/* 模型 tab 分组胶囊：单行横向滚动，不换行 */
+/* 模型 tab 次级分组导航：全部 / 各分组 / 其他 */
 .modelGroupTabs {
 	display: flex;
-	gap: 6px;
-	overflow-x: auto;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
+	flex-wrap: wrap;
+	gap: 0.4em;
 }
 
-/* 模型 tab 工具栏：搜索占满剩余宽度，排序固定窄宽，手机上也保持一行 */
-.modelToolbar {
+/* 模型 tab 分组筛选行：pills 在左，上报按钮在右 */
+.modelTabsRow {
 	display: flex;
 	align-items: center;
+	gap: 0.5em 0.75em;
+	flex-wrap: wrap;
+}
+
+.modelTabsAction {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+/* 模型 tab 工具栏：搜索 + 排序并排，窄屏自动换行；吸顶便于长列表里随时改条件 */
+.modelToolbar {
+	position: sticky;
+	top: var(--MI-stickyTop, 0px);
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	gap: 8px;
+	padding: 8px 0;
+	background: var(--MI_THEME-bg);
 }
 
 .modelSearchInput {
-	flex: 1;
+	flex: 1 1 220px;
 	min-width: 0;
 }
 
 .modelSortSelect {
-	flex: 0 0 9.5em;
-}
-
-.modelReportLink {
-	align-self: center;
-	margin: 4px auto 0;
-	padding: 6px 10px;
-	font-size: 0.85em;
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-	}
+	flex: 0 1 200px;
+	min-width: 150px;
 }
 
 .drawFieldRow {
@@ -6168,34 +6201,41 @@ async function onAbortRequest() {
 }
 
 .modelGroupTab {
-	flex-shrink: 0;
-	padding: 6px 12px;
-	border: none;
-	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45em;
+	padding: 0.32em 0.8em;
 	border-radius: 999px;
-	font-size: 0.88em;
-	white-space: nowrap;
-	color: var(--MI_THEME-fg);
+	border: solid 1px var(--MI_THEME-divider);
 	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	font-size: 0.9em;
+	cursor: pointer;
+	transition: border-color 0.15s, background 0.15s;
 
 	&:hover {
-		background: var(--MI_THEME-panelHighlight);
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
 	}
 }
 
 .modelGroupTabActive {
+	border-color: var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
 	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
 	font-weight: 600;
+}
 
-	&:hover {
-		background: var(--MI_THEME-accentedBg);
-	}
+.modelGroupTabLabel {
+	white-space: nowrap;
 }
 
 .modelGroupTabCount {
-	margin-left: 5px;
-	opacity: 0.6;
+	padding: 0 0.45em;
+	border-radius: 999px;
+	font-size: 0.82em;
+	line-height: 1.5;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 12%, transparent);
+	opacity: 0.75;
 }
 
 /* 对话风格空状态引导 */
