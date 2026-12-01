@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkButton rounded @click="emit('reload')"><i class="ti ti-refresh"></i> 重试</MkButton>
 	</MkResult>
 	<div v-else class="_gaps">
-		<MkInfo v-if="!data.siteEnabled" warn>站点已关闭智能体表情包功能，当前会话的设置暂不生效。</MkInfo>
+		<MkInfo v-if="!data.siteEnabled" warn>管理员已关闭表情包功能，下面的设置暂时不会生效。</MkInfo>
 
 		<div v-panel :class="$style.master">
 			<MkSwitch
@@ -21,20 +21,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:disabled="saving || review"
 				@update:modelValue="emit('toggleEnabled', $event)"
 			>
-				<template #label>启用表情包</template>
-				<template #caption>关闭后，智能体在本会话中不再收到表情包提示词，也不会发送表情包。</template>
+				<template #label>让智能体使用表情包</template>
+				<template #caption>关闭后，这个会话里的智能体不会再发表情包。</template>
 			</MkSwitch>
 		</div>
 
 		<div :class="[$style.groups, !enabled && $style.groupsOff]">
-			<div v-if="data.emojis.length === 0 && data.characterStickers.length === 0">
-				<MkInfo>当前没有可供智能体使用的表情包：全站表情需要管理员填写「智能体描述」，角色专属表情包由角色作者在角色编辑页添加。</MkInfo>
-			</div>
+			<MkInfo v-if="data.emojis.length === 0 && data.characterStickers.length === 0">
+				这里还没有可用的表情包。角色作者可以在角色编辑页添加专属表情包；站点表情需要管理员为它们填写说明后才会出现。
+			</MkInfo>
 
 			<section v-if="data.characterStickers.length > 0" class="_gaps_s">
 				<div :class="$style.groupHead">
-					<span :class="$style.groupTitle"><i class="ti ti-sticker"></i> 角色专属表情包</span>
-					<span :class="$style.groupCount">{{ enabledCount(data.characterStickers.map(s => s.enabled)) }} / {{ data.characterStickers.length }} 已启用</span>
+					<span :class="$style.groupTitle"><i class="ti ti-sticker"></i> 角色专属</span>
+					<span :class="$style.groupCount">已启用 {{ enabledCount(data.characterStickers.map(s => s.enabled)) }} / {{ data.characterStickers.length }}</span>
 					<span :class="$style.groupActions">
 						<button class="_textButton" type="button" :disabled="saving || review" @click="emit('setMany', data.characterStickers.map(s => `character:${s.key}`), true)">全部启用</button>
 						<button class="_textButton" type="button" :disabled="saving || review" @click="emit('setMany', data.characterStickers.map(s => `character:${s.key}`), false)">全部禁用</button>
@@ -47,16 +47,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-panel
 						:class="[$style.card, !item.enabled && $style.cardOff]"
 					>
-						<div :class="$style.thumb">
-							<MkDeletedFileMedia v-if="item.file?.isDeleted" compact :file="item.file"/>
-							<img v-else-if="stickerThumb(item.file)" :src="stickerThumb(item.file)!" :alt="item.key" loading="lazy" decoding="async"/>
-							<i v-else class="ti ti-sticker-off"></i>
-						</div>
-						<div :class="$style.meta">
-							<div :class="$style.name">{{ item.key }}</div>
-							<div :class="$style.desc" :title="item.description">{{ item.description }}</div>
-						</div>
+						<button class="_button" type="button" :class="$style.open" :aria-label="`查看表情包 ${item.key}`" @click="openPreview(`character:${item.key}`)">
+							<span :class="$style.thumb">
+								<MkDeletedFileMedia v-if="item.file?.isDeleted" compact :file="item.file"/>
+								<img v-else-if="stickerThumb(item.file)" :src="stickerThumb(item.file)!" :alt="item.key" loading="lazy" decoding="async"/>
+								<i v-else class="ti ti-sticker-off"></i>
+							</span>
+							<span :class="$style.meta">
+								<span :class="$style.name">{{ item.key }}</span>
+								<span :class="$style.desc">{{ item.description }}</span>
+							</span>
+						</button>
 						<MkSwitch
+							:class="$style.toggle"
 							noBody
 							:modelValue="item.enabled"
 							:disabled="saving || review"
@@ -68,14 +71,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<section v-if="data.emojis.length > 0" class="_gaps_s">
 				<div :class="$style.groupHead">
-					<span :class="$style.groupTitle"><i class="ti ti-mood-happy"></i> 全站表情</span>
-					<span :class="$style.groupCount">{{ enabledCount(data.emojis.map(e => e.enabled)) }} / {{ data.emojis.length }} 已启用</span>
+					<span :class="$style.groupTitle"><i class="ti ti-mood-happy"></i> 站点表情</span>
+					<span :class="$style.groupCount">已启用 {{ enabledCount(data.emojis.map(e => e.enabled)) }} / {{ data.emojis.length }}</span>
 					<span :class="$style.groupActions">
-						<button class="_textButton" type="button" :disabled="saving || review" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), true)">{{ query === '' ? '全部启用' : '启用筛选结果' }}</button>
-						<button class="_textButton" type="button" :disabled="saving || review" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), false)">{{ query === '' ? '全部禁用' : '禁用筛选结果' }}</button>
+						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), true)">{{ query.trim() === '' ? '全部启用' : '启用搜索结果' }}</button>
+						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), false)">{{ query.trim() === '' ? '全部禁用' : '禁用搜索结果' }}</button>
 					</span>
 				</div>
-				<MkInput v-model="query" type="search" placeholder="按名称或描述筛选">
+				<MkInput v-model="query" type="search" placeholder="按名称或说明搜索">
 					<template #prefix><i class="ti ti-search"></i></template>
 				</MkInput>
 				<div v-if="visibleEmojis.length > 0" :class="$style.grid">
@@ -85,15 +88,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-panel
 						:class="[$style.card, !item.enabled && $style.cardOff]"
 					>
-						<div :class="$style.thumb">
-							<img v-if="emojiUrl(item.name)" :src="emojiUrl(item.name)!" :alt="item.name" loading="lazy" decoding="async"/>
-							<i v-else class="ti ti-mood-empty"></i>
-						</div>
-						<div :class="$style.meta">
-							<div :class="$style.name">:{{ item.name }}:</div>
-							<div :class="$style.desc" :title="item.description">{{ item.description }}</div>
-						</div>
+						<button class="_button" type="button" :class="$style.open" :aria-label="`查看表情 ${item.name}`" @click="openPreview(`emoji:${item.name}`)">
+							<span :class="$style.thumb">
+								<img v-if="emojiUrl(item.name)" :src="emojiUrl(item.name)!" :alt="item.name" loading="lazy" decoding="async"/>
+								<i v-else class="ti ti-mood-empty"></i>
+							</span>
+							<span :class="$style.meta">
+								<span :class="$style.name">:{{ item.name }}:</span>
+								<span :class="$style.desc">{{ item.description }}</span>
+							</span>
+						</button>
 						<MkSwitch
+							:class="$style.toggle"
 							noBody
 							:modelValue="item.enabled"
 							:disabled="saving || review"
@@ -105,13 +111,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 		</div>
 
-		<MkInfo>禁用的表情包不会出现在提示词里，上下文中已有的对应标记在发给智能体前会被自动过滤；聊天记录里已经发出的表情包仍会正常显示。开关即时生效，下一轮对话将使用最新设置。</MkInfo>
+		<MkInfo>点一下表情包可以查看大图和详细信息。关掉的表情包，智能体之后不会再用；聊天记录里已经发过的表情包不受影响，仍会正常显示。修改后马上生效。</MkInfo>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { DriveFile } from 'misskey-js/entities.js';
 import MkInfo from '@/components/MkInfo.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -121,7 +127,10 @@ import MkResult from '@/components/global/MkResult.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkDeletedFileMedia from '@/components/MkDeletedFileMedia.vue';
 import XControlLoading from '@/pages/agents/control-embed-loading.vue';
+import XPreview from './agent-session.stickers.preview.vue';
+import type { StickerPreviewItem } from './agent-session.stickers.preview.vue';
 import { customEmojisMap } from '@/custom-emojis.js';
+import * as os from '@/os.js';
 
 /** agents/sessions/sticker-list 响应（与审查镜像同形） */
 export type SessionStickerList = {
@@ -175,6 +184,112 @@ function stickerThumb(file: DriveFile | null): string | null {
 	if (file.type === 'image/gif' || file.type === 'image/apng') return file.url;
 	return file.thumbnailUrl ?? file.url ?? null;
 }
+
+/** 预览里看大图：同样动图用原图，静态图优先原图以便看清细节 */
+function stickerFull(file: DriveFile | null): string | null {
+	if (file == null || file.isDeleted) return null;
+	return file.url ?? file.thumbnailUrl ?? null;
+}
+
+//#region 预览弹窗
+// 弹窗里的开关状态要跟着列表走（保存失败回滚、批量操作都会改变它），所以每次从当前数据重新整理，不保存快照
+const previewId = ref<string | null>(null);
+let previewHandle: { dispose: () => void } | null = null;
+
+const previewItem = computed<StickerPreviewItem | null>(() => {
+	const id = previewId.value;
+	const data = props.data;
+	if (id == null || data == null) return null;
+	if (id.startsWith('character:')) {
+		const item = data.characterStickers.find(s => `character:${s.key}` === id);
+		if (item == null) return null;
+		return {
+			id,
+			title: item.key,
+			kindLabel: '角色专属表情包',
+			usageLabel: '',
+			usage: null,
+			category: null,
+			description: item.description,
+			imageUrl: stickerFull(item.file),
+			file: item.file,
+			enabled: item.enabled,
+		};
+	}
+	const item = data.emojis.find(e => `emoji:${e.name}` === id);
+	if (item == null) return null;
+	const meta = customEmojisMap.get(item.name);
+	return {
+		id,
+		title: `:${item.name}:`,
+		kindLabel: '站点表情',
+		usageLabel: '输入方式',
+		usage: `:${item.name}:`,
+		category: meta?.category ?? null,
+		description: item.description,
+		imageUrl: meta?.url ?? null,
+		file: null,
+		enabled: item.enabled,
+	};
+});
+
+const previewDisabledReason = computed(() => {
+	if (props.review) return '审查模式下只能查看，不能修改。';
+	if (props.saving) return '正在保存，请稍候。';
+	return null;
+});
+
+function closePreview() {
+	previewHandle?.dispose();
+	previewHandle = null;
+	previewId.value = null;
+	popupProps.item = null;
+}
+
+// 弹窗的 props 是一个 reactive 对象，由下面的 watch 持续同步最新状态，
+// 这样保存失败回滚、批量操作、角色作者改动后，弹窗里的开关和说明都会跟着变。
+const popupProps = reactive<{ item: StickerPreviewItem | null; disabled: boolean; disabledReason: string | null; sessionEnabled: boolean }>({
+	item: null,
+	disabled: false,
+	disabledReason: null,
+	sessionEnabled: true,
+});
+
+function openPreview(id: string) {
+	closePreview();
+	previewId.value = id;
+	syncPopupProps();
+	if (popupProps.item == null) return;
+	previewHandle = os.popup(XPreview, popupProps as never, {
+		toggle: (itemId: string, enabled: boolean) => emit('toggleItem', itemId, enabled),
+		closed: () => {
+			previewHandle?.dispose();
+			previewHandle = null;
+			previewId.value = null;
+		},
+	});
+}
+
+function syncPopupProps() {
+	// 弹窗关闭动画期间条目可能已不存在，保留最后一份内容避免闪空
+	if (previewItem.value != null) popupProps.item = previewItem.value;
+	popupProps.disabled = props.saving || props.review;
+	popupProps.disabledReason = previewDisabledReason.value;
+	popupProps.sessionEnabled = props.enabled;
+}
+
+watch([previewItem, () => props.saving, () => props.review, () => props.enabled], () => {
+	if (previewId.value == null) return;
+	// 条目被移除（例如角色作者删了它、或站点表情说明被清空）时自动关闭弹窗
+	if (previewItem.value == null) {
+		closePreview();
+		return;
+	}
+	syncPopupProps();
+});
+
+onBeforeUnmount(closePreview);
+//#endregion
 </script>
 
 <style lang="scss" module>
@@ -216,13 +331,18 @@ function stickerThumb(file: DriveFile | null): string | null {
 .groupActions {
 	margin-left: auto;
 	display: flex;
-	gap: 12px;
+	gap: 16px;
 	font-size: 0.85em;
+
+	button {
+		// 手机上拇指好点：不撑高整行，只给文字一个够大的点击范围
+		padding: 6px 0;
+	}
 }
 
 .grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
 	gap: 10px;
 }
 
@@ -230,15 +350,37 @@ function stickerThumb(file: DriveFile | null): string | null {
 	box-sizing: border-box;
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	padding: 10px 12px;
-	border-radius: var(--MI-radius);
+	gap: 8px;
 	min-width: 0;
-	transition: opacity 0.2s ease;
+	padding: 6px 12px 6px 6px;
+	border-radius: var(--MI-radius);
+	transition: opacity 0.2s ease, border-color 0.2s ease;
 }
 
 .cardOff {
 	opacity: 0.55;
+}
+
+// 点击区（缩略图 + 文字）占满卡片剩余宽度，开关独立在右侧，点开关不会误开预览
+.open {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 4px;
+	border-radius: calc(var(--MI-radius) - 2px);
+	text-align: left;
+	color: inherit;
+
+	&:hover {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 8%, transparent);
+	}
+
+	&:focus-visible {
+		outline: solid 2px var(--MI_THEME-focus);
+		outline-offset: -2px;
+	}
 }
 
 .thumb {
@@ -267,6 +409,9 @@ function stickerThumb(file: DriveFile | null): string | null {
 .meta {
 	flex: 1;
 	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 }
 
 .name {
@@ -278,7 +423,6 @@ function stickerThumb(file: DriveFile | null): string | null {
 }
 
 .desc {
-	margin-top: 2px;
 	font-size: 0.8em;
 	opacity: 0.7;
 	line-height: 1.35;
@@ -286,5 +430,29 @@ function stickerThumb(file: DriveFile | null): string | null {
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
+}
+
+.toggle {
+	flex: none;
+}
+
+// 窄屏：卡片占满一行，缩略图略小，给文字更多空间
+@container (max-width: 420px) {
+	.thumb {
+		width: 48px;
+		height: 48px;
+	}
+}
+
+@media (max-width: 500px) {
+	.groupActions {
+		margin-left: 0;
+		width: 100%;
+	}
+
+	.thumb {
+		width: 48px;
+		height: 48px;
+	}
 }
 </style>

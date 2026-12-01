@@ -1706,6 +1706,18 @@ const chatComposeDisabled = computed(() => {
 	return session.value.dialogueStyleId == null || session.value.dialogueStyleId === '';
 });
 
+/**
+ * 站点关闭表情包功能时，用户侧不显示「表情包」tab；审查模式仍保留，管理员需要看到会话当时的设置。
+ * 嵌入面板按 URL 直达，不受 tab 列表影响，面板内自带「站点已关闭」提示。
+ */
+const showStickersTab = computed(() => instance.agentStickerEnabled === true || isReviewMode.value);
+
+watch(showStickersTab, (v) => {
+	if (!v && tab.value === 'stickers' && !isEmbeddedControl.value) {
+		tab.value = 'chat';
+	}
+});
+
 /** 仅因未选对话风格而禁用输入时，在输入区上方展示说明（与加载中区分）。 */
 const chatComposeBlockedNeedStyle = computed(() => {
 	if (session.value == null || loading.value || chatInitializing.value) return false;
@@ -2403,11 +2415,13 @@ const headerTabs = computed(() => {
 		title: '规则',
 		icon: 'ti ti-shield-check',
 	});
-	tabs.push({
-		key: 'stickers',
-		title: i18n.ts._agents.stickerTabTitle,
-		icon: 'ti ti-sticker',
-	});
+	if (showStickersTab.value) {
+		tabs.push({
+			key: 'stickers',
+			title: i18n.ts._agents.stickerTabTitle,
+			icon: 'ti ti-sticker',
+		});
+	}
 	tabs.push({
 		key: 'style',
 		title: i18n.ts._agents.sessionDialogueStyle,
