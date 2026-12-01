@@ -5,7 +5,6 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { MoreThan } from 'typeorm';
-import type { EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { AgentModelAnnouncementsRepository } from '@/models/_.js';
 import { MiAgentModelAnnouncement } from '@/models/AgentModelAnnouncement.js';
@@ -15,9 +14,12 @@ import { IdService } from '@/core/IdService.js';
 import { RegistryApiService } from '@/core/RegistryApiService.js';
 import { buildAgentModelChanges } from '@/misc/agent-model-changes.js';
 import { bindThis } from '@/decorators.js';
+import type { EntityManager, FindOptionsWhere } from 'typeorm';
 
 const registryScope = ['client', 'agentModelAnnouncements'];
 const readKey = 'lastReadId';
+// Upper bound of announcements shown at once; older ones are skipped when the user is marked as read.
+const maxUnreadAnnouncements = 20;
 
 @Injectable()
 export class AgentModelAnnouncementService {
@@ -60,10 +62,19 @@ export class AgentModelAnnouncementService {
 	public async getUnread(userId: string) {
 		const item = await this.registryApiService.getItem(userId, null, registryScope, readKey);
 		const cursor = typeof item?.value === 'string' ? item.value : null;
-		const announcements = await this.announcementsRepository.find({
-			where: cursor ? { id: MoreThan(cursor) } : {},
-			order: { id: 'ASC' },
+		// Without a read cursor, only show announcements published after registration (new users must not see history).
+		let where: FindOptionsWhere<MiAgentModelAnnouncement> = {};
+		if (cursor) {
+			where = { id: MoreThan(cursor) };
+		} else {
+			where = { createdAt: MoreThan(this.idService.parse(userId).date) };
+		}
+		const latest = await this.announcementsRepository.find({
+			where,
+			order: { id: 'DESC' },
+			take: maxUnreadAnnouncements,
 		});
+		const announcements = latest.reverse();
 		return announcements.map(announcement => ({
 			id: announcement.id,
 			createdAt: announcement.createdAt.toISOString(),

@@ -41,7 +41,8 @@ function serviceFixture(cursor: string | null = null) {
 		getItem: vi.fn<() => Promise<{ value: string } | null>>().mockResolvedValue(cursor ? { value: cursor } : null),
 		set: vi.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(),
 	};
-	const service = new AgentModelAnnouncementService(repository as never, { gen: () => 'new-id' } as never, registry as never);
+	const idService = { gen: () => 'new-id', parse: () => ({ date: new Date('2026-01-01T00:00:00Z') }) };
+	const service = new AgentModelAnnouncementService(repository as never, idService as never, registry as never);
 	return { service, repository, registry };
 }
 
@@ -123,9 +124,18 @@ describe('agent model announcement persistence', () => {
 		expect(registry.set).toHaveBeenCalledWith('user', null, ['client', 'agentModelAnnouncements'], 'lastReadId', '002');
 		registry.getItem.mockResolvedValue({ value: '002' });
 		await service.getUnread('user');
-		expect(repository.find).toHaveBeenCalledWith({ where: { id: MoreThan('002') }, order: { id: 'ASC' } });
+		expect(repository.find).toHaveBeenCalledWith({ where: { id: MoreThan('002') }, order: { id: 'DESC' }, take: 20 });
 		await service.read('user', '001');
 		expect(registry.set).toHaveBeenCalledTimes(1);
+	});
+
+	test('shows only announcements published after registration when the user has no read cursor', async () => {
+		const { service, repository } = serviceFixture();
+		const registeredAt = new Date('2026-01-01T00:00:00Z');
+		repository.find.mockResolvedValue([{ id: '003', createdAt: new Date(), scope: 'all', title: 't', text: '', changes: [] }, { id: '002', createdAt: new Date(), scope: 'all', title: 't', text: '', changes: [] }]);
+		const result = await service.getUnread('user');
+		expect(repository.find).toHaveBeenCalledWith({ where: { createdAt: MoreThan(registeredAt) }, order: { id: 'DESC' }, take: 20 });
+		expect(result.map(item => item.id)).toEqual(['002', '003']);
 	});
 
 	test('does not acknowledge nonexistent announcements', async () => {
