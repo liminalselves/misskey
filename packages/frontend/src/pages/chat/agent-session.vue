@@ -766,224 +766,121 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
 						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
-				<!-- 对话 / 识图子视图：识图只有「选一个模型」，不单开顶层面板（顶层面板属嵌入协议） -->
-				<MkTab v-if="visionModels.length > 0" v-model="modelKind" :tabs="modelKindTabs"/>
-				<div v-if="agentModels.length > 0 || visionModels.length > 0" v-panel :class="[$style.settingHero, $style.modelHeroCompact]">
-					<div :class="$style.modelHeroSummary">
-						<span v-if="agentModels.length > 0" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModel }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ selectedModelDisplayName }}</span>
-						</span>
-						<span v-if="selectedVisionModel != null" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.visionModel }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ selectedVisionModel.name }}</span>
-						</span>
-						<span v-if="agentCreditBalance != null" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.myStatsCreditBalance }}</span>
-							<span :class="$style.modelHeroSummaryValue"><MkNumber :value="agentCreditBalance" :tween="false"/></span>
-						</span>
-						<span v-if="activeModelKind === 'chat' && expectedCallCostForSession > 0" :class="$style.modelHeroSummaryItem">
-							<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionModelExpectedCost }}</span>
-							<span :class="$style.modelHeroSummaryValue">{{ expectedCallCostForSession.toLocaleString() }}</span>
-						</span>
-					</div>
-				</div>
-				<!-- 搜索与排序同一行；分组胶囊单行横向滚动 -->
-				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
-					<MkInput v-model="modelSearch" type="search" placeholder="搜索模型" :class="$style.modelSearchInput">
-						<template #prefix><i class="ti ti-search"></i></template>
-					</MkInput>
-					<MkSelect v-model="effectiveModelSortKey" :items="activeModelKind === 'vision' ? visionModelSortItems : chatModelSortItems" :class="$style.modelSortSelect">
-						<template #prefix><i class="ti ti-arrows-sort"></i></template>
-					</MkSelect>
-				</div>
-				<div v-if="activeModelKind === 'chat' && modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
-					<button
-						v-for="t in modelGroupTabs"
-						:key="t.key"
-						type="button"
-						role="tab"
-						:aria-selected="modelGroupFilter === t.key"
-						:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
-						@click="modelGroupFilter = t.key"
-					>
-						{{ t.label }}<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
-					</button>
-				</div>
-						<div v-if="activeModelKind === 'vision'" class="_gaps_s">
-								<MkInfo v-if="visibleVisionModels.length === 0">没有匹配的模型</MkInfo>
-								<div :class="$style.selectCardList">
-									<div
+						<template v-if="agentModels.length > 0 || visionModels.length > 0">
+							<!-- 顶栏：对话 / 识图切换在左，排序在右；识图只有「选一个模型」，不单开顶层面板（顶层面板属嵌入协议） -->
+							<div :class="$style.mtBar">
+								<div v-if="visionModels.length > 0" :class="$style.mtSeg" role="tablist">
+									<button type="button" role="tab" class="_button" :aria-selected="activeModelKind === 'chat'" :class="[$style.mtSegItem, activeModelKind === 'chat' ? $style.mtSegItemOn : '']" @click="modelKind = 'chat'">对话</button>
+									<button type="button" role="tab" class="_button" :aria-selected="activeModelKind === 'vision'" :class="[$style.mtSegItem, activeModelKind === 'vision' ? $style.mtSegItemOn : '']" @click="modelKind = 'vision'">识图</button>
+								</div>
+								<span v-else :class="$style.mtBarTitle">对话模型</span>
+								<button type="button" class="_button" :class="$style.mtSort" @click="openModelSortMenu">
+									<i class="ti ti-arrows-sort"></i>{{ currentModelSortLabel }}
+								</button>
+							</div>
+
+							<MkInput v-if="modelSearchVisible" v-model="modelSearch" type="search" placeholder="搜索模型">
+								<template #prefix><i class="ti ti-search"></i></template>
+							</MkInput>
+
+							<div v-if="activeModelKind === 'chat' && modelGroupTabs.length > 2" :class="$style.mtGroups" role="tablist">
+								<button
+									v-for="t in modelGroupTabs"
+									:key="t.key"
+									type="button"
+									role="tab"
+									class="_button"
+									:aria-selected="modelGroupFilter === t.key"
+									:class="[$style.mtGroup, modelGroupFilter === t.key ? $style.mtGroupOn : '']"
+									@click="modelGroupFilter = t.key"
+								>{{ t.label }}</button>
+							</div>
+
+							<!-- 模型单选列表：整张卡片可点，右侧单选圈表示当前使用 -->
+							<div :class="$style.mtList" role="radiogroup">
+								<template v-if="activeModelKind === 'vision'">
+									<button
 										v-for="m in visibleVisionModels"
-									:key="m.id"
-									v-panel
-									:class="[$style.selectCard, $style.modelSelectCard, visionModelSelectionId === m.id ? $style.selectCardActive : '']"
-								>
-									<div :class="[$style.selectCardMain, $style.modelSelectCardMain]">
-										<div :class="[$style.selectCardHead, $style.modelSelectCardHead]">
-											<div :class="$style.selectCardTitleWrap">
-												<div :class="$style.modelSelectCardTitle">{{ m.name }}</div>
-												<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
-												<div :class="$style.modelMetaChips" role="list">
-													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.visionModelCost" role="listitem">
-														<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
-														<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
-													</span>
-													<span :class="$style.modelMetaChip" :title="i18n.ts._agents.successRate1h" role="listitem">
-														<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-														<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
-														<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
-															<!-- 动态类名必须用 $style 字面量引用，同对话模型卡片的写法（生产构建只能静态替换） -->
-															<span
-																:class="[
-																	$style.modelMetaChipVal,
-																	$style.modelMetaChipValLong,
-																	{
-																		successRateHigh: $style.successRateHigh,
-																		successRateMedium: $style.successRateMedium,
-																		successRateLow: $style.successRateLow,
-																	}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
-																]"
-															>
-																{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
-															</span>
-														</template>
-														<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
-													</span>
-												</div>
-											</div>
-											<MkButton
-												rounded
-												:primary="visionModelSelectionId !== m.id"
-												:disabled="savingSettings || moderationLocksSessionWrites || visionModelSelectionId === m.id"
-												@click="selectVisionModel(m.id)"
-											>
-												{{ visionModelSelectionId === m.id ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
-											</MkButton>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-						<template v-else>
-							<div v-if="agentModels.length > 0" class="_gaps_s">
-						<MkInfo v-if="visibleAgentModels.length === 0">没有匹配的模型</MkInfo>
-						<div :class="$style.selectCardList">
-							<div
-								v-for="m in visibleAgentModels"
-								:key="m.id"
-								v-panel
-								:class="[$style.selectCard, $style.modelSelectCard, modelCardSelectionId === m.id ? $style.selectCardActive : '']"
-							>
-							<div :class="[$style.selectCardMain, $style.modelSelectCardMain]">
-								<div :class="[$style.selectCardHead, $style.modelSelectCardHead]">
-									<div :class="$style.selectCardTitleWrap">
-										<div :class="$style.modelSelectCardTitle">
-											{{ m.name }}
-											<span v-if="m.isUserModel" :class="$style.byokBadge">{{ i18n.ts._agents.byokCustomBadge }}</span>
-										</div>
-										<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
-										<div :class="$style.modelMetaChips" :aria-label="i18n.ts._agents.sessionModel" role="list">
-											<span
-												:class="$style.modelMetaChip"
-												:title="i18n.ts._agents.maxContextTokens"
-												role="listitem"
-											>
-												<i class="ti ti-stack-2" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelContext }}</span>
-												<span :class="$style.modelMetaChipVal">{{ formatTokenCountCompact(m.maxContextTokens) }}</span>
-											</span>
-											<span
-												:class="$style.modelMetaChip"
-												:title="i18n.ts._agents.maxOutputTokens"
-												role="listitem"
-											>
-												<i class="ti ti-message-2" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelOutput }}</span>
-												<span :class="$style.modelMetaChipVal">{{ formatTokenCountCompact(m.maxOutputTokensPerCall) }}</span>
-											</span>
-											<span
-												v-if="m.billingMode === 'usage'"
-												:class="[$style.modelMetaChip, $style.modelMetaChipInteractive]"
-												:title="i18n.ts._agents.billingUsageDetailTooltip"
-												role="listitem"
-												tabindex="0"
-												@click.stop="openUsagePricingMenu(m, $event)"
-												@keydown.enter.stop="openUsagePricingMenu(m, $event)"
-											>
-												<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
-												<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ i18n.ts._agents.billingUsageLabel }}</span>
-												<i class="ti ti-chevron-down" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-											</span>
-											<span
-												v-else
-												:class="$style.modelMetaChip"
-												:title="i18n.ts._agents.modelCostPerCall"
-												role="listitem"
-											>
-												<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
-												<span
-													:class="[
-														$style.modelMetaChipVal,
-														typeof m.costPerCall === 'number' && m.costPerCall === 0
-															? $style.modelMetaChipValHighlight
-															: '',
-													]"
-												>{{ formatModelCostPerCall(m.costPerCall) }}</span>
-											</span>
-											<span
-												:class="$style.modelMetaChip"
-												:title="i18n.ts._agents.successRate1h"
-												role="listitem"
-											>
-												<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
-												<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
-													<!-- 动态类名必须用 $style 字面量引用：生产构建的 unwind 插件只静态替换模板中的 $style.xxx，useCssModule() 在产线拿不到 __cssModules 会返回空对象 -->
-													<span
-														:class="[
-															$style.modelMetaChipVal,
-															$style.modelMetaChipValLong,
-															{
-																successRateHigh: $style.successRateHigh,
-																successRateMedium: $style.successRateMedium,
-																successRateLow: $style.successRateLow,
-															}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
-														]"
-													>
-														{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
-													</span>
-												</template>
-												<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
-											</span>
-											<span v-if="modelFreeQuota[m.id] && modelFreeQuota[m.id].total > 0" :class="$style.modelMetaChip" role="listitem">
-												<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">今日免费</span>
-												<span :class="$style.modelMetaChipVal">已用 {{ modelFreeQuota[m.id].used }} / 共 {{ modelFreeQuota[m.id].total }} 次</span>
-											</span>
-										</div>
-									</div>
-									<MkButton
-										rounded
-										:primary="modelCardSelectionId !== m.id"
-										:disabled="savingSettings || moderationLocksSessionWrites || modelCardSelectionId === m.id"
-										@click="chooseModel(m.id)"
+										:key="m.id"
+										type="button"
+										role="radio"
+										class="_button"
+										:aria-checked="visionModelSelectionId === m.id"
+										:disabled="savingSettings || moderationLocksSessionWrites"
+										:class="[$style.mtItem, visionModelSelectionId === m.id ? $style.mtItemOn : '']"
+										@click="visionModelSelectionId !== m.id && selectVisionModel(m.id)"
 									>
-										{{ modelCardSelectionId === m.id ? i18n.ts.enabled : i18n.ts._agents.sessionPickButton }}
-									</MkButton>
-								</div>
+										<span :class="$style.mtItemBody">
+											<span :class="$style.mtName">{{ m.name }}</span>
+											<span v-if="m.description" :class="$style.mtDesc">{{ m.description }}</span>
+											<span :class="$style.mtMeta">
+												<span :class="m.costPerCall === 0 ? $style.mtFree : ''">{{ m.costPerCall === 0 ? '免费' : `${m.costPerCall.toLocaleString()} 点/次` }}</span>
+												<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
+													<span :class="$style.mtDot">·</span>
+													<span>成功率 {{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}%</span>
+												</template>
+											</span>
+										</span>
+										<span :class="$style.mtRadio" aria-hidden="true"></span>
+									</button>
+									<MkResult v-if="visibleVisionModels.length === 0" type="empty" text="没有符合条件的模型"/>
+								</template>
+								<template v-else>
+									<button
+										v-for="m in visibleAgentModels"
+										:key="m.id"
+										type="button"
+										role="radio"
+										class="_button"
+										:aria-checked="modelCardSelectionId === m.id"
+										:disabled="savingSettings || moderationLocksSessionWrites"
+										:class="[$style.mtItem, modelCardSelectionId === m.id ? $style.mtItemOn : '']"
+										@click="modelCardSelectionId !== m.id && chooseModel(m.id)"
+									>
+										<span :class="$style.mtItemBody">
+											<span :class="$style.mtName">
+												{{ m.name }}
+												<span v-if="m.isUserModel" :class="$style.mtTag">{{ i18n.ts._agents.byokCustomBadge }}</span>
+											</span>
+											<span v-if="m.description" :class="$style.mtDesc">{{ m.description }}</span>
+											<span :class="$style.mtMeta">
+												<span
+													v-if="m.billingMode === 'usage'"
+													:class="$style.mtMetaLink"
+													role="button"
+													tabindex="0"
+													@click.stop="openUsagePricingMenu(m, $event)"
+													@keydown.enter.stop="openUsagePricingMenu(m, $event)"
+												>按量计费<i class="ti ti-chevron-down"></i></span>
+												<span v-else :class="m.costPerCall === 0 ? $style.mtFree : ''">{{ m.costPerCall === 0 ? '免费' : `${m.costPerCall.toLocaleString()} 点/次` }}</span>
+												<span :class="$style.mtDot">·</span>
+												<span>上下文 {{ formatTokenCountCompact(m.maxContextTokens) }}</span>
+												<span :class="$style.mtDot">·</span>
+												<span>输出 {{ formatTokenCountCompact(m.maxOutputTokensPerCall) }}</span>
+												<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
+													<span :class="$style.mtDot">·</span>
+													<span>成功率 {{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}%</span>
+												</template>
+												<template v-if="modelFreeQuota[m.id] && modelFreeQuota[m.id].total > 0">
+													<span :class="$style.mtDot">·</span>
+													<span>今日免费 {{ modelFreeQuota[m.id].total - modelFreeQuota[m.id].used }}/{{ modelFreeQuota[m.id].total }} 次</span>
+												</template>
+											</span>
+										</span>
+										<span :class="$style.mtRadio" aria-hidden="true"></span>
+									</button>
+									<MkResult v-if="visibleAgentModels.length === 0" type="empty" text="没有符合条件的模型"/>
+								</template>
 							</div>
-						</div>
-					</div>
-				</div>
-					<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
+
+							<div :class="$style.mtFoot">
+								<span v-if="agentCreditBalance != null">余额 <MkNumber :value="agentCreditBalance" :tween="false"/></span>
+								<button v-if="!isReviewMode" type="button" class="_button" :class="$style.mtReport" @click="openModelReportDialog">
+									<i class="ti ti-flag"></i> 上报异常
+								</button>
+							</div>
 						</template>
-						<button v-if="!isReviewMode && (agentModels.length > 0 || visionModels.length > 0)" type="button" class="_button" :class="$style.modelReportLink" @click="openModelReportDialog">
-							<i class="ti ti-flag"></i> 上报模型异常
-						</button>
+						<MkInfo v-else warn>{{ i18n.ts._agents.sessionModelNoModels }}</MkInfo>
 				</template>
 		</div>
 	</div>
@@ -1035,7 +932,6 @@ import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
-import MkTab from '@/components/MkTab.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
 import MkAgentAuditFeedbackDialog from '@/components/MkAgentAuditFeedbackDialog.vue';
 import MkAgentModelFailureDialog from '@/components/MkAgentModelFailureDialog.vue';
@@ -1232,10 +1128,6 @@ const visionModelSelectionId = ref('');
 const selectedVisionModel = computed(() => visionModels.value.find(model => model.id === visionModelSelectionId.value) ?? null);
 /** 模型 tab 子视图：对话 / 识图；没有可用识图模型时只剩对话 */
 const modelKind = ref<'chat' | 'vision'>('chat');
-const modelKindTabs = computed(() => [
-	{ key: 'chat' as const, label: `对话模型 ${agentModels.value.length}` },
-	{ key: 'vision' as const, label: `${i18n.ts._agents.visionModel} ${visionModels.value.length}` },
-]);
 const activeModelKind = computed(() => modelKind.value === 'vision' && visionModels.value.length > 0 ? 'vision' : 'chat');
 
 const loading = ref(true);
@@ -1994,11 +1886,13 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 	return tabs;
 });
 
-/** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
+/** 模型 tab 搜索词：对话 / 识图两个子视图共用；模型较少时不显示搜索框 */
 const modelSearch = ref('');
+const MODEL_SEARCH_MIN_COUNT = 6;
+const modelSearchVisible = computed(() => (activeModelKind.value === 'vision' ? visionModels.value.length : agentModels.value.length) >= MODEL_SEARCH_MIN_COUNT);
 
 function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
-	return matchModelSearch(m, modelSearch.value);
+	return !modelSearchVisible.value || matchModelSearch(m, modelSearch.value);
 }
 
 const chatModelSortItems: MkSelectItem[] = [
@@ -2041,6 +1935,25 @@ const effectiveModelSortKey = computed<ModelSortKey>({
 		: modelSortKey.value,
 	set: v => { modelSortKey.value = v; },
 });
+
+const currentModelSortLabel = computed(() => {
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	const hit = items.find(i => 'value' in i && i.value === effectiveModelSortKey.value) as { label: string } | undefined;
+	return hit?.label ?? '默认排序';
+});
+
+function openModelSortMenu(ev: MouseEvent) {
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	os.popupMenu(items.map(i => {
+		const item = i as { value: ModelSortKey; label: string };
+		return {
+			type: 'radioOption' as const,
+			text: item.label,
+			active: effectiveModelSortKey.value === item.value,
+			action: () => { effectiveModelSortKey.value = item.value; },
+		};
+	}), ev.currentTarget ?? ev.target);
+}
 
 /** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
 function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[]): T[] {
@@ -6116,8 +6029,60 @@ async function onAbortRequest() {
 	gap: 0.75em;
 }
 
-/* 模型 tab 分组胶囊：单行横向滚动，不换行 */
-.modelGroupTabs {
+/* 模型 tab：顶栏（切换 + 排序）、可选搜索与分组、单选列表、底栏 */
+.mtBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.mtBarTitle {
+	font-weight: 700;
+}
+
+.mtSeg {
+	display: inline-flex;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--MI_THEME-panel);
+}
+
+.mtSegItem {
+	padding: 6px 16px;
+	border-radius: 999px;
+	font-size: 0.9em;
+	color: var(--MI_THEME-fgTransparentWeak);
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.mtSegItemOn {
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	font-weight: 600;
+
+	&:hover {
+		color: var(--MI_THEME-accent);
+	}
+}
+
+.mtSort {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 4px;
+	font-size: 0.88em;
+	color: var(--MI_THEME-fgTransparentWeak);
+
+	&:hover {
+		color: var(--MI_THEME-accent);
+	}
+}
+
+.mtGroups {
 	display: flex;
 	gap: 6px;
 	overflow-x: auto;
@@ -6128,27 +6093,147 @@ async function onAbortRequest() {
 	}
 }
 
-/* 模型 tab 工具栏：搜索占满剩余宽度，排序固定窄宽，手机上也保持一行 */
-.modelToolbar {
+.mtGroup {
+	flex-shrink: 0;
+	padding: 5px 12px;
+	border-radius: 999px;
+	font-size: 0.85em;
+	white-space: nowrap;
+	color: var(--MI_THEME-fgTransparentWeak);
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.mtGroupOn {
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	font-weight: 600;
+}
+
+.mtList {
 	display: flex;
-	align-items: center;
+	flex-direction: column;
 	gap: 8px;
 }
 
-.modelSearchInput {
+.mtItem {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 14px 16px;
+	border-radius: var(--MI-radius);
+	border: solid 1px transparent;
+	background: var(--MI_THEME-panel);
+	text-align: start;
+	transition: border-color 0.15s;
+
+	&:hover:not(:disabled) {
+		border-color: var(--MI_THEME-divider);
+	}
+
+	&:disabled {
+		cursor: default;
+	}
+}
+
+.mtItemOn {
+	border-color: var(--MI_THEME-accent);
+
+	&:hover:not(:disabled) {
+		border-color: var(--MI_THEME-accent);
+	}
+
+	> .mtRadio {
+		border-color: var(--MI_THEME-accent);
+		background: radial-gradient(var(--MI_THEME-accent) 0 5px, transparent 5.5px);
+	}
+}
+
+.mtItemBody {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
+	gap: 4px;
 	min-width: 0;
 }
 
-.modelSortSelect {
-	flex: 0 0 9.5em;
+.mtName {
+	font-weight: 700;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
 }
 
-.modelReportLink {
-	align-self: center;
-	margin: 4px auto 0;
-	padding: 6px 10px;
+.mtTag {
+	margin-left: 6px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	font-size: 0.72em;
+	font-weight: 600;
+	vertical-align: 1px;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+}
+
+.mtDesc {
 	font-size: 0.85em;
+	line-height: 1.5;
+	color: var(--MI_THEME-fgTransparentWeak);
+	overflow-wrap: anywhere;
+}
+
+.mtMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 6px;
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+}
+
+.mtDot {
+	opacity: 0.5;
+}
+
+.mtFree {
+	color: var(--MI_THEME-success);
+	font-weight: 600;
+}
+
+.mtMetaLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	color: var(--MI_THEME-accent);
+	cursor: pointer;
+}
+
+.mtRadio {
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: solid 2px var(--MI_THEME-divider);
+}
+
+.mtFoot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 0 4px;
+	font-size: 0.85em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.mtReport {
+	margin-left: auto;
+	padding: 6px 0;
 	color: var(--MI_THEME-fgTransparentWeak);
 
 	&:hover {
@@ -6165,37 +6250,6 @@ async function onAbortRequest() {
 .drawFieldAction {
 	margin-left: auto;
 	flex-shrink: 0;
-}
-
-.modelGroupTab {
-	flex-shrink: 0;
-	padding: 6px 12px;
-	border: none;
-	cursor: pointer;
-	border-radius: 999px;
-	font-size: 0.88em;
-	white-space: nowrap;
-	color: var(--MI_THEME-fg);
-	background: var(--MI_THEME-panel);
-
-	&:hover {
-		background: var(--MI_THEME-panelHighlight);
-	}
-}
-
-.modelGroupTabActive {
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-	font-weight: 600;
-
-	&:hover {
-		background: var(--MI_THEME-accentedBg);
-	}
-}
-
-.modelGroupTabCount {
-	margin-left: 5px;
-	opacity: 0.6;
 }
 
 /* 对话风格空状态引导 */
@@ -6380,34 +6434,6 @@ async function onAbortRequest() {
 	border: solid 1px var(--MI_THEME-divider);
 }
 
-.modelHeroCompact {
-	padding: 0.6em 0.85em;
-	background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel));
-}
-
-.modelHeroSummary {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.5em 1.15em;
-}
-
-.modelHeroSummaryItem {
-	display: inline-flex;
-	align-items: baseline;
-	gap: 0.35em;
-	font-size: 0.88em;
-}
-
-.modelHeroSummaryValue {
-	font-weight: 700;
-	color: var(--MI_THEME-accent);
-	max-width: 14em;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .modelSelectCard {
 	border-radius: calc(var(--MI-radius) * 0.92);
 }
@@ -6426,23 +6452,6 @@ async function onAbortRequest() {
 	font-weight: 700;
 	line-height: 1.25;
 	word-break: break-word;
-}
-
-.byokBadge {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	height: 20px;
-	padding: 0 8px;
-	margin-left: 6px;
-	border-radius: 999px;
-	font-size: 0.74em;
-	font-weight: 700;
-	line-height: 1;
-	vertical-align: middle;
-	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-accent);
-	border: solid 1px color-mix(in srgb, var(--MI_THEME-accent) 34%, var(--MI_THEME-divider));
 }
 
 .modelMetaChips {
@@ -6490,14 +6499,6 @@ async function onAbortRequest() {
 
 .modelMetaChipValHighlight {
 	color: color-mix(in srgb, var(--MI_THEME-success, #22c55e) 88%, var(--MI_THEME-fg) 12%);
-}
-
-.modelMetaChipInteractive {
-	cursor: pointer;
-}
-
-.modelMetaChipInteractive:hover {
-	opacity: 0.8;
 }
 
 .modelMetaChipValMuted {
