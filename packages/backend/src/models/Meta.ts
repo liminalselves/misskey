@@ -1177,6 +1177,18 @@ export class MiMeta {
 	})
 	public agentEmojiPromptMaxCount: number;
 
+	/** 是否启用角色外部知识源（MCP 检索）；关闭后白名单角色也不检索 */
+	@Column('boolean', {
+		default: false,
+	})
+	public agentKnowledgeEnabled: boolean;
+
+	/** 单次知识源检索的超时（毫秒），超时跳过检索照常回复 */
+	@Column('integer', {
+		default: 3000,
+	})
+	public agentKnowledgeTimeoutMs: number;
+
 	/** 是否启用桌宠表演协议；关闭后携带 performance 清单的请求也按普通网页会话处理 */
 	@Column('boolean', {
 		default: true,
