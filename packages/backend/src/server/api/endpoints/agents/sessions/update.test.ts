@@ -71,6 +71,29 @@ function createHarness() {
 	return { run, row, query, styles, agentService };
 }
 
+describe('api:agents/sessions/update sticker settings', () => {
+	test('persists the switch and a normalized disabled list as jsonb', async () => {
+		const { run, query } = createHarness();
+		const result = await run({
+			stickerEnabled: false,
+			stickerDisabled: ['emoji:happy', 'character:smug', 'emoji:happy', 'bad id', 'character:bad key'],
+		});
+		expect(result.stickerEnabled).toBe(false);
+		expect(result.stickerDisabled).toEqual(['emoji:happy', 'character:smug']);
+		expect(query.set).toHaveBeenCalledWith(expect.objectContaining({ stickerEnabled: false }));
+		expect(query.setParameter).toHaveBeenCalledWith('stickerDisabled', JSON.stringify(['emoji:happy', 'character:smug']));
+	});
+
+	test('keeps existing values when the fields are omitted', async () => {
+		const { run, row, query } = createHarness();
+		Object.assign(row, { stickerEnabled: true, stickerDisabled: ['character:keep'] });
+		const result = await run({ name: 'renamed' });
+		expect(result.stickerEnabled).toBe(true);
+		expect(result.stickerDisabled).toEqual(['character:keep']);
+		expect(query.setParameter).toHaveBeenCalledWith('stickerDisabled', JSON.stringify(['character:keep']));
+	});
+});
+
 describe('api:agents/sessions/update import settings', () => {
 	test('resets all unavailable references instead of retaining the target session values', async () => {
 		const { run, query } = createHarness();

@@ -122,6 +122,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					randomProactiveRecencyBias: session.randomProactiveRecencyBias,
 					randomProactiveChainLength: session.randomProactiveChainLength,
 					ruleOverrides: session.ruleOverrides ?? {},
+					stickerEnabled: session.stickerEnabled !== false,
+					stickerDisabled: session.stickerDisabled ?? [],
 				},
 				proactiveSchedules: proactiveSchedules.map(schedule => ({
 					sourceId: schedule.id,

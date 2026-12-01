@@ -248,6 +248,22 @@ SPDX-License-Identifier: AGPL-3.0-only
 			/>
 	</div>
 
+	<div v-else-if="tab === 'stickers'" class="_spacer" style="--MI_SPACER-w: var(--agent-control-content-max-width, 760px);">
+			<XStickersPanel
+				:loading="loading"
+				:listLoading="stickerListLoading"
+				:data="stickerList"
+				:enabled="stickerEnabled"
+				:saving="stickerSaving"
+				:review="isReviewMode"
+				:embedded="isEmbeddedControl"
+				@toggleEnabled="toggleStickerEnabled"
+				@toggleItem="toggleStickerItem"
+				@setMany="setStickerItems"
+				@reload="loadStickerList"
+			/>
+	</div>
+
 	<div v-else-if="tab === 'draw'" class="_spacer" style="--MI_SPACER-w: var(--agent-control-content-max-width, 760px);">
 		<div class="_gaps">
 			<MkInfo>
@@ -1031,6 +1047,8 @@ import XCompression from './agent-session.compression.vue';
 import XMessageBands from './agent-session.message-bands.vue';
 import XWorldbookPanel from './agent-session.worldbook.vue';
 import XRulesPanel from './agent-session.rules.vue';
+import XStickersPanel from './agent-session.stickers.vue';
+import type { SessionStickerList } from './agent-session.stickers.vue';
 import XProactivePanel from './agent-session.proactive.vue';
 import XControlLoading from '@/pages/agents/control-embed-loading.vue';
 import MkModelReportDialog from '@/pages/agents/model-report-dialog.vue';
@@ -1265,6 +1283,12 @@ const sessionRules = ref<SessionRule[]>([]);
 const sessionRulesLoading = ref(false);
 const ruleOverrides = ref<Record<string, boolean>>({});
 const ruleSaving = ref(false);
+// 表情包面板：总开关默认开启；禁用列表存的是 `emoji:<名字>` / `character:<key>`
+const stickerList = ref<SessionStickerList | null>(null);
+const stickerListLoading = ref(false);
+const stickerEnabled = ref(true);
+const stickerDisabled = ref<string[]>([]);
+const stickerSaving = ref(false);
 const showWorldbookHitHint = ref(localStorage.getItem('agent.showWorldbookHitHint') !== '0');
 const worldbookHitPopoverOpen = ref(false);
 let highlightTimeoutId: number | null = null;
@@ -1298,6 +1322,8 @@ const session = ref<{
 		characterModerationBanned?: boolean;
 		sessionModerationBannedReason?: string | null;
 		ruleOverrides?: Record<string, boolean>;
+		stickerEnabled?: boolean;
+		stickerDisabled?: string[];
 		/** 审查模式：会话属主（session-review/session 镜像端点附带），用于横幅与用户消息头像 */
 		user?: UserLite | null;
 	} | null>(null);
@@ -1678,6 +1704,18 @@ const chatComposeDisabled = computed(() => {
 	if (loading.value || chatInitializing.value || session.value == null) return true;
 	if (moderationLocksSessionWrites.value) return true;
 	return session.value.dialogueStyleId == null || session.value.dialogueStyleId === '';
+});
+
+/**
+ * 站点关闭表情包功能时，用户侧不显示「表情包」tab；审查模式仍保留，管理员需要看到会话当时的设置。
+ * 嵌入面板按 URL 直达，不受 tab 列表影响，面板内自带「站点已关闭」提示。
+ */
+const showStickersTab = computed(() => instance.agentStickerEnabled === true || isReviewMode.value);
+
+watch(showStickersTab, (v) => {
+	if (!v && tab.value === 'stickers' && !isEmbeddedControl.value) {
+		tab.value = 'chat';
+	}
 });
 
 /** 仅因未选对话风格而禁用输入时，在输入区上方展示说明（与加载中区分）。 */
@@ -2377,6 +2415,13 @@ const headerTabs = computed(() => {
 		title: '规则',
 		icon: 'ti ti-shield-check',
 	});
+	if (showStickersTab.value) {
+		tabs.push({
+			key: 'stickers',
+			title: i18n.ts._agents.stickerTabTitle,
+			icon: 'ti ti-sticker',
+		});
+	}
 	tabs.push({
 		key: 'style',
 		title: i18n.ts._agents.sessionDialogueStyle,
@@ -2480,6 +2525,10 @@ function refreshPanelLiveData(panel: AgentControlPanel | 'chat' | 'search', mode
 			break;
 		case 'rules':
 			if (mode === 'enter' && session.value != null) void loadSessionRules();
+			break;
+		case 'stickers':
+			// 进入面板时加载；驻留轮询只静默刷新列表（角色作者改动表情包后能自然同步），不动正在保存的开关
+			if (session.value != null && !stickerSaving.value) void loadStickerList();
 			break;
 	}
 }
@@ -2907,9 +2956,13 @@ async function loadSession() {
 			if (tab.value === 'worldbook') {
 				await loadWorldbookEntries();
 			}
-			if (tab.value === 'rules') {
-				await loadSessionRules();
-			}
+				if (tab.value === 'rules') {
+					await loadSessionRules();
+				}
+				hydrateStickerSettings();
+				if (tab.value === 'stickers') {
+					await loadStickerList();
+				}
 		}
 	} catch {
 		session.value = null;
@@ -3078,6 +3131,85 @@ async function toggleRule(rule: SessionRule, enabled: boolean) {
 	} finally {
 		ruleSaving.value = false;
 	}
+}
+
+/** 从会话数据同步表情包设置（总开关与禁用列表）；保存在途时不覆盖本地乐观值 */
+function hydrateStickerSettings() {
+	if (stickerSaving.value) return;
+	stickerEnabled.value = session.value?.stickerEnabled !== false;
+	stickerDisabled.value = Array.isArray(session.value?.stickerDisabled) ? [...session.value.stickerDisabled] : [];
+}
+
+let stickerListSeq = 0;
+
+async function loadStickerList() {
+	const seq = ++stickerListSeq;
+	// 已有数据时静默刷新，不闪加载态；失败保留旧数据，从未成功才出错误态
+	if (stickerList.value == null) stickerListLoading.value = true;
+	try {
+		const res = await callAgentApi(
+			'agents/sessions/sticker-list' as Parameters<typeof misskeyApi>[0],
+			{ sessionId } as any,
+		) as unknown as SessionStickerList;
+		if (seq !== stickerListSeq) return;
+		stickerList.value = res;
+	} catch {
+		// 保留已有数据
+	} finally {
+		if (seq === stickerListSeq) stickerListLoading.value = false;
+	}
+}
+
+/** 统一的表情包设置保存：乐观更新，失败回滚并提示；同一时间只允许一次保存在途 */
+async function saveStickerSettings(patch: { stickerEnabled?: boolean; stickerDisabled?: string[] }) {
+	if (stickerSaving.value || isReviewMode.value) return;
+	const prevEnabled = stickerEnabled.value;
+	const prevDisabled = stickerDisabled.value;
+	const prevList = stickerList.value;
+	if (patch.stickerEnabled !== undefined) stickerEnabled.value = patch.stickerEnabled;
+	if (patch.stickerDisabled !== undefined) {
+		stickerDisabled.value = patch.stickerDisabled;
+		if (stickerList.value != null) {
+			const off = new Set(patch.stickerDisabled);
+			stickerList.value = {
+				...stickerList.value,
+				emojis: stickerList.value.emojis.map(e => ({ ...e, enabled: !off.has(`emoji:${e.name}`) })),
+				characterStickers: stickerList.value.characterStickers.map(s => ({ ...s, enabled: !off.has(`character:${s.key}`) })),
+			};
+		}
+	}
+	stickerSaving.value = true;
+	try {
+		await (misskeyApi as unknown as (ep: string, data: Record<string, unknown>) => Promise<unknown>)('agents/sessions/update', { sessionId, ...patch });
+		if (session.value != null) {
+			if (patch.stickerEnabled !== undefined) session.value.stickerEnabled = patch.stickerEnabled;
+			if (patch.stickerDisabled !== undefined) session.value.stickerDisabled = patch.stickerDisabled;
+		}
+	} catch {
+		stickerEnabled.value = prevEnabled;
+		stickerDisabled.value = prevDisabled;
+		stickerList.value = prevList;
+		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+	} finally {
+		stickerSaving.value = false;
+	}
+}
+
+function toggleStickerEnabled(enabled: boolean) {
+	void saveStickerSettings({ stickerEnabled: enabled });
+}
+
+function setStickerItems(ids: string[], enabled: boolean) {
+	const off = new Set(stickerDisabled.value);
+	for (const id of ids) {
+		if (enabled) off.delete(id);
+		else off.add(id);
+	}
+	void saveStickerSettings({ stickerDisabled: [...off] });
+}
+
+function toggleStickerItem(id: string, enabled: boolean) {
+	setStickerItems([id], enabled);
 }
 
 async function loadUsableStyles() {
@@ -4277,6 +4409,8 @@ type SessionExportSettings = {
 	randomProactiveRecencyBias?: number | null;
 	randomProactiveChainLength?: number;
 	ruleOverrides?: Record<string, boolean>;
+	stickerEnabled?: boolean;
+	stickerDisabled?: string[];
 };
 type SessionExportProactiveSchedule = {
 	sourceId?: string;
@@ -4609,7 +4743,23 @@ function parseImportedSessionSettings(raw: unknown): SessionExportSettings | nul
 	if ('randomProactiveRecencyBias' in src) out.randomProactiveRecencyBias = validateNullableInteger(src.randomProactiveRecencyBias, 'randomProactiveRecencyBias', 1, 10);
 	if ('randomProactiveChainLength' in src) out.randomProactiveChainLength = validateInteger(src.randomProactiveChainLength, 'randomProactiveChainLength', 1, 100);
 	if ('ruleOverrides' in src) out.ruleOverrides = validateRuleOverrides(src.ruleOverrides);
+	// 旧版导出没有表情包设置：缺省即保持目标会话当前值
+	if ('stickerEnabled' in src) out.stickerEnabled = validateBoolean(src.stickerEnabled, 'stickerEnabled');
+	if ('stickerDisabled' in src) out.stickerDisabled = validateStickerDisabled(src.stickerDisabled);
 
+	return out;
+}
+
+function validateStickerDisabled(value: unknown): string[] {
+	if (!Array.isArray(value)) throw new Error('会话配置无效：stickerDisabled 必须是数组。');
+	if (value.length > 1000) throw new Error('会话配置无效：stickerDisabled 条目过多。');
+	const out: string[] = [];
+	for (const id of value) {
+		if (typeof id !== 'string' || !/^(?:emoji:[a-zA-Z0-9_]{1,128}|character:[a-zA-Z0-9_-]{1,32})$/.test(id)) {
+			throw new Error('会话配置无效：stickerDisabled 的条目无效。');
+		}
+		out.push(id);
+	}
 	return out;
 }
 

@@ -4,14 +4,14 @@
  */
 //@ts-check
 (() => {
-	const panels = new Set(['model', 'draw', 'proactive', 'memory', 'worldbook', 'rules', 'style', 'operations']);
+	const panels = new Set(['model', 'draw', 'proactive', 'memory', 'worldbook', 'rules', 'stickers', 'style', 'operations']);
 
 	class MisskeyAgentControl {
 		/**
 		 * @param {{
 		 *   origin: string;
 		 *   sessionId: string;
-		 *   panel: 'model' | 'draw' | 'proactive' | 'memory' | 'worldbook' | 'rules' | 'style' | 'operations';
+		 *   panel: 'model' | 'draw' | 'proactive' | 'memory' | 'worldbook' | 'rules' | 'stickers' | 'style' | 'operations';
 		 *   token: string | (() => string | Promise<string>);
 		 *   appearance?: Record<string, unknown>;
 		 *   className?: string;
@@ -123,7 +123,7 @@
 
 		/**
 		 * 切换当前面板。iframe 内部路由跳转，不重新加载页面，远快于销毁重建。
-		 * @param {'model' | 'draw' | 'proactive' | 'memory' | 'worldbook' | 'rules' | 'style' | 'operations'} panel
+		 * @param {'model' | 'draw' | 'proactive' | 'memory' | 'worldbook' | 'rules' | 'stickers' | 'style' | 'operations'} panel
 		 */
 		setPanel(panel) {
 			if (!panels.has(panel)) throw new TypeError(`Unknown panel: ${panel}`);

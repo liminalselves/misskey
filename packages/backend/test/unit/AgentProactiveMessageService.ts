@@ -108,6 +108,8 @@ function createHarness(opts: { reply?: string; imageModelEnabled?: boolean; mode
 		stripDrawPlaceholders: vi.fn((text: string) => text),
 	};
 	const stickerService = {
+		resolveSessionFilter: vi.fn(async () => ({ enabled: true, disabledIds: new Set<string>(), blockRule: { allCharacterTags: false, characterKeys: new Set<string>(), emojiNames: new Set<string>() } })),
+		stripBlockedTokensForLlm: vi.fn((text: string) => text),
 		buildSystemBlocks: vi.fn(async () => ({ block: '', emojiList: [] as { name: string; description: string }[], stickerKeys: [] as string[] })),
 		convertUserTextForLlm: vi.fn((text: string) => text),
 		enforceReplyLimits: vi.fn((text: string) => text),
@@ -144,7 +146,7 @@ function createHarness(opts: { reply?: string; imageModelEnabled?: boolean; mode
 		achievements as never,
 	);
 
-	return { service: service as unknown as ProactivePrivate, session, usage, schedules, agentService, imageService, compressionMemory, messagesRepository, achievements };
+	return { service: service as unknown as ProactivePrivate, session, usage, schedules, agentService, imageService, stickerService, compressionMemory, messagesRepository, achievements };
 }
 
 describe('Proactive compression memory', () => {
@@ -270,6 +272,30 @@ describe('AgentProactiveMessageService failed attempts', () => {
 
 		expect(agentService.invokeChatCompletions).toHaveBeenCalledWith(expect.objectContaining({
 			system: expect.stringContaining('<agent_image_generation_protocol>\nImage generation protocol:'),
+		}));
+	});
+
+	test('applies the session sticker filter to prompt injection, history and the reply gate', async () => {
+		const { service, session, agentService, stickerService } = createHarness({ reply: 'A proactive reply.' });
+		const filter = { enabled: false, disabledIds: new Set<string>(), blockRule: { allCharacterTags: true, characterKeys: new Set<string>(), emojiNames: new Set(['happy']) } };
+		stickerService.resolveSessionFilter.mockResolvedValue(filter);
+		agentService.loadRecentMessagesForContextWithMeta.mockResolvedValue({
+			messages: [
+				{ id: 'u1', role: 'user', content: 'hi', createdAt: new Date('2026-07-11T00:00:00.000Z') },
+				{ id: 'a1', role: 'assistant', content: ':happy: [[agent_sticker key=smug]]', createdAt: new Date('2026-07-11T00:00:01.000Z') },
+			] as never,
+			truncated: false,
+			oldestIncludedId: null,
+		});
+
+		await service.processRandom(session);
+
+		expect(stickerService.resolveSessionFilter).toHaveBeenCalledWith(session);
+		expect(stickerService.buildSystemBlocks).toHaveBeenCalledWith(expect.anything(), expect.anything(), filter);
+		expect(stickerService.stripBlockedTokensForLlm).toHaveBeenCalledWith(':happy: [[agent_sticker key=smug]]', filter, 'assistant');
+		expect(stickerService.enforceReplyLimits).toHaveBeenCalledWith('A proactive reply.', expect.objectContaining({
+			enabled: false,
+			blockedEmojiNames: filter.blockRule.emojiNames,
 		}));
 	});
 

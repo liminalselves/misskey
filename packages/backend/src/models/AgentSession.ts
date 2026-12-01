@@ -239,6 +239,18 @@ export class MiAgentSession {
 	})
 	public ruleOverrides: Record<string, boolean>;
 
+	/** 会话级表情包功能开关；关闭后不注入表情包提示词，并从发往模型的上下文中剥离表情包标记符（展示不受影响） */
+	@Column('boolean', {
+		default: true,
+	})
+	public stickerEnabled: boolean;
+
+	/** 本会话禁用的表情包 id（`emoji:<名字>` / `character:<key>`），处理方式同功能关闭，仅作用于这些条目 */
+	@Column('jsonb', {
+		default: '[]',
+	})
+	public stickerDisabled: string[];
+
 	/** 管理封禁原因（管理员填写）；为空时用户侧展示默认文案 */
 	@Column('varchar', {
 		length: 1000, nullable: true,

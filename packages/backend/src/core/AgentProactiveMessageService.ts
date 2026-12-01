@@ -322,7 +322,8 @@ export class AgentProactiveMessageService {
 				activeRules,
 			});
 			// 表情包协议与发送路径同构：同一注入、同一用户视图转义、同一入库前数量过滤
-			const stickerBlocks = await this.agentStickerService.buildSystemBlocks(instance, character);
+				const stickerFilter = await this.agentStickerService.resolveSessionFilter(session);
+				const stickerBlocks = await this.agentStickerService.buildSystemBlocks(instance, character, stickerFilter);
 			let system = (session.scheduledProactiveEnabled
 				? `${systemBase}\n${this.agentProactiveScheduleService.systemPromptBlock}`
 				: systemBase) + stickerBlocks.block;
@@ -350,7 +351,7 @@ export class AgentProactiveMessageService {
 				session, character, style, instanceMeta: instance,
 				sidecar: dMap ? { dMap, hSend: budgets.historyBudgetTokens } : undefined,
 			}) : null;
-			if (compression) system += compression.block;
+				if (compression) system += this.agentStickerService.stripBlockedTokensForLlm(compression.block, stickerFilter, 'user');
 			const historyRows = messages
 				.filter(message => message.role === 'user' || message.role === 'assistant')
 				.filter(message => message.id !== internalMessageId);
@@ -379,7 +380,9 @@ export class AgentProactiveMessageService {
 				return {
 					id: message.id, createdAt: message.createdAt,
 					role: message.role as 'user' | 'assistant',
-					content: message.role === 'user' ? this.agentStickerService.convertUserTextForLlm(content, stickerBlocks.emojiList) : content,
+					content: message.role === 'user'
+						? this.agentStickerService.convertUserTextForLlm(this.agentStickerService.stripBlockedTokensForLlm(content, stickerFilter, 'user'), stickerBlocks.emojiList)
+						: this.agentStickerService.stripBlockedTokensForLlm(content, stickerFilter, 'assistant'),
 				};
 			});
 			const history = compression
@@ -453,10 +456,11 @@ export class AgentProactiveMessageService {
 				? this.agentImageService.stripDrawPlaceholders(parsed.visibleContent)
 				: parsed.visibleContent;
 			const stickerVisibleContent = this.agentStickerService.enforceReplyLimits(preStickerVisibleContent, {
-				enabled: instance.agentStickerEnabled === true,
+				enabled: instance.agentStickerEnabled === true && stickerFilter.enabled,
 				max: Math.max(0, Math.min(10, Math.trunc(Number(instance.agentStickerMaxPerMessage)))),
 				emojiNames: new Set(stickerBlocks.emojiList.map(e => e.name)),
 				stickerKeys: new Set(stickerBlocks.stickerKeys),
+				blockedEmojiNames: stickerFilter.blockRule.emojiNames,
 			});
 			// 主动消息不支持表演指令：无论历史如何，回复中的 [[agent_cue]] 一律剥离
 			const visibleContent = stripPerformanceCues(stickerVisibleContent);
