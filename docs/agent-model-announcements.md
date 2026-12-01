@@ -13,6 +13,7 @@
 - `agent_model_announcement` 保存公告和结构化变更快照，不关联当前模型行；模型后续改名、下架或删除不会改变历史内容。新建表为空，不回填上线前的模型变更。
 - 自动记录由 `admin/update-meta` 传入 `MetaService.update` 的事务回调生成，与模型配置一起提交或回滚。保存时锁定 Meta 行，变更比较使用事务内的前后快照。
 - `misc/agent-model-changes.ts` 是变更字段的权威来源：对话模型复用公开打包函数；绘图模型复用 `misc/agent-image-models.ts`，只比较提供商实际支持的能力和参数。API Key、连接地址、接口模型名不写入公告。
+- 未读范围：无已读游标的账号（新注册用户）只看到注册时间之后发布的公告，不回溯历史；单次最多返回最近 20 条（升序展示），更早的未读直接略过，确认已读后游标推进到最后一条。
 - 已读游标复用 Registry：scope 为 `['client', 'agentModelAnnouncements']`，key 为 `lastReadId`。未读查询按公告 ID 升序返回；确认接口只推进到本次展示的最后一条 ID。
 - 用户端点：`agents/model-announcements/unread`、`agents/model-announcements/read`。管理员发布端点：`admin/agents/model-announcements/create`，要求管理员权限。
 - 前端共享入口为 `utility/agent-model-announcements.ts`，弹窗为 `MkAgentModelAnnouncementDialog.vue`，发布表单为 `MkAgentModelAnnouncementPublisher.vue`。同账号的重叠检查或已打开弹窗不重复请求、重复弹窗。
