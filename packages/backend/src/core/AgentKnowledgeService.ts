@@ -181,7 +181,12 @@ export class AgentKnowledgeService {
 			return fetched.filter((x): x is AgentKnowledgeItem => x != null);
 		});
 		const maxTokens = Math.max(100, Math.min(8000, Math.trunc(params.source.maxTokens)));
-		return fitKnowledgeItemsToBudget(items, maxTokens, this.agentTokenService.countUnifiedTokens, this.agentTokenService.truncateTextToTokenLimit);
+		return fitKnowledgeItemsToBudget(
+			items,
+			maxTokens,
+			text => this.agentTokenService.countUnifiedTokens(text),
+			(text, limit) => this.agentTokenService.truncateTextToTokenLimit(text, limit),
+		);
 	}
 
 	private async assertUrl(raw: string): Promise<string> {

@@ -131,7 +131,8 @@ const toolCaption = computed(() => {
 	if (tools.value == null) return '连接后可从服务器提供的工具中选择；默认使用 search。';
 	const t = tools.value.find(x => x.name === toolName.value);
 	if (t == null) return '服务器未提供该工具，请重新选择。';
-	return t.description ?? '';
+	const desc = (t.description ?? '').replace(/\s+/g, ' ').trim();
+	return desc.length > 120 ? `${desc.slice(0, 120)}…` : desc;
 });
 
 function tokenParam(): Record<string, unknown> {

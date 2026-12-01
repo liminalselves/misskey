@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
 	buildKnowledgeQuery,
 	buildSearchArguments,
@@ -120,5 +120,34 @@ describe('knowledge runtime directive', () => {
 		expect(block).toContain('a &amp; &lt;/active-knowledge&gt; b');
 		expect(block.match(/<\/active-knowledge>/g)).toHaveLength(1);
 		expect(service.buildLatestUserDirectiveBlock({ name: '', body: '' }, [], [], [])).toBe('');
+	});
+});
+
+describe('AgentKnowledgeService.search', () => {
+	test('trims results with the real token service (methods must stay bound)', async () => {
+		const { AgentKnowledgeService } = await import('@/core/AgentKnowledgeService.js');
+		const { AgentTokenService } = await import('@/core/AgentTokenService.js');
+		const service = new AgentKnowledgeService({ version: 'test' } as never, {} as never, {} as never, new AgentTokenService(), {} as never);
+		const longText = '检索到的设定。'.repeat(400);
+		const sdkFetch = vi.spyOn(globalThis, 'fetch').mockImplementation((async (_url: unknown, init: RequestInit) => {
+			const body = JSON.parse(init.body as string);
+			const reply = (result: unknown) => new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }), { headers: { 'content-type': 'application/json' } });
+			if (body.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: {} });
+			if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
+			if (body.method === 'tools/list') return reply({ tools: [{ name: 'search', inputSchema: { properties: { query: { type: 'string' } } } }] });
+			return reply({ structuredContent: { results: [{ id: 'a', title: '设定', text: longText }] }, content: [] });
+		}) as never);
+		try {
+			const items = await service.search({
+				instance: { agentKnowledgeTimeoutMs: 3000 } as never,
+				source: { url: 'https://93.184.216.34/mcp', authToken: null, toolName: 'search', historyCount: 3, maxTokens: 200 },
+				query: '设定',
+			});
+			expect(items).toHaveLength(1);
+			expect(items[0].text.length).toBeGreaterThan(20);
+			expect(items[0].text.length).toBeLessThan(longText.length);
+		} finally {
+			sdkFetch.mockRestore();
+		}
 	});
 });
