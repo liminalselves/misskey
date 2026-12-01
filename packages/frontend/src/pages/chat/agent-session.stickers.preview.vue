@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.stage">
 				<MkDeletedFileMedia v-if="item.file?.isDeleted" :file="item.file"/>
 				<img v-else-if="item.imageUrl" :class="$style.image" :src="item.imageUrl" :alt="item.title" decoding="async"/>
-				<span v-else :class="$style.stageEmpty"><i class="ti ti-sticker-off"></i> 图片暂时无法显示</span>
+				<span v-else :class="$style.stageEmpty"><i class="ti ti-sticker-off"></i> 图片暂无法显示</span>
 			</div>
 
 			<div :class="$style.state">
@@ -34,12 +34,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.value">{{ item.category }}</span>
 				</div>
 				<div v-if="sizeText" :class="$style.row">
-					<span :class="$style.key">图片大小</span>
+						<span :class="$style.key">尺寸与大小</span>
 					<span :class="$style.value">{{ sizeText }}</span>
 				</div>
 				<div :class="[$style.row, $style.rowBlock]">
-					<span :class="$style.key">智能体眼中的含义</span>
-					<span :class="$style.value">{{ item.description || '（暂无说明）' }}</span>
+						<span :class="$style.key">含义说明</span>
+						<span :class="$style.value">{{ item.description || '暂无' }}</span>
 				</div>
 			</div>
 		</div>
@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div :class="$style.footer">
 			<MkSwitch :modelValue="item.enabled" :disabled="disabled" @update:modelValue="onToggle">
-				<template #label>允许智能体使用这个表情包</template>
+				<template #label>允许智能体使用此表情包</template>
 				<template v-if="disabledReason" #caption>{{ disabledReason }}</template>
 			</MkSwitch>
 		</div>
@@ -108,8 +108,8 @@ const sizeText = computed(() => {
 });
 
 const stateText = computed(() => {
-	if (!props.sessionEnabled) return props.item.enabled ? '已选用，但当前会话关闭了表情包功能' : '已禁用';
-	return props.item.enabled ? '智能体可以使用它' : '智能体不会使用它';
+	if (!props.sessionEnabled) return props.item.enabled ? '已启用（本会话已关闭表情包功能，暂不生效）' : '已禁用';
+	return props.item.enabled ? '已启用' : '已禁用';
 });
 
 function onToggle(enabled: boolean) {

@@ -9,11 +9,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XControlLoading v-if="embedded" compact/>
 		<MkLoading v-else/>
 	</div>
-	<MkResult v-else-if="data == null" type="error" text="表情包列表加载失败">
+	<MkResult v-else-if="data == null" type="error" text="表情包列表加载失败，请稍后重试。">
 		<MkButton rounded @click="emit('reload')"><i class="ti ti-refresh"></i> 重试</MkButton>
 	</MkResult>
 	<div v-else class="_gaps">
-		<MkInfo v-if="!data.siteEnabled" warn>管理员已关闭表情包功能，下面的设置暂时不会生效。</MkInfo>
+		<MkInfo v-if="!data.siteEnabled" warn>站点管理员已关闭表情包功能，以下设置暂不生效。</MkInfo>
 
 		<div v-panel :class="$style.master">
 			<MkSwitch
@@ -21,19 +21,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:disabled="saving || review"
 				@update:modelValue="emit('toggleEnabled', $event)"
 			>
-				<template #label>让智能体使用表情包</template>
-				<template #caption>关闭后，这个会话里的智能体不会再发表情包。</template>
+					<template #label>启用表情包</template>
+					<template #caption>关闭后，本会话中的智能体将不再发送表情包。</template>
 			</MkSwitch>
 		</div>
 
 		<div :class="[$style.groups, !enabled && $style.groupsOff]">
 			<MkInfo v-if="data.emojis.length === 0 && data.characterStickers.length === 0">
-				这里还没有可用的表情包。角色作者可以在角色编辑页添加专属表情包；站点表情需要管理员为它们填写说明后才会出现。
+				当前暂无可用的表情包。角色专属表情包由角色作者在角色编辑页添加；站点表情须由站点管理员补充说明后方可使用。
 			</MkInfo>
 
 			<section v-if="data.characterStickers.length > 0" class="_gaps_s">
 				<div :class="$style.groupHead">
-					<span :class="$style.groupTitle"><i class="ti ti-sticker"></i> 角色专属</span>
+					<span :class="$style.groupTitle"><i class="ti ti-sticker"></i> 角色专属表情包</span>
 					<span :class="$style.groupCount">已启用 {{ enabledCount(data.characterStickers.map(s => s.enabled)) }} / {{ data.characterStickers.length }}</span>
 					<span :class="$style.groupActions">
 						<button class="_textButton" type="button" :disabled="saving || review" @click="emit('setMany', data.characterStickers.map(s => `character:${s.key}`), true)">全部启用</button>
@@ -74,11 +74,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.groupTitle"><i class="ti ti-mood-happy"></i> 站点表情</span>
 					<span :class="$style.groupCount">已启用 {{ enabledCount(data.emojis.map(e => e.enabled)) }} / {{ data.emojis.length }}</span>
 					<span :class="$style.groupActions">
-						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), true)">{{ query.trim() === '' ? '全部启用' : '启用搜索结果' }}</button>
-						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), false)">{{ query.trim() === '' ? '全部禁用' : '禁用搜索结果' }}</button>
+						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), true)">{{ query.trim() === '' ? '全部启用' : '启用筛选结果' }}</button>
+						<button class="_textButton" type="button" :disabled="saving || review || visibleEmojis.length === 0" @click="emit('setMany', visibleEmojis.map(e => `emoji:${e.name}`), false)">{{ query.trim() === '' ? '全部禁用' : '禁用筛选结果' }}</button>
 					</span>
 				</div>
-				<MkInput v-model="query" type="search" placeholder="按名称或说明搜索">
+				<MkInput v-model="query" type="search" placeholder="按名称或说明筛选">
 					<template #prefix><i class="ti ti-search"></i></template>
 				</MkInput>
 				<div v-if="visibleEmojis.length > 0" :class="$style.grid">
@@ -111,7 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</section>
 		</div>
 
-		<MkInfo>点一下表情包可以查看大图和详细信息。关掉的表情包，智能体之后不会再用；聊天记录里已经发过的表情包不受影响，仍会正常显示。修改后马上生效。</MkInfo>
+		<MkInfo>选择任一表情包可查看大图及详细信息。已禁用的表情包将不再被智能体使用；聊天记录中已发送的表情包不受影响，仍正常显示。设置变更后立即生效。</MkInfo>
 	</div>
 </div>
 </template>
@@ -223,7 +223,7 @@ const previewItem = computed<StickerPreviewItem | null>(() => {
 		id,
 		title: `:${item.name}:`,
 		kindLabel: '站点表情',
-		usageLabel: '输入方式',
+		usageLabel: '输入格式',
 		usage: `:${item.name}:`,
 		category: meta?.category ?? null,
 		description: item.description,
@@ -234,7 +234,7 @@ const previewItem = computed<StickerPreviewItem | null>(() => {
 });
 
 const previewDisabledReason = computed(() => {
-	if (props.review) return '审查模式下只能查看，不能修改。';
+	if (props.review) return '审查模式下仅可查看，不可修改。';
 	if (props.saving) return '正在保存，请稍候。';
 	return null;
 });

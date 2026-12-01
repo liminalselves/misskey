@@ -180,7 +180,7 @@ describe('agent session stickers panel', () => {
 		(root.querySelector('button[aria-label="查看表情 happy"]') as HTMLButtonElement).click();
 		await nextTick();
 		expect(popups.calls[0].props.disabled).toBe(true);
-		expect(popups.calls[0].props.disabledReason).toBe('审查模式下只能查看，不能修改。');
+		expect(popups.calls[0].props.disabledReason).toBe('审查模式下仅可查看，不可修改。');
 	});
 
 	test('bulk actions on a filtered list only touch the visible emoji', async () => {
@@ -190,23 +190,31 @@ describe('agent session stickers panel', () => {
 		search.value = '哭';
 		search.dispatchEvent(new Event('input'));
 		await nextTick();
-		const bulk = [...root.querySelectorAll('button')].find(b => b.textContent === '禁用搜索结果') as HTMLButtonElement;
+		const bulk = [...root.querySelectorAll('button')].find(b => b.textContent === '禁用筛选结果') as HTMLButtonElement;
 		expect(bulk).toBeTruthy();
 		bulk.click();
 		expect(emitted).toContainEqual(['setMany', ['emoji:cry'], false]);
 	});
 
-	test('user-facing wording avoids internal terms', async () => {
+	test('user-facing wording is formal and free of internal terms', async () => {
 		mount();
+		state.data = { ...makeData(), siteEnabled: false };
 		await nextTick();
-		const text = root.textContent ?? '';
+		// 面板可见文字（含弹窗的状态与锁定原因）既不出现内部术语，也不使用口语化说法
+		const texts = [root.textContent ?? ''];
+		(root.querySelector('button[aria-label="查看表情 happy"]') as HTMLButtonElement).click();
+		state.review = true;
+		await nextTick();
+		texts.push(String(popups.calls[0].props.disabledReason ?? ''));
+		const text = texts.join('\n');
 		for (const banned of ['提示词', '标记符', '注入', 'token', 'agent_sticker']) expect(text).not.toContain(banned);
+		for (const colloquial of ['一下', '马上', '别', '咱', '啦', '呢', '吧', '哦', '就行', '搜索']) expect(text).not.toContain(colloquial);
 	});
 
 	test('a site-level shutdown shows a plain explanation', async () => {
 		mount();
 		state.data = { ...makeData(), siteEnabled: false };
 		await nextTick();
-		expect(root.textContent).toContain('管理员已关闭表情包功能');
+		expect(root.textContent).toContain('站点管理员已关闭表情包功能，以下设置暂不生效。');
 	});
 });
