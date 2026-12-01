@@ -2040,12 +2040,15 @@ const currentModelSortLabel = computed(() => {
 	return hit?.label ?? '默认排序';
 });
 
+/**
+ * 排序菜单：用普通按钮项，点选后菜单自动关闭，当前项以 active 高亮。
+ * 不用 radioOption：它点选后不关闭菜单，且 active 传普通布尔值时选中态不随点选刷新。
+ */
 function openModelSortMenu(ev: MouseEvent) {
 	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
 	os.popupMenu(items.map(i => {
 		const item = i as { value: ModelSortKey; label: string };
 		return {
-			type: 'radioOption' as const,
 			text: item.label,
 			active: effectiveModelSortKey.value === item.value,
 			action: () => { effectiveModelSortKey.value = item.value; },
