@@ -13,6 +13,7 @@
 ## 传输
 
 - MCP Streamable HTTP，仅 HTTPS 公网地址（`assertSafeLlmHttpsUrl`，禁止重定向）。客户端为 `misc/mcp-client.ts` 手写最小实现（未引入 SDK）：`initialize` 以 `2025-11-25` 发起，接受 `2025-11-25 / 2025-06-18 / 2025-03-26 / 2024-11-05`；支持 `Mcp-Session-Id`、JSON 与 SSE 两种响应；404 时重新握手一次。
+- 不用官方 `@modelcontextprotocol/sdk`（2026-12-01 评估）：客户端只需 `initialize / tools/list / tools/call` 三个调用，手写约 250 行；SDK 1.32.2 同样只支持到 `2025-11-25`，没有协议覆盖优势，且会引入 express、hono、jose、zod 等服务端与鉴权依赖（解压约 4.5 MB）。若以后要接 OAuth 或 2026-07-28 无状态协议，再改用 SDK。
 - 鉴权：可选 `Authorization: Bearer <token>`。
 - 同一地址+令牌复用连接；`tools/list` 缓存 10 分钟（测试接口强制刷新）。
 
