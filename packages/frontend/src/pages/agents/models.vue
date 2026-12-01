@@ -7,91 +7,185 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="['_gaps_m', $style.page]">
 	<MkLoading v-if="loading"/>
 	<template v-else>
-		<!-- 概览：余额 / 官方模型数 / 自定义模型配额 -->
-		<div :class="$style.overview">
-			<button v-panel type="button" class="_button" :class="[$style.overviewItem, $style.overviewLink]" @click="goMyStats">
-				<span :class="$style.overviewLabel"><i class="ti ti-coin"></i>{{ i18n.ts._agents.myStatsCreditBalance }}</span>
-				<span :class="$style.overviewValue"><MkNumber v-if="creditBalance != null" :value="creditBalance" :tween="false"/><template v-else>-</template></span>
-				<i class="ti ti-chevron-right" :class="$style.overviewArrow"></i>
-			</button>
-			<div v-panel :class="$style.overviewItem">
-				<span :class="$style.overviewLabel"><i class="ti ti-cpu"></i>{{ i18n.ts._agents.modelsTabOfficial }}</span>
-				<span :class="$style.overviewValue">{{ officialModels.length }}</span>
-			</div>
-			<div v-if="byokEnabled" v-panel :class="$style.overviewItem">
-				<span :class="$style.overviewLabel"><i class="ti ti-key"></i>{{ i18n.ts._agents.modelsTabCustom }}</span>
-				<span :class="$style.overviewValue">{{ userModels.length }}/{{ byokMaxUserModels }}</span>
-				<button type="button" class="_button" :class="$style.overviewInfo" :aria-label="i18n.ts._agents.byokCustomHint" @click="openByokHint">
-					<i class="ti ti-info-circle"></i>
+		<!-- 用户信息摘要：余额 / 官方模型数 / 自定义模型配额 -->
+		<div v-panel :class="[$style.hero, $style.heroCompact]">
+			<div :class="$style.heroSummary">
+				<button type="button" class="_button" :class="[$style.heroItem, $style.heroItemLink]" :title="i18n.ts._agents.myStats" @click="goMyStats">
+					<span :class="$style.heroLabel"><i class="ti ti-coin"></i>{{ i18n.ts._agents.myStatsCreditBalance }}</span>
+					<span :class="$style.heroValue"><MkNumber v-if="creditBalance != null" :value="creditBalance" :tween="false"/><template v-else>-</template></span>
+					<i class="ti ti-chevron-right" :class="$style.heroItemLinkIcon"></i>
 				</button>
+				<span :class="$style.heroItem">
+					<span :class="$style.heroLabel"><i class="ti ti-cpu"></i>{{ i18n.ts._agents.modelsTabOfficial }}</span>
+					<span :class="$style.heroValue">{{ officialModels.length }}</span>
+				</span>
+				<span v-if="byokEnabled" :class="$style.heroItem">
+					<span :class="$style.heroLabel"><i class="ti ti-key"></i>{{ i18n.ts._agents.modelsTabCustom }}</span>
+					<span :class="$style.heroValue">{{ userModels.length }}/{{ byokMaxUserModels }}</span>
+					<button type="button" class="_button" :class="$style.infoBtn" @click="openByokHint">
+						<i class="ti ti-info-circle"></i>
+					</button>
+				</span>
 			</div>
 		</div>
 
-		<!-- 对话模型 -->
-		<section :class="$style.section">
-			<header :class="$style.sectionHead">
-				<i class="ti ti-messages" :class="$style.sectionIcon" aria-hidden="true"></i>
-				<h3 :class="$style.sectionTitle">对话模型</h3>
-				<span :class="$style.sectionCount">{{ allModels.length }}</span>
-				<span :class="$style.sectionSpacer"></span>
-				<button type="button" class="_button" :class="$style.reportBtn" aria-label="上报异常" @click="openReportDialog">
-					<i class="ti ti-flag"></i><span :class="$style.reportText">上报异常</span>
-				</button>
-			</header>
+		<!-- 对话模型分区 -->
+		<div :class="$style.sectionHead">
+			<i class="ti ti-messages" :class="$style.sectionIcon" aria-hidden="true"></i>
+			<span :class="$style.sectionTitle">对话模型</span>
+			<span :class="$style.sectionCount">{{ allModels.length }}</span>
+			<span :class="$style.sectionLine" aria-hidden="true"></span>
+			<MkButton rounded small :class="$style.sectionAction" @click="openReportDialog">
+				<i class="ti ti-flag"></i> 上报异常
+			</MkButton>
+		</div>
 
-			<MkInfo v-if="!byokEnabled">{{ i18n.ts._agents.byokDisabledHint }}</MkInfo>
+		<!-- BYOK 未启用时的提示 -->
+		<MkInfo v-if="!byokEnabled">
+			{{ i18n.ts._agents.byokDisabledHint }}
+		</MkInfo>
 
-			<div v-if="modelGroupTabs.length > 1 || byokEnabled" :class="$style.toolbar">
-				<div v-if="modelGroupTabs.length > 1" :class="$style.groupTabs" role="tablist">
-					<button
-						v-for="t in modelGroupTabs"
-						:key="t.key"
-						type="button"
-						role="tab"
-						:aria-selected="modelGroupFilter === t.key"
-						:class="[$style.groupTab, modelGroupFilter === t.key ? $style.groupTabActive : '']"
-						@click="modelGroupFilter = t.key"
-					>
-						<span>{{ t.label }}</span>
-						<span :class="$style.groupTabCount">{{ t.count }}</span>
-					</button>
-				</div>
-				<MkButton v-if="byokEnabled" primary rounded small :disabled="userModels.length >= byokMaxUserModels" :class="$style.addBtn" @click="openCreateModel">
-					<i class="ti ti-plus"></i> {{ i18n.ts._agents.byokAddModel }}
-				</MkButton>
-			</div>
-
-			<MkInfo v-if="visibleModels.length === 0">{{ i18n.ts._agents.noDataAvailable }}</MkInfo>
-			<div v-else :class="$style.cardGrid">
-				<XModelCard
-					v-for="m in visibleModels"
-					:key="m.id"
-					:name="m.name"
-					:description="m.description"
-					:subline="m.userModel != null ? `${m.userModel.apiModelName} · ${hostOf(m.userModel.baseUrl)}` : null"
-					:badges="badgesOf(m)"
-					:stats="chatStats(m)"
-					:dimmed="m.userModel != null && !m.userModel.enabled"
-					@statClick="(_s, ev) => openUsagePricingMenu(m, ev)"
+		<!-- 分组筛选 + 添加自定义模型入口 -->
+		<div v-if="modelGroupTabs.length > 1 || byokEnabled" :class="$style.tabsRow">
+			<div v-if="modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
+				<button
+					v-for="t in modelGroupTabs"
+					:key="t.key"
+					type="button"
+					role="tab"
+					:aria-selected="modelGroupFilter === t.key"
+					:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
+					@click="modelGroupFilter = t.key"
 				>
-					<template v-if="m.userModel != null" #actions>
-						<span :class="$style.toggleLabel">
+					<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
+					<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
+				</button>
+			</div>
+			<MkButton v-if="byokEnabled" primary rounded small :disabled="userModels.length >= byokMaxUserModels" :class="$style.tabsAction" @click="openCreateModel">
+				<i class="ti ti-plus"></i> {{ i18n.ts._agents.byokAddModel }}
+			</MkButton>
+		</div>
+
+		<MkInfo v-if="allModels.length === 0">{{ i18n.ts._agents.noDataAvailable }}</MkInfo>
+		<MkInfo v-else-if="visibleModels.length === 0">{{ i18n.ts._agents.noDataAvailable }}</MkInfo>
+
+		<!-- 统一模型卡片列表（官方 + 自定义） -->
+		<div v-else :class="$style.selectCardList">
+			<div
+				v-for="m in visibleModels"
+				:key="m.id"
+				v-panel
+				:class="[$style.selectCard, { [$style.cardDisabled]: m.userModel != null && !m.userModel.enabled }]"
+			>
+				<div :class="$style.selectCardMain">
+					<div :class="$style.selectCardHead">
+						<div :class="$style.selectCardTitleWrap">
+							<div :class="$style.selectCardTitle">
+								{{ m.name }}
+								<span v-if="m.isUserModel" :class="$style.byokBadge">{{ i18n.ts._agents.byokCustomBadge }}</span>
+								<span v-if="providerNameOfRow(m)" :class="$style.providerBadge">{{ providerNameOfRow(m) }}</span>
+								<span v-if="m.userModel != null && !m.userModel.enabled" :class="$style.disabledBadge">{{ i18n.ts._agents.byokDisabled }}</span>
+							</div>
+							<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+							<div v-else-if="m.userModel != null" :class="$style.modelMonoSub">{{ m.userModel.apiModelName }} · {{ hostOf(m.userModel.baseUrl) }}</div>
+							<div :class="$style.modelMetaChips" role="list">
+								<span
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.maxContextTokens"
+									role="listitem"
+								>
+									<i class="ti ti-stack-2" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelContext }}</span>
+									<span :class="$style.modelMetaChipVal">{{ formatTokenCountCompact(m.maxContextTokens) }}</span>
+								</span>
+								<span
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.maxOutputTokens"
+									role="listitem"
+								>
+									<i class="ti ti-message-2" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelOutput }}</span>
+									<span :class="$style.modelMetaChipVal">{{ formatTokenCountCompact(m.maxOutputTokensPerCall) }}</span>
+								</span>
+								<span
+									v-if="m.billingMode === 'usage'"
+									:class="[$style.modelMetaChip, $style.modelMetaChipInteractive]"
+									:title="i18n.ts._agents.billingUsageDetailTooltip"
+									role="listitem"
+									tabindex="0"
+									@click.stop="openUsagePricingMenu(m, $event)"
+									@keydown.enter.stop="openUsagePricingMenu(m, $event)"
+								>
+									<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+									<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValAccent]">{{ i18n.ts._agents.billingUsageLabel }}</span>
+									<i class="ti ti-chevron-down" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+								</span>
+								<span
+									v-else
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.modelCostPerCall"
+									role="listitem"
+								>
+									<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+									<span
+										:class="[
+											$style.modelMetaChipVal,
+											typeof m.costPerCall === 'number' && m.costPerCall === 0
+												? $style.modelMetaChipValHighlight
+												: '',
+										]"
+									>{{ formatModelCostPerCall(m.costPerCall) }}</span>
+								</span>
+								<span
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.successRate1h"
+									role="listitem"
+								>
+									<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+									<template v-if="successRates[m.id] && successRates[m.id].total > 0">
+										<!-- 动态类名必须写成 $style 字面量引用：生产构建的 unwind 插件只静态替换模板中的 $style.xxx，useCssModule() 在产线拿不到 __cssModules 会返回空对象 -->
+										<span
+											:class="[
+												$style.modelMetaChipVal,
+												$style.modelMetaChipValLong,
+												{
+													successRateHigh: $style.successRateHigh,
+													successRateMedium: $style.successRateMedium,
+													successRateLow: $style.successRateLow,
+												}[getSuccessRateClass(successRates[m.id].success, successRates[m.id].total)],
+											]"
+										>
+											{{ getSuccessRatePercentage(successRates[m.id].success, successRates[m.id].total) }}% ({{ successRates[m.id].success }}/{{ successRates[m.id].total }})
+										</span>
+									</template>
+									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+								</span>
+								<span v-if="freeQuota[m.id] && freeQuota[m.id].total > 0" :class="$style.modelMetaChip" role="listitem">
+									<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelChipFreeQuota }}</span>
+									<span :class="$style.modelMetaChipVal">{{ i18n.ts._agents.byokFreeQuotaUsed }} {{ freeQuota[m.id].used }}/{{ freeQuota[m.id].total }}</span>
+								</span>
+							</div>
+						</div>
+						<div v-if="m.userModel != null" :class="$style.cardActions">
 							<MkSwitch
 								:modelValue="m.userModel.enabled"
 								:noBody="true"
 								:title="i18n.ts._agents.byokToggle"
 								@update:modelValue="toggleModelEnabled(m.userModel, $event)"
 							/>
-							<span>{{ m.userModel.enabled ? '已启用' : i18n.ts._agents.byokDisabled }}</span>
-						</span>
-						<button type="button" class="_button" :class="$style.iconBtn" :title="i18n.ts._agents.edit" :aria-label="i18n.ts._agents.edit" @click="openEditModel(m.userModel)">
-							<i class="ti ti-pencil"></i>
-						</button>
-						<button type="button" class="_button" :class="[$style.iconBtn, $style.iconDanger]" :title="i18n.ts._agents.byokDelete" :aria-label="i18n.ts._agents.byokDelete" @click="deleteModel(m.userModel)">
-							<i class="ti ti-trash"></i>
-						</button>
-					</template>
-				</XModelCard>
+							<button type="button" class="_button" :class="$style.iconBtn" :title="i18n.ts._agents.edit" @click="openEditModel(m.userModel)">
+								<i class="ti ti-pencil"></i>
+							</button>
+							<button type="button" class="_button" :class="[$style.iconBtn, $style.iconDanger]" :title="i18n.ts._agents.byokDelete" @click="deleteModel(m.userModel)">
+								<i class="ti ti-trash"></i>
+							</button>
+						</div>
+					</div>
+				</div>
 			</div>
 
 			<!-- 自定义模型为空时的引导（自定义模型均归入「其他」分组） -->
@@ -106,49 +200,140 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ i18n.ts._agents.byokNoModels }}</span>
 				<span :class="$style.emptyHint">{{ i18n.ts._agents.byokCustomHint }}</span>
 			</button>
-		</section>
+		</div>
 
-		<!-- 绘图模型 -->
-		<section :class="$style.section">
-			<header :class="$style.sectionHead">
-				<i class="ti ti-photo" :class="$style.sectionIcon" aria-hidden="true"></i>
-				<h3 :class="$style.sectionTitle">绘图模型</h3>
-				<span :class="$style.sectionCount">{{ imageModels.length }}</span>
-				<span :class="$style.sectionSpacer"></span>
-				<button type="button" class="_button" :class="$style.reportBtn" aria-label="上报异常" @click="openReportDialog">
-					<i class="ti ti-flag"></i><span :class="$style.reportText">上报异常</span>
-				</button>
-			</header>
-			<MkInfo v-if="imageModels.length === 0">管理员尚未配置可用的绘图模型。</MkInfo>
-			<div v-else :class="$style.cardGrid">
-				<XModelCard
-					v-for="m in imageModels"
-					:key="m.id"
-					:name="m.name"
-					:description="m.description"
-					:badges="m.supportsReferenceImage ? [{ text: i18n.ts._agents.imageModelReferenceImage, tone: 'accent' }] : []"
-					:stats="imageStats(m)"
-				/>
+		<!-- 绘图模型分区（卡片信息对齐智能体对话界面的生图 tab） -->
+		<div :class="$style.sectionHead">
+			<i class="ti ti-photo" :class="$style.sectionIcon" aria-hidden="true"></i>
+			<span :class="$style.sectionTitle">绘图模型</span>
+			<span :class="$style.sectionCount">{{ imageModels.length }}</span>
+			<span :class="$style.sectionLine" aria-hidden="true"></span>
+			<MkButton rounded small :class="$style.sectionAction" @click="openReportDialog">
+				<i class="ti ti-flag"></i> 上报异常
+			</MkButton>
+		</div>
+		<MkInfo v-if="imageModels.length === 0">管理员还没有配置可用的生图模型。</MkInfo>
+		<div v-else :class="$style.selectCardList">
+			<div
+				v-for="m in imageModels"
+				:key="m.id"
+				v-panel
+				:class="$style.selectCard"
+			>
+				<div :class="$style.selectCardMain">
+					<div :class="$style.selectCardHead">
+						<div :class="$style.selectCardTitleWrap">
+							<div :class="$style.selectCardTitle">{{ m.name }}</div>
+							<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+							<div :class="$style.modelMetaChips" role="list">
+								<span
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.modelCostPerCall"
+									role="listitem"
+								>
+									<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+									<span
+										:class="[
+											$style.modelMetaChipVal,
+											typeof m.costPerCall === 'number' && m.costPerCall === 0
+												? $style.modelMetaChipValHighlight
+												: '',
+										]"
+									>{{ formatModelCostPerCall(m.costPerCall) }}</span>
+								</span>
+								<span
+									:class="$style.modelMetaChip"
+									:title="i18n.ts._agents.successRate1h"
+									role="listitem"
+								>
+									<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+									<template v-if="successRates[m.id] && successRates[m.id].total > 0">
+										<!-- 动态类名必须写成 $style 字面量引用：生产构建的 unwind 插件只静态替换模板中的 $style.xxx，useCssModule() 在产线拿不到 __cssModules 会返回空对象 -->
+										<span
+											:class="[
+												$style.modelMetaChipVal,
+												$style.modelMetaChipValLong,
+												{
+													successRateHigh: $style.successRateHigh,
+													successRateMedium: $style.successRateMedium,
+													successRateLow: $style.successRateLow,
+												}[getSuccessRateClass(successRates[m.id].success, successRates[m.id].total)],
+											]"
+										>
+											{{ getSuccessRatePercentage(successRates[m.id].success, successRates[m.id].total) }}% ({{ successRates[m.id].success }}/{{ successRates[m.id].total }})
+										</span>
+									</template>
+									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+								</span>
+								<span v-if="m.supportsReferenceImage" :class="$style.modelMetaChip" role="listitem">
+									<i class="ti ti-photo" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipVal">{{ i18n.ts._agents.imageModelReferenceImage }}</span>
+								</span>
+								<span v-if="(m.freeQuotaTotal ?? 0) > 0" :class="$style.modelMetaChip" role="listitem">
+									<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelChipFreeQuota }}</span>
+									<span :class="$style.modelMetaChipVal">{{ i18n.ts._agents.byokFreeQuotaUsed }} {{ m.freeQuotaUsed ?? 0 }}/{{ m.freeQuotaTotal }}</span>
+								</span>
+							</div>
+						</div>
+					</div>
+				</div>
 			</div>
-		</section>
+		</div>
 
-		<!-- 识图模型：用户在会话「模型」页签内为会话选用，此处仅作总览 -->
-		<section v-if="visionModels.length > 0" :class="$style.section">
-			<header :class="$style.sectionHead">
-				<i class="ti ti-eye" :class="$style.sectionIcon" aria-hidden="true"></i>
-				<h3 :class="$style.sectionTitle">识图模型</h3>
-				<span :class="$style.sectionCount">{{ visionModels.length }}</span>
-			</header>
-			<div :class="$style.cardGrid">
-				<XModelCard
-					v-for="m in visionModels"
-					:key="m.id"
-					:name="m.name"
-					:description="m.description ?? null"
-					:stats="visionStats(m)"
-				/>
+		<!-- 识图模型分区：用户在智能体会话「模型」tab 里为会话选用，这里只做总览 -->
+		<div v-if="visionModels.length > 0" :class="$style.sectionHead">
+			<i class="ti ti-eye" :class="$style.sectionIcon" aria-hidden="true"></i>
+			<span :class="$style.sectionTitle">识图模型</span>
+			<span :class="$style.sectionCount">{{ visionModels.length }}</span>
+			<span :class="$style.sectionLine" aria-hidden="true"></span>
+		</div>
+		<div v-if="visionModels.length > 0" :class="$style.selectCardList">
+			<div
+				v-for="m in visionModels"
+				:key="m.id"
+				v-panel
+				:class="$style.selectCard"
+			>
+				<div :class="$style.selectCardMain">
+					<div :class="$style.selectCardHead">
+						<div :class="$style.selectCardTitleWrap">
+							<div :class="$style.selectCardTitle">{{ m.name }}</div>
+							<p v-if="m.description" :class="$style.modelDescClamp">{{ m.description }}</p>
+							<div :class="$style.modelMetaChips" role="list">
+								<span :class="$style.modelMetaChip" :title="i18n.ts._agents.modelCostPerCall" role="listitem">
+									<i class="ti ti-coin" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelCost }}</span>
+									<span :class="[$style.modelMetaChipVal, m.costPerCall === 0 ? $style.modelMetaChipValHighlight : '']">{{ formatModelCostPerCall(m.costPerCall) }}</span>
+								</span>
+								<span :class="$style.modelMetaChip" :title="i18n.ts._agents.successRate1h" role="listitem">
+									<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
+									<template v-if="successRates[m.id] && successRates[m.id].total > 0">
+										<span
+											:class="[
+												$style.modelMetaChipVal,
+												$style.modelMetaChipValLong,
+												{
+													successRateHigh: $style.successRateHigh,
+													successRateMedium: $style.successRateMedium,
+													successRateLow: $style.successRateLow,
+												}[getSuccessRateClass(successRates[m.id].success, successRates[m.id].total)],
+											]"
+										>
+											{{ getSuccessRatePercentage(successRates[m.id].success, successRates[m.id].total) }}% ({{ successRates[m.id].success }}/{{ successRates[m.id].total }})
+										</span>
+									</template>
+									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+								</span>
+							</div>
+						</div>
+					</div>
+				</div>
 			</div>
-		</section>
+		</div>
 	</template>
 </div>
 </template>
@@ -160,7 +345,6 @@ import MkInfo from '@/components/MkInfo.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkNumber from '@/components/MkNumber.vue';
-import XModelCard from './model-card.vue';
 import MkByokModelDialog from './byok-model-dialog.vue';
 import MkByokProviderDialog from './byok-provider-dialog.vue';
 import MkModelReportDialog from './model-report-dialog.vue';
@@ -171,7 +355,6 @@ import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { AgentsByokModelsListResponse } from 'misskey-js/entities.js';
-import type { ModelCardBadge, ModelCardStat } from './model-card.vue';
 
 const router = useRouter();
 
@@ -376,76 +559,6 @@ function getSuccessRateClass(success: number, total: number): string {
 	return 'successRateLow';
 }
 
-function badgesOf(m: ModelRow): ModelCardBadge[] {
-	const list: ModelCardBadge[] = [];
-	if (m.isUserModel) list.push({ text: i18n.ts._agents.byokCustomBadge, tone: 'accent' });
-	const provider = providerNameOfRow(m);
-	if (provider) list.push({ text: provider });
-	if (m.userModel != null && !m.userModel.enabled) list.push({ text: i18n.ts._agents.byokDisabled, tone: 'warn' });
-	return list;
-}
-
-function successRateStat(modelId: string): ModelCardStat {
-	const r = successRates.value[modelId];
-	const base = { key: 'success', icon: 'ti ti-chart-line', label: i18n.ts._agents.modelRowLabelSuccess1h, title: i18n.ts._agents.successRate1h };
-	if (!r || r.total <= 0) return { ...base, value: '—', tone: 'muted' };
-	const cls = getSuccessRateClass(r.success, r.total);
-	return {
-		...base,
-		value: `${getSuccessRatePercentage(r.success, r.total)}%`,
-		sub: `${r.success}/${r.total}`,
-		tone: cls === 'successRateHigh' ? 'high' : cls === 'successRateMedium' ? 'medium' : 'low',
-	};
-}
-
-function costStat(costPerCall: unknown): ModelCardStat {
-	const n = typeof costPerCall === 'number' ? costPerCall : Number(costPerCall);
-	return {
-		key: 'cost',
-		icon: 'ti ti-coin',
-		label: i18n.ts._agents.modelRowLabelCost,
-		title: i18n.ts._agents.modelCostPerCall,
-		value: formatModelCostPerCall(costPerCall),
-		tone: Number.isFinite(n) && n === 0 ? 'free' : undefined,
-	};
-}
-
-function freeQuotaStat(used: number, total: number): ModelCardStat {
-	return {
-		key: 'quota',
-		icon: 'ti ti-gift',
-		label: i18n.ts._agents.modelChipFreeQuota,
-		value: `${used}/${total}`,
-		sub: i18n.ts._agents.byokFreeQuotaUsed,
-	};
-}
-
-function chatStats(m: ModelRow): ModelCardStat[] {
-	const list: ModelCardStat[] = [
-		{ key: 'context', icon: 'ti ti-stack-2', label: i18n.ts._agents.modelRowLabelContext, title: i18n.ts._agents.maxContextTokens, value: formatTokenCountCompact(m.maxContextTokens) },
-		{ key: 'output', icon: 'ti ti-message-2', label: i18n.ts._agents.modelRowLabelOutput, title: i18n.ts._agents.maxOutputTokens, value: formatTokenCountCompact(m.maxOutputTokensPerCall) },
-	];
-	if (m.billingMode === 'usage') {
-		list.push({ key: 'cost', icon: 'ti ti-coin', label: i18n.ts._agents.modelRowLabelCost, title: i18n.ts._agents.billingUsageDetailTooltip, value: i18n.ts._agents.billingUsageLabel, tone: 'accent', interactive: true });
-	} else {
-		list.push(costStat(m.costPerCall));
-	}
-	list.push(successRateStat(m.id));
-	const q = freeQuota.value[m.id];
-	if (q && q.total > 0) list.push(freeQuotaStat(q.used, q.total));
-	return list;
-}
-
-function imageStats(m: AgentImageModel): ModelCardStat[] {
-	const list: ModelCardStat[] = [costStat(m.costPerCall), successRateStat(m.id)];
-	if ((m.freeQuotaTotal ?? 0) > 0) list.push(freeQuotaStat(m.freeQuotaUsed ?? 0, m.freeQuotaTotal ?? 0));
-	return list;
-}
-
-function visionStats(m: AgentVisionModel): ModelCardStat[] {
-	return [costStat(m.costPerCall), successRateStat(m.id)];
-}
-
 /** 高峰时段判定（仅展示提示用，与后端结算口径一致：北京时间 9:00～12:00、14:00～18:00） */
 function isBeijingPeakTimeNow(): boolean {
 	const h = (new Date().getUTCHours() + 8) % 24;
@@ -622,173 +735,153 @@ onMounted(loadAll);
 <style lang="scss" module>
 .page {
 	--MI_SPACER-w: 100%;
-	--gap: 12px;
 }
 
-/* 概览：自适应列数，窄屏两列 */
-.overview {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-	gap: 10px;
+/* 顶部用户信息摘要卡（对齐聊天界面模型 tab 的 hero 设计） */
+.hero {
+	padding: 0.9em 1.05em;
+	border-radius: 12px;
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-accent) 16%, var(--MI_THEME-divider));
+	background: linear-gradient(145deg, color-mix(in srgb, var(--MI_THEME-accent) 11%, var(--MI_THEME-panel)), var(--MI_THEME-panel));
+	box-shadow: 0 1px 2px color-mix(in srgb, var(--MI_THEME-fg) 3%, transparent);
 }
 
-.overviewItem {
-	position: relative;
+.heroCompact {
+	padding: 0.6em 0.85em;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 7%, var(--MI_THEME-panel));
+}
+
+.heroSummary {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 4px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5em 1.15em;
 	min-width: 0;
-	padding: 12px 14px;
-	border-radius: var(--MI-radius);
-	border: solid 1px var(--MI_THEME-divider);
-	color: inherit;
-	text-align: start;
 }
 
-.overviewLink {
-	transition: border-color 0.15s ease;
+.heroItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+	font-size: 0.88em;
+	min-width: 0;
+}
+
+.heroItemLink {
+	border-radius: 8px;
+	padding: 0.15em 0.35em;
+	margin: -0.15em -0.35em;
+	transition: background 0.15s ease;
 
 	&:hover {
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+		background: color-mix(in srgb, var(--MI_THEME-accent) 10%, transparent);
 	}
 }
 
-.overviewLabel {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font-size: 0.8em;
-	opacity: 0.7;
-	white-space: nowrap;
-}
-
-.overviewValue {
-	font-size: 1.3em;
-	font-weight: 700;
-	line-height: 1.2;
-	color: var(--MI_THEME-accent);
-	font-variant-numeric: tabular-nums;
-}
-
-.overviewArrow {
-	position: absolute;
-	top: 12px;
-	right: 12px;
-	font-size: 0.9em;
+.heroItemLinkIcon {
+	font-size: 0.85em;
 	opacity: 0.45;
 }
 
-.overviewInfo {
-	position: absolute;
-	top: 4px;
-	right: 4px;
+.heroLabel {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	opacity: 0.55;
+	gap: 0.3em;
+	opacity: 0.85;
+
+	> i {
+		opacity: 0.6;
+	}
+}
+
+.heroValue {
+	font-weight: 700;
+	color: var(--MI_THEME-accent);
+}
+
+.infoBtn {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px;
+	opacity: 0.5;
+	transition: opacity 0.15s ease;
 
 	&:hover {
 		opacity: 1;
 	}
 }
 
-.section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--gap);
-	min-width: 0;
-}
-
+/* 分区标题：图标 + 标题 + 数量徽标 + 延伸分隔线 */
 .sectionHead {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 0.5em;
+	padding: 0 0.15em;
 	min-width: 0;
 }
 
 .sectionIcon {
+	font-size: 1.05em;
 	color: var(--MI_THEME-accent);
+	opacity: 0.9;
 }
 
 .sectionTitle {
-	margin: 0;
-	font-size: 1.05em;
+	font-size: 1.02em;
 	font-weight: 700;
 	white-space: nowrap;
 }
 
 .sectionCount {
-	padding: 1px 9px;
+	padding: 0.05em 0.6em;
 	border-radius: 999px;
 	font-size: 0.78em;
 	font-weight: 700;
+	line-height: 1.55;
 	background: color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel));
 	color: var(--MI_THEME-accent);
 }
 
-.sectionSpacer {
+.sectionLine {
 	flex: 1;
+	height: 1px;
+	background: var(--MI_THEME-divider);
 }
 
-.reportBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 5px;
-	min-width: 36px;
-	min-height: 36px;
-	padding: 0 12px;
-	border-radius: 999px;
-	border: solid 1px var(--MI_THEME-divider);
-	font-size: 0.85em;
-	white-space: nowrap;
-	opacity: 0.85;
-
-	&:hover {
-		opacity: 1;
-		border-color: var(--MI_THEME-accent);
-		color: var(--MI_THEME-accent);
-	}
-}
-
-/* 分组筛选：单行横向滚动，不换行 */
-.toolbar {
-	display: flex;
-	align-items: center;
-	gap: 8px 12px;
-	min-width: 0;
-}
-
-.groupTabs {
-	display: flex;
-	flex: 1;
-	gap: 6px;
-	min-width: 0;
-	overflow-x: auto;
-	scrollbar-width: none;
-	-webkit-overflow-scrolling: touch;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
-}
-
-.groupTab {
-	display: inline-flex;
+.sectionAction {
 	flex-shrink: 0;
+}
+
+/* 分组筛选行：pills 在左，主操作按钮在右 */
+.tabsRow {
+	display: flex;
 	align-items: center;
-	gap: 6px;
-	min-height: 36px;
-	padding: 0 14px;
+	gap: 0.5em 0.75em;
+	flex-wrap: wrap;
+}
+
+.tabsAction {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+/* 分组筛选导航：全部 / 各分组 / 其他 */
+.modelGroupTabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4em;
+}
+
+.modelGroupTab {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45em;
+	padding: 0.32em 0.8em;
 	border-radius: 999px;
 	border: solid 1px var(--MI_THEME-divider);
 	background: var(--MI_THEME-panel);
 	color: var(--MI_THEME-fg);
 	font-size: 0.9em;
-	white-space: nowrap;
 	cursor: pointer;
 	transition: border-color 0.15s, background 0.15s;
 
@@ -797,51 +890,252 @@ onMounted(loadAll);
 	}
 }
 
-.groupTabActive {
+.modelGroupTabActive {
 	border-color: var(--MI_THEME-accent);
 	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
 	color: var(--MI_THEME-accent);
 	font-weight: 600;
 }
 
-.groupTabCount {
+.modelGroupTabLabel {
+	white-space: nowrap;
+}
+
+.modelGroupTabCount {
+	padding: 0 0.45em;
+	border-radius: 999px;
 	font-size: 0.82em;
-	opacity: 0.7;
+	line-height: 1.5;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 12%, transparent);
+	opacity: 0.75;
 }
 
-.addBtn {
-	flex-shrink: 0;
-}
-
-/* 卡片网格：宽屏多列，窄屏单列 */
-.cardGrid {
+/* 模型卡片列表（对齐聊天界面模型 tab 的卡片设计） */
+.selectCardList {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-	gap: var(--gap);
+	/* 防止子项 min-content 把轨道撑出容器（窄屏下内容异常时也不允许横向溢出） */
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+	gap: 0.75em;
+}
+
+.selectCard {
+	min-width: 0;
+	border: solid 1px var(--MI_THEME-divider);
+	border-radius: calc(var(--MI-radius) * 0.92);
+	background: linear-gradient(155deg, color-mix(in srgb, var(--MI_THEME-panel) 88%, transparent), var(--MI_THEME-panel));
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 35%, var(--MI_THEME-divider));
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+	}
+}
+
+.cardDisabled {
+	opacity: 0.65;
+}
+
+.selectCardMain {
+	padding: 0.65em 0.85em;
+	display: flex;
+	flex-direction: column;
+	gap: 0.35em;
 	min-width: 0;
 }
 
-.toggleLabel {
-	display: inline-flex;
+.selectCardHead {
+	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin-right: auto;
-	font-size: 0.85em;
-	opacity: 0.85;
+	justify-content: space-between;
+	gap: 0.75em;
 }
 
-.iconBtn {
+.selectCardTitleWrap {
+	min-width: 0;
+	flex: 1;
+}
+
+.selectCardTitle {
+	font-size: 0.95em;
+	font-weight: 700;
+	line-height: 1.25;
+	word-break: break-word;
+}
+
+.byokBadge {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 36px;
-	height: 36px;
+	height: 20px;
+	padding: 0 8px;
+	margin-left: 6px;
+	border-radius: 999px;
+	font-size: 0.74em;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: middle;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-accent);
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-accent) 34%, var(--MI_THEME-divider));
+}
+
+.providerBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 20px;
+	padding: 0 8px;
+	margin-left: 6px;
+	border-radius: 999px;
+	font-size: 0.74em;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: middle;
+	white-space: nowrap;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 7%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fg);
+	border: solid 1px var(--MI_THEME-divider);
+}
+
+.disabledBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 20px;
+	padding: 0 8px;
+	margin-left: 6px;
+	border-radius: 999px;
+	font-size: 0.74em;
+	font-weight: 700;
+	line-height: 1;
+	vertical-align: middle;
+	white-space: nowrap;
+	background: color-mix(in srgb, var(--MI_THEME-warn) 14%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-warn);
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-warn) 34%, var(--MI_THEME-divider));
+}
+
+.modelDescClamp {
+	margin: 0;
+	padding-top: 0.2em;
+	font-size: 0.82em;
+	line-height: 1.4;
+	opacity: 0.78;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+
+.modelMonoSub {
+	padding-top: 0.2em;
+	font-size: 0.78em;
+	font-family: monospace;
+	color: var(--MI_THEME-fgTransparentWeak);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modelMetaChips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 0.4em 0.45em;
+	margin-top: 0.45em;
+	font-size: 0.78em;
+	line-height: 1.25;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.modelMetaChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.32em 0.4em;
+	min-height: 1.85em;
+	padding: 0.28em 0.55em 0.28em 0.42em;
 	border-radius: 8px;
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-divider) 85%, var(--MI_THEME-accent) 4%);
+	background: color-mix(in srgb, var(--MI_THEME-bg) 38%, var(--MI_THEME-panel));
+	box-shadow: 0 1px 0 color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+}
+
+.modelMetaChipIcon {
+	font-size: 0.95em;
+	opacity: 0.48;
+	flex-shrink: 0;
+	line-height: 1;
+}
+
+.modelMetaChipKicker {
+	font-weight: 600;
+	opacity: 0.58;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.modelMetaChipVal {
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.modelMetaChipValHighlight {
+	color: color-mix(in srgb, var(--MI_THEME-success, #22c55e) 88%, var(--MI_THEME-fg) 12%);
+}
+
+.modelMetaChipValAccent {
+	color: var(--MI_THEME-accent);
+}
+
+.modelMetaChipInteractive {
+	cursor: pointer;
+}
+
+.modelMetaChipInteractive:hover {
+	opacity: 0.8;
+}
+
+.modelMetaChipValMuted {
+	font-weight: 600;
+	opacity: 0.52;
+	white-space: normal;
+}
+
+.modelMetaChipValLong {
+	text-align: end;
+	line-height: 1.25;
+	max-width: min(12.5em, 100%);
+	white-space: normal;
+	word-break: break-word;
+}
+
+.successRateHigh {
+	color: var(--MI_THEME-success, #84cc16);
+}
+
+.successRateMedium {
+	color: var(--MI_THEME-warn, #f59e0b);
+}
+
+.successRateLow {
+	color: var(--MI_THEME-error, #ef4444);
+}
+
+.cardActions {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.iconBtn {
 	opacity: 0.75;
+	padding: 6px;
 
 	&:hover {
 		opacity: 1;
-		background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
 	}
 }
 
@@ -874,33 +1168,9 @@ onMounted(loadAll);
 }
 
 .emptyHint {
-	max-width: 32em;
 	font-size: 0.82em;
 	line-height: 1.5;
 	opacity: 0.7;
-	text-align: center;
-}
-
-@media (max-width: 500px) {
-	.overviewLink {
-		grid-column: 1 / -1;
-	}
-
-	.toolbar {
-		flex-direction: column;
-		align-items: stretch;
-	}
-
-	.addBtn {
-		width: 100%;
-	}
-
-	.reportText {
-		display: none;
-	}
-
-	.reportBtn {
-		padding: 0;
-	}
+	max-width: 32em;
 }
 </style>
