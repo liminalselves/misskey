@@ -877,6 +877,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</MkFolder>
 
+			<template v-if="activeLeaf === 'knowledge'">
+				<MkFolder :defaultOpen="true">
+					<template #icon><i class="ti ti-database-search"></i></template>
+					<template #label>知识源</template>
+					<div class="_gaps">
+						<MkInfo>角色作者可为角色接入外部检索服务（MCP 服务器）。每轮回复前，系统将最近几条消息发送至该服务进行检索，检索结果仅作为本轮背景资料提供给模型，不会保存到会话记录。检索失败或超时时直接跳过，不影响正常回复。</MkInfo>
+						<MkSwitch v-model="form.state.agentKnowledgeEnabled">
+							<template #label>启用知识源</template>
+							<template #caption>关闭后，所有角色均不再检索，作者的配置保留。</template>
+						</MkSwitch>
+						<MkInput v-model="form.state.agentKnowledgeTimeoutMs" type="text" data-settings-anchor="knowledge-timeout">
+							<template #label>检索超时（毫秒）</template>
+							<template #caption>500–15000。超时后本轮不使用知识源，回复照常生成。</template>
+						</MkInput>
+					</div>
+				</MkFolder>
+				<XKnowledgePanel/>
+			</template>
+
 			<MkFolder v-if="activeLeaf === 'vision'" :defaultOpen="true">
 				<template #icon><i class="ti ti-eye"></i></template>
 				<template #label>{{ i18n.ts._agents.adminVisionTitle }}</template>
@@ -1102,6 +1121,7 @@ import XCheckinPanel from './agents-settings-checkin.vue';
 import XCreditsPanel from './agents-settings-credits.vue';
 import XCreditGrants from './agents-settings-credit-grants.vue';
 import XMigrationPanel from './agents-settings-migration.vue';
+import XKnowledgePanel from './agents-settings-knowledge.vue';
 import type { RedeemCodeRow } from './agents-settings-credits.vue';
 import type { MigrationLogRow } from './agents-settings-migration.vue';
 import { SettingsValidationError, dirtyLeaves, dirtySections, groupOfLeaf, leafDef, resolveLeaf, saveSectionHomeLeaf, saveSectionLabels, settingsGroups } from './agents-settings-sections.js';
@@ -1603,6 +1623,8 @@ const initialFormState = {
 	agentEmojiPromptMaxCount: String(numFromMeta(meta.agentEmojiPromptMaxCount, 200)),
 	agentPerformanceEnabled: meta.agentPerformanceEnabled !== false,
 	agentPerformanceSystemPrompt: typeof meta.agentPerformanceSystemPrompt === 'string' ? meta.agentPerformanceSystemPrompt : '',
+	agentKnowledgeEnabled: meta.agentKnowledgeEnabled === true,
+	agentKnowledgeTimeoutMs: String(numFromMeta(meta.agentKnowledgeTimeoutMs, 3000)),
 	agentImageCostPerCall: typeof meta.agentImageCostPerCall === 'number' ? String(meta.agentImageCostPerCall) : '0',
 	agentImageTokenMinPoints: String(numFromMeta(meta.agentImageTokenMinPoints, 1)),
 	agentImageTokenBalanceTtlSeconds: String(numFromMeta(meta.agentImageTokenBalanceTtlSeconds, 300)),
@@ -2089,6 +2111,10 @@ function buildSectionPayload(section: SaveSection, state: FormState): Record<str
 		case 'pet': return {
 			agentPerformanceEnabled: state.agentPerformanceEnabled === true,
 			agentPerformanceSystemPrompt: state.agentPerformanceSystemPrompt.trim() === '' ? null : state.agentPerformanceSystemPrompt,
+		};
+		case 'knowledge': return {
+			agentKnowledgeEnabled: state.agentKnowledgeEnabled === true,
+			agentKnowledgeTimeoutMs: intField('knowledge', state.agentKnowledgeTimeoutMs, 500, 15000, '检索超时', 'knowledge-timeout'),
 		};
 		case 'credits': return {
 			agentRedeemPurchaseUrl: nullIfBlank(state.agentRedeemPurchaseUrl),

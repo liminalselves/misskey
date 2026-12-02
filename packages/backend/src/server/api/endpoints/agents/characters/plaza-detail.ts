@@ -11,6 +11,8 @@ import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { AgentService } from '@/core/AgentService.js';
 import { AgentPlazaReviewService } from '@/core/AgentPlazaReviewService.js';
+import { AgentKnowledgeService } from '@/core/AgentKnowledgeService.js';
+import { MetaService } from '@/core/MetaService.js';
 import { batchCommunityAssistantReplyCountByCharacterIds } from '@/core/agent-plaza-display-stats.js';
 
 export const meta = {
@@ -29,6 +31,7 @@ export const meta = {
 			avatarFileId: { type: 'string', format: 'misskey:id', nullable: true },
 			publishedVersion: { type: 'integer', nullable: true, optional: true },
 			promptOpenSourced: { type: 'boolean' },
+			usesExternalKnowledge: { type: 'boolean' },
 			openSourcePrompt: {
 				type: 'object',
 				nullable: true,
@@ -134,6 +137,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private agentService: AgentService,
 		private agentPlazaReviewService: AgentPlazaReviewService,
+		private agentKnowledgeService: AgentKnowledgeService,
+		private metaService: MetaService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -146,11 +151,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			const d = this.agentService.characterPlazaDisplayFields(row);
 			const promptStats = this.agentPlazaReviewService.characterPromptStatsFromRow(row);
-			const [conversationCount, aiReplyMap, rating, mine] = await Promise.all([
+			const [conversationCount, aiReplyMap, rating, mine, usesExternalKnowledge] = await Promise.all([
 				this.agentSessionsRepository.count({ where: { characterId: row.id, sessionKind: 'community' } }),
 				batchCommunityAssistantReplyCountByCharacterIds(this.agentMessagesRepository, [row.id]),
 				this.agentPlazaReviewService.getRatingAggregate({ characterId: ps.characterId }),
 				this.agentPlazaReviewService.findMyReview(me.id, { characterId: ps.characterId }),
+				this.metaService.fetch().then(instance => this.agentKnowledgeService.resolveActiveSource(instance, row.id)).then(x => x != null),
 			]);
 			const aiReplyCount = aiReplyMap.get(row.id) ?? 0;
 			let openSourcePrompt: {
@@ -192,6 +198,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				avatarFileId: d.avatarFileId,
 				...(row.publishedVersion != null ? { publishedVersion: row.publishedVersion } : {}),
 				promptOpenSourced: row.promptOpenSourced === true,
+				usesExternalKnowledge,
 				...(openSourcePrompt ? { openSourcePrompt } : {}),
 				createdAt: row.createdAt.toISOString(),
 				updatedAt: row.updatedAt.toISOString(),

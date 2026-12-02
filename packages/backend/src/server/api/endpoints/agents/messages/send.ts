@@ -18,6 +18,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import {
+	AGENT_KNOWLEDGE_SYSTEM_PROTOCOL,
 	AgentService,
 	escapeAgentXmlText,
 	normalizeAgentLlmTurns,
@@ -29,6 +30,7 @@ import { AgentCompressionMemoryService, AGENT_OVERVIEW_SCAN_LIMIT } from '@/core
 import { AgentTokenService } from '@/core/AgentTokenService.js';
 import { AgentImageService } from '@/core/AgentImageService.js';
 import { AgentVisionService } from '@/core/AgentVisionService.js';
+import { AgentKnowledgeService } from '@/core/AgentKnowledgeService.js';
 import { AgentStickerService, type AgentStickerReplyContext } from '@/core/AgentStickerService.js';
 import { AgentExternalAuditService } from '@/core/AgentExternalAuditService.js';
 import { AgentProactiveScheduleService } from '@/core/AgentProactiveScheduleService.js';
@@ -148,6 +150,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	private agentCompressionMemoryService: AgentCompressionMemoryService,
 	private agentImageService: AgentImageService,
 	private agentVisionService: AgentVisionService,
+	private agentKnowledgeService: AgentKnowledgeService,
 	private agentStickerService: AgentStickerService,
 	private agentExternalAuditService: AgentExternalAuditService,
 	private agentProactiveScheduleService: AgentProactiveScheduleService,
@@ -397,6 +400,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					usageKind: 'chat',
 				});
 
+				// 外部知识源检索与提示词组装并行；结果只进本轮 runtime-directive，不入库
+				const knowledgePromise = this.agentKnowledgeService.retrieveForSession({
+					instance: instanceMeta,
+					character,
+					sessionId: session.id,
+					excludeMessageIds: [userMsg.id],
+					extraUserText: [userMsg.imageRecognitionDescription ?? '', userText].filter(t => t.trim().length > 0).join('\n'),
+					signal: abortController.signal,
+				});
 				const longMemProvider = this.agentCompressionMemoryService.resolveEffectiveProvider(
 					session.agentLongMemoryProvider,
 					instanceMeta,
@@ -426,12 +438,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					);
 					const stripAssistantStickersForLlm = (text: string) => this.agentStickerService.stripBlockedTokensForLlm(text, stickerFilter, 'assistant');
 				const activeImageModel = this.agentImageService.resolveImageModel(instanceMeta, session.agentImageModelId);
+				const knowledge = await knowledgePromise;
 				let systemSuffix = stickerBlocks.block;
+				if (knowledge.active) systemSuffix += `\n${AGENT_KNOWLEDGE_SYSTEM_PROTOCOL}`;
 				if (session.scheduledProactiveEnabled) systemSuffix += `\n${this.agentProactiveScheduleService.systemPromptBlock}`;
 				if (activeImageModel != null) systemSuffix += `\n\n<agent_image_generation_protocol>\n${AGENT_IMAGE_WORLD_PROMPT}\n</agent_image_generation_protocol>`;
 				if (performance != null) systemSuffix += `\n\n${buildPerformanceSystemBlock(performance, instanceMeta.agentPerformanceSystemPrompt)}`;
 				const scheduledDirective = await this.agentProactiveScheduleService.prependScheduleContext('', session);
-				const directiveText = this.agentService.buildLatestUserDirectiveBlock(style, selectedWorldbook, activeRules)
+				const directiveText = this.agentService.buildLatestUserDirectiveBlock(style, selectedWorldbook, activeRules, knowledge.items)
 					+ scheduledDirective
 					+ (session.timeAwarenessEnabled === true ? this.agentService.buildCurrentBeijingTimeBlock() : '');
 				const budgets = await this.agentCompressionMemoryService.buildSendPathBudgets({
@@ -511,6 +525,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					style,
 					selectedWorldbook,
 					activeRules,
+					knowledge.items,
 				);
 
 				// 统一中断行为：per_call 和 usage 均直接中断 LLM 请求，按 costPerCall 扣费。

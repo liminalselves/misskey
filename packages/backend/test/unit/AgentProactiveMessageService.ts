@@ -138,6 +138,7 @@ function createHarness(opts: { reply?: string; imageModelEnabled?: boolean; mode
 		usage as never,
 		imageService as never,
 		stickerService as never,
+		{ retrieveForSession: vi.fn(async () => ({ active: false, items: [] })) } as never,
 		{ fetch: vi.fn(async () => ({ agentGlobalSystemPrompt: null })) } as never,
 		{ notifyAgentMessage: vi.fn(async () => undefined), publishSessionMessagesChanged: vi.fn() } as never,
 		{} as never,

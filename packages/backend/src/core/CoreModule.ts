@@ -85,6 +85,7 @@ import { AgentProactiveMessageService } from './AgentProactiveMessageService.js'
 import { AgentMessageNotifyService } from './AgentMessageNotifyService.js';
 import { AgentImageService } from './AgentImageService.js';
 import { AgentVisionService } from './AgentVisionService.js';
+import { AgentKnowledgeService } from './AgentKnowledgeService.js';
 import { AgentStickerService } from './AgentStickerService.js';
 import { AgentExternalAuditService } from './AgentExternalAuditService.js';
 import { AgentCompressionMemoryService } from './AgentCompressionMemoryService.js';
@@ -257,6 +258,7 @@ const $ChannelMutingService: Provider = { provide: 'ChannelMutingService', useEx
 const $AgentService: Provider = { provide: 'AgentService', useExisting: AgentService };
 const $AgentImageService: Provider = { provide: 'AgentImageService', useExisting: AgentImageService };
 const $AgentVisionService: Provider = { provide: 'AgentVisionService', useExisting: AgentVisionService };
+const $AgentKnowledgeService: Provider = { provide: 'AgentKnowledgeService', useExisting: AgentKnowledgeService };
 const $AgentStickerService: Provider = { provide: 'AgentStickerService', useExisting: AgentStickerService };
 const $AgentExternalAuditService: Provider = { provide: 'AgentExternalAuditService', useExisting: AgentExternalAuditService };
 const $AgentPlazaReviewService: Provider = { provide: 'AgentPlazaReviewService', useExisting: AgentPlazaReviewService };
@@ -432,6 +434,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentMessageNotifyService,
 		AgentImageService,
 		AgentVisionService,
+		AgentKnowledgeService,
 		AgentStickerService,
 		AgentExternalAuditService,
 		AgentCompressionMemoryService,
@@ -603,6 +606,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentService,
 		$AgentImageService,
 		$AgentVisionService,
+		$AgentKnowledgeService,
 		$AgentStickerService,
 		$AgentExternalAuditService,
 		$AgentPlazaReviewService,
@@ -776,6 +780,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentMessageNotifyService,
 		AgentImageService,
 		AgentVisionService,
+		AgentKnowledgeService,
 		AgentStickerService,
 		AgentExternalAuditService,
 		AgentCompressionMemoryService,
