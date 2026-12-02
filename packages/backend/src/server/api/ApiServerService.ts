@@ -65,6 +65,9 @@ export class ApiServerService {
 		});
 
 		for (const endpoint of endpoints) {
+			// Test-harness endpoints (reset-db, test) are never routed in production.
+			if (process.env.NODE_ENV === 'production' && endpoint.meta.tags?.includes('non-productive')) continue;
+
 			const ep = {
 				name: endpoint.name,
 				meta: endpoint.meta,
