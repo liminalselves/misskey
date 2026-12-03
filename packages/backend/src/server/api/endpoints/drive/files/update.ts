@@ -90,13 +90,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private driveService: DriveService,
 		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const file = await this.driveFilesRepository.findOneBy({ id: ps.fileId });
 			if (file == null) {
 				throw new ApiError(meta.errors.noSuchFile);
 			}
 
-			if (!await this.roleService.isModerator(me) && (file.userId !== me.id)) {
+			if (!await this.roleService.isModeratorForToken(me, token, 'write:admin:drive') && (file.userId !== me.id)) {
 				throw new ApiError(meta.errors.accessDenied);
 			}
 

@@ -111,6 +111,7 @@ git merge upstream/master
 - migration 手写 SQL（无 generate 脚本），命名 `<13位时间戳>-<PascalCase>.js`，时间戳须大于现有最大；模板见 `migration/1783800000000-AgentModelReports.js`。SQL/实体一致性（含 jsonb DEFAULT、列注释）与按改动类型选择的 CI 验收见 `docs/ci-checklist.md`；存量初始值用 UPDATE 回填或代码层种入（见 `1784000000000` 与 MetaService）。
 - `migrate/revert/check-migrations` 均操作 **dev 实库**；助手不得执行，迁移默认仅静态审查。需要实体对比时，由用户先 migrate 再 check-migrations。
 - 新端点：`endpoints/` 下建文件 + `endpoint-list.ts` 加一行，EndpointsModule 自动注册。
+- 用户级 kind 端点里的「版主可越过属主/成员校验」回退一律用 `roleService.isModeratorForToken(me, token, '<admin scope>')`，不直接用 `isModerator(me)`：应用 token 未授予对应 admin scope 时不继承账户版主身份（2026-12-03 渗透报告：泄漏的版主应用 token 曾借此读任意聊天/网盘）。不传 scope = 应用 token 一律不放行。
 - 时序 id 用 `IdService.gen()`（makePaginationQuery 依赖 aid 时序）；`insertOne` 不自动填 createdAt/updatedAt，须显式给。
 - QueryBuilder 分页禁止 `.take()` 与 `.offset()` 混用：TypeORM `createLimitOffsetExpression` 仅在未设显式 limit/offset 时才把 skip/take 写进 SQL，`.offset()`（含 0）会让 `.take()` 被静默丢弃（翻页退化为全量）。用 `.take()/.skip()` 或 `.limit()/.offset()` 其中一对；深分页流水优先原生 SQL LIMIT/OFFSET（先例 `_billing-logs.ts`）。
 - 会话写入/资源删除、压缩便签、未读重算、额度签到、智能体成就、正则执行、批量贴纸锁及定时维护契约见 `docs/backend-maintenance.md`。

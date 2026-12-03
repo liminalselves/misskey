@@ -101,7 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			let q = this.agentDialogueStylesRepository.createQueryBuilder('s')
 				.where('s.isPublished = true')
-				.select(['s.id', 's.userId', 's.name', 's.body', 's.summary', 's.publishedSnapshot', 's.publishedVersion', 's.createdAt', 's.updatedAt']);
+				.select(['s.id', 's.userId', 's.name', 's.body', 's.summary', 's.publishedSnapshot', 's.publishedVersion', 's.promptOpenSourced', 's.createdAt', 's.updatedAt']);
 
 			if (sort === 'latest') {
 				q = q.orderBy('s.updatedAt', 'DESC').addOrderBy('s.id', 'DESC');
@@ -165,7 +165,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					const pickedRows = await this.agentDialogueStylesRepository.createQueryBuilder('s')
 						.where('s.isPublished = true')
 						.andWhere('s.id IN (:...ids)', { ids: pickedIds })
-						.select(['s.id', 's.userId', 's.name', 's.body', 's.summary', 's.publishedSnapshot', 's.publishedVersion', 's.createdAt', 's.updatedAt'])
+						.select(['s.id', 's.userId', 's.name', 's.body', 's.summary', 's.publishedSnapshot', 's.publishedVersion', 's.promptOpenSourced', 's.createdAt', 's.updatedAt'])
 						.getMany();
 
 					// 按采样顺序输出（洗牌结果即展示顺序）
@@ -205,7 +205,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: r.userId,
 				name: d.name,
 				summary: d.summary,
-				bodyPreview: agentPreviewText(d.body, { maxLength: 200 }),
+				bodyPreview: r.promptOpenSourced === true ? agentPreviewText(d.body, { maxLength: 200 }) : '',
 				createdAt: r.createdAt.toISOString(),
 				updatedAt: r.updatedAt.toISOString(),
 				publishedVersion: r.publishedVersion,
