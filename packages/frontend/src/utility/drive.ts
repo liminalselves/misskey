@@ -108,6 +108,12 @@ export function uploadFile(file: File | Blob, options: {
 							title: i18n.ts.failedToUpload,
 							text: 'AI 生图专用文件夹只能保存智能体生成的图片，不能上传或移入其他图片。',
 						});
+					} else if (res.error?.id === 'b9adda75-abe9-4c6d-bf12-b5575833960d') {
+						os.alert({
+							type: 'error',
+							title: i18n.ts.failedToUpload,
+							text: i18n.ts.cannotUploadBecauseNoSuchFolder,
+						});
 					} else {
 						os.alert({
 							type: 'error',

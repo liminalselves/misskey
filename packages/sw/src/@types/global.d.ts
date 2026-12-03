@@ -16,3 +16,10 @@ declare module '*.webp' {
 	const src: string;
 	export default src;
 }
+
+// 仕様にはあるが、対応するブラウザエンジンが2つに満たないため @types/serviceworker から除かれているオプション
+// https://github.com/microsoft/TypeScript-DOM-lib-generator/issues/1725
+interface NotificationOptions {
+	actions?: NotificationAction[];
+	renotify?: boolean;
+}

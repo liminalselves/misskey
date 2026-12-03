@@ -46,7 +46,7 @@ pnpm --filter backend exec vitest run --config vitest.config.unit.ts test/unit/<
 
 **数据库边界：** 导入 `GlobalModule` 的测试可能初始化数据库；测试模式会启用 `synchronize` 和 `dropSchema`。完整后端单测、端到端测试及迁移测试只能在明确授权的隔离测试库或 GitHub CI 中运行，不能因配置文件叫 `test.yml` 就认为安全。助手不得自动运行连接开发库或生产库的测试、查询、`migrate`、`revert`、`check-migrations`。
 
-**护栏（2026-11-29 起）：** 2026-11-29 曾因直接运行 `vitest` 而读到 `built/.config.json`（指向开发库 `misskey`），测试模式的 `dropSchema` 清空了开发库。`postgres.ts` 的 `assertSafeTestDatabase` 现在在 `NODE_ENV=test` 且库名不含 `test` 时直接抛错（单测 `test/unit/PostgresTestGuard.ts`）。要跑导入 `GlobalModule` 的测试，必须先 `NODE_ENV=test pnpm compile-config`，让配置指向 `.config/test.yml` 的隔离库；纯 mock 的测试不受影响。该护栏只拦「库名」，不能代替上面的授权约束。
+**护栏（2026-11-29 起）：** 2026-11-29 曾因直接运行 `vitest` 时读到指向开发库 `misskey` 的编译配置，测试模式的 `dropSchema` 清空了开发库。`postgres.ts` 的 `assertSafeTestDatabase` 现在在 `NODE_ENV=test` 且库名不含 `test` 时直接抛错（单测 `test/unit/PostgresTestGuard.ts`）。上游 2026.11.1 起配置在运行时直接读 YAML（`NODE_ENV=test` 读 `.config/test.yml`，`MISSKEY_CONFIG_YML` 可覆盖），要跑导入 `GlobalModule` 的测试，须确认 `.config/test.yml` 指向隔离库；纯 mock 的测试不受影响。该护栏只拦「库名」，不能代替上面的授权约束。
 
 ## misskey.js 公共类型
 

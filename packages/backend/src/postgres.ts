@@ -314,7 +314,7 @@ export function assertSafeTestDatabase(config: Pick<Config, 'db'>, nodeEnv = pro
 	if (nodeEnv !== 'test') return;
 	const name = String(config.db.db ?? '');
 	if (!/test/i.test(name)) {
-		throw new Error(`Refusing to run in NODE_ENV=test against database "${name}": the test mode drops the whole schema. Point the test config (.config/test.yml, then \`NODE_ENV=test pnpm compile-config\`) at a database whose name contains "test".`);
+		throw new Error(`Refusing to run in NODE_ENV=test against database "${name}": the test mode drops the whole schema. Point the test config (.config/test.yml) at a database whose name contains "test".`);
 	}
 }
 
