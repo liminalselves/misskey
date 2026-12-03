@@ -75,6 +75,12 @@ export const meta = {
 			code: 'PROTECTED_FOLDER',
 			id: 'c8e7400d-72fd-4f9f-9c31-2d9563c9577d',
 		},
+
+		noSuchFolder: {
+			message: 'No such folder.',
+			code: 'NO_SUCH_FOLDER',
+			id: 'b9adda75-abe9-4c6d-bf12-b5575833960d',
+		},
 	},
 } as const;
 
@@ -136,6 +142,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (err.id === 'c6244ed2-a39a-4e1c-bf93-f0fbd7764fa6') throw new ApiError(meta.errors.noFreeSpace);
 					if (err.id === 'f9e4e5f3-4df4-40b5-b400-f236945f7073') throw new ApiError(meta.errors.maxFileSizeExceeded);
 					if (err.id === 'bd71c601-f9b0-4808-9137-a330647ced9b') throw new ApiError(meta.errors.unallowedFileType);
+					if (err.id === 'b9adda75-abe9-4c6d-bf12-b5575833960d') throw new ApiError(meta.errors.noSuchFolder);
 				}
 				if (err instanceof DriveService.ProtectedFolderError) {
 					throw new ApiError(meta.errors.protectedFolder);

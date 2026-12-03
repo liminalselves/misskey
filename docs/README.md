@@ -10,6 +10,7 @@
 | [releasing.md](releasing.md) | 版本号、发布 tag、ACR/GHCR 镜像与发布、撤回、Hotfix 顺序 |
 | [upstream-sync-2026.10.0.md](upstream-sync-2026.10.0.md) | 2026.10.0 上游同步的取舍、新增迁移与部署差异 |
 | [upstream-sync-2026.10.1.md](upstream-sync-2026.10.1.md) | 2026.10.1 上游同步的取舍、Sentry v11 变更与 Node 基线 |
+| [upstream-sync-2026.11.1.md](upstream-sync-2026.11.1.md) | 2026.11.1 上游同步的取舍、Node 24/26 要求、启动脚本与 compile-config 回退 |
 
 ## 后端与智能体
 

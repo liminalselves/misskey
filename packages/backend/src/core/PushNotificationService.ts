@@ -173,7 +173,7 @@ export class PushNotificationService implements OnApplicationShutdown {
 			}), {
 				agent: this.httpRequestService.getAgentForHttps(new URL(subscription.endpoint)),
 			}).catch(async (err: { statusCode?: number }) => {
-				if (err.statusCode === 410) {
+				if (err.statusCode === 410 || err.statusCode === 404) {
 					await this.swSubscriptionsRepository.delete({
 						userId,
 						endpoint: subscription.endpoint,

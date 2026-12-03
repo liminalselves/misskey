@@ -15,6 +15,7 @@ import { HttpProxyAgent, HttpsProxyAgent } from 'hpagent';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
+import { proxyForHpagent } from '@/misc/hpagent-proxy.js';
 import { StatusError } from '@/misc/status-error.js';
 import { bindThis } from '@/decorators.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
@@ -307,7 +308,8 @@ export class HttpRequestService {
 				maxSockets: this.maxSockets,
 				maxFreeSockets: 256,
 				scheduling: 'lifo',
-				proxy: proxyUrl,
+				// hpagent's types omit the URL-like object it accepts at runtime.
+				proxy: proxyForHpagent(proxyUrl) as string,
 				localAddress: this.config.outgoingAddress,
 			});
 			this.httpProxyAgents.set(proxyUrl, agent);
@@ -324,7 +326,8 @@ export class HttpRequestService {
 				maxSockets: this.maxSockets,
 				maxFreeSockets: 256,
 				scheduling: 'lifo',
-				proxy: proxyUrl,
+				// hpagent's types omit the URL-like object it accepts at runtime.
+				proxy: proxyForHpagent(proxyUrl) as string,
 				localAddress: this.config.outgoingAddress,
 			});
 			this.httpsProxyAgents.set(proxyUrl, agent);
