@@ -14,7 +14,7 @@ import type { RequestInit, Headers, Response } from 'node-fetch';
 import * as htmlParser from 'node-html-parser';
 import { DataSource } from 'typeorm';
 import Fastify from 'fastify';
-import { entities } from '@/postgres.js';
+import { entities, assertSafeTestDatabase } from '@/postgres.js';
 import { loadConfig } from '@/config.js';
 import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -602,6 +602,7 @@ export async function testPaginationConsistency<Entity extends { id: string, cre
 
 export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 	if (process.env.NODE_ENV !== 'test') throw new Error('NODE_ENV is not a test');
+	assertSafeTestDatabase(config);
 
 	const db = new DataSource({
 		type: 'postgres',

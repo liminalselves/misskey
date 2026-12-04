@@ -48,6 +48,8 @@ pnpm --filter backend exec vitest run --config vitest.config.unit.ts test/unit/<
 
 **护栏（2026-11-29 起）：** 2026-11-29 曾因直接运行 `vitest` 时读到指向开发库 `misskey` 的编译配置，测试模式的 `dropSchema` 清空了开发库。`postgres.ts` 的 `assertSafeTestDatabase` 现在在 `NODE_ENV=test` 且库名不含 `test` 时直接抛错（单测 `test/unit/PostgresTestGuard.ts`）。上游 2026.11.1 起配置在运行时直接读 YAML（`NODE_ENV=test` 读 `.config/test.yml`，`MISSKEY_CONFIG_YML` 可覆盖），要跑导入 `GlobalModule` 的测试，须确认 `.config/test.yml` 指向隔离库；纯 mock 的测试不受影响。该护栏只拦「库名」，不能代替上面的授权约束。
 
+**护栏补强（2026-12-04）：** dev 库在 12-02 至 12-04 间再次被清成空表（无 `migrations` 表、无业务数据），推断原因是 `test/utils.ts` 的 `initTestDb` 与 `test/unit/chart.ts` 自建 `DataSource` 并设了 `dropSchema: true`，绕过了上面的护栏（具体触发的那次测试未能确认）。现两处已调用 `assertSafeTestDatabase`，并由 `test/unit/DropSchemaGuardCoverage.ts` 静态检查：任何开启 `dropSchema` 的 `src`/`test` 文件都必须调用它。另在 dev 库装了数据库层事件触发器，直接拒绝删除 `user`/`meta`/`migrations` 表（含 `DROP SCHEMA CASCADE`）；安装与临时关闭方法见 `scripts/dev-db-guard.sql`。触发器随数据库保存，重建库后须重新安装；要有意清库时先 `ALTER EVENT TRIGGER misskey_dev_guard DISABLE`。
+
 ## misskey.js 公共类型
 
 公共导出、通知类型、治理日志常量或 SDK 类型改动后：

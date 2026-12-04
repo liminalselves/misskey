@@ -69,6 +69,10 @@ Hotfix 从 master 切出，修复和版本更新经 PR 合 master；发布后必
 - 各次同步的取舍、实际验证和部署差异见 `docs/upstream-sync-<version>.md`（当前最新为 2026.11.1）。
 - 同步合入后基线换代：下次发布版本号为 `<新基线>-liminalselves.1`，CHANGELOG 该版本段加「合并上游至 X.Y.Z」。
 
+## 进程清理（2026-12-04 用户明确）
+
+- 助手为任务启动的 `pnpm dev`、vite、构建 watch、无头 Chrome 等进程，任务结束前必须全部结束，不得留给用户。`TaskStop` 只停外层 shell，子进程树仍在：按启动时间和父进程找出整棵树，用 `taskkill //T //F //PID` 结束，再用 `netstat` 确认 3000/5173/5174 已释放。用户自己启动的进程不动。
+
 ## 硬性禁止（违反即中止并报告人类）
 
 - 直接 commit/push 到 master；对 develop 或 master force push。
