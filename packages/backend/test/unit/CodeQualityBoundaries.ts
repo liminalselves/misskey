@@ -104,7 +104,7 @@ function downloadHarness(owner = 'owner1', visibleAt = -1, blocked = false) {
 	const files = { findOneBy: async () => ({ id: 'file1', userId: owner, isAgentImageBlocked: blocked, url: 'https://files.example/image.png' }) };
 	const config = { url: 'https://example.com' };
 	const endpoint = new DownloadUrl(db as never, { generateVisibilityQuery: () => {} } as never,
-		{ isModerator: async () => false } as never, files as never, config as never,
+		{ isModeratorForToken: async () => false } as never, files as never, config as never,
 		{ fetch: async () => ({ useObjectStorage: false }) } as never, {} as never);
 	return endpoint;
 }
