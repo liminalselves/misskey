@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname } from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { execa } from 'execa';
@@ -69,6 +68,25 @@ let persistentChildProcessFailed = false;
 let shutdownPromise = null;
 
 /**
+ * Windows の `start` に渡す pnpm 起動部分のコマンドラインを組み立てる。
+ * `pnpm dev` 経由なら pnpm 自身が設定する `npm_execpath` を使い、同じ pnpm を起動する。
+ * pnpm は配布形態によって単体実行ファイル (pnpm.exe) と JS スクリプトのどちらにもなり得るため、
+ * JS の場合のみ node 経由で起動する。
+ * それ以外 (直接 `node scripts/dev.mjs` した場合など) は PATH 上の pnpm を使う。PATH 上の pnpm は
+ * .cmd シムであることが多く、`start` に直接渡すと `cmd /k` で開かれて終了しないため `cmd /c` を挟む。
+ *
+ * @returns {string} pnpm を起動するコマンドライン (引数を除く)。
+ */
+function resolvePnpmCommandLine() {
+	const execPath = process.env.npm_execpath;
+	if (execPath != null && basename(execPath).toLowerCase().startsWith('pnpm')) {
+		const command = /\.[cm]?js$/i.test(execPath) ? [process.execPath, execPath] : [execPath];
+		return command.map(argument => `"${argument}"`).join(' ');
+	}
+	return `"${process.env.ComSpec ?? 'cmd.exe'}" /d /c pnpm`;
+}
+
+/**
  * 開発用コマンドを起動し、終了時にまとめて停止できるよう追跡する。
  * Windows では Ctrl+C の配信先を分離し、出力を親コンソールへ中継する。
  *
@@ -77,39 +95,16 @@ let shutdownPromise = null;
  * @param {import('execa').Options} options - execa の起動オプション。
  * @returns {import('execa').ResultPromise} 起動した子プロセス。
  */
-function quoteWindowsArgs(args) {
-	return args.map(argument => `"${argument}"`).join(' ');
-}
-
-function buildWindowsPnpmCommand(comspec, args) {
-	const localPnpmPath = resolve(_dirname, '..', 'node_modules', 'pnpm', 'bin', 'pnpm.mjs');
-	if (existsSync(localPnpmPath)) {
-		return quoteWindowsArgs([process.execPath, localPnpmPath, ...args]);
-	}
-
-	const npmExecPath = process.env.npm_execpath;
-	if (npmExecPath && /(?:^|[\\/])pnpm[^\\/]*$/i.test(npmExecPath) && existsSync(npmExecPath)) {
-		return quoteWindowsArgs(
-			/\.(?:c|m)?js$/i.test(npmExecPath)
-				? [process.execPath, npmExecPath, ...args]
-				: [npmExecPath, ...args],
-		);
-	}
-
-	// `start "" /b /wait "pnpm"` would misparse quotes and hang when `pnpm` resolves to `pnpm.CMD`.
-	const quotedArgs = quoteWindowsArgs(args);
-	return `"${comspec}" /d /s /c "pnpm${quotedArgs ? ` ${quotedArgs}` : ''}"`;
-}
-
 function spawnChildProcess(command, args, options) {
 	const isWindows = process.platform === 'win32';
 	const shouldForceColor = (process.stdout.isTTY || process.stderr.isTTY)
 		&& process.env.FORCE_COLOR == null
 		&& process.env.NO_COLOR == null;
-	const comspec = process.env.ComSpec ?? 'cmd.exe';
-	const executable = isWindows && command === 'pnpm' ? comspec : command;
+	const windowsCommand = [resolvePnpmCommandLine(), ...args.map(argument => `"${argument}"`)]
+		.join(' ');
+	const executable = isWindows && command === 'pnpm' ? process.env.ComSpec ?? 'cmd.exe' : command;
 	const executableArgs = isWindows && command === 'pnpm'
-		? ['/d', '/s', '/c', `start "" /b /wait ${buildWindowsPnpmCommand(comspec, args)}`]
+		? ['/d', '/s', '/c', `start "" /b /wait ${windowsCommand}`]
 		: args;
 	const childProcess = execa(executable, executableArgs, isWindows ? {
 		...options,

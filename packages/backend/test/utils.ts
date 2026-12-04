@@ -14,7 +14,7 @@ import type { RequestInit, Headers, Response } from 'node-fetch';
 import * as htmlParser from 'node-html-parser';
 import { DataSource } from 'typeorm';
 import Fastify from 'fastify';
-import { entities } from '@/postgres.js';
+import { entities, assertSafeTestDatabase } from '@/postgres.js';
 import { loadConfig } from '@/config.js';
 import type * as misskey from 'misskey-js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -298,13 +298,17 @@ interface UploadOptions {
 	name?: string;
 	/** A Blob can be provided instead of path */
 	blob?: Blob;
+	/** The folder ID to upload the file to */
+	folderId?: string;
+	/** Whether to force upload even if a duplicate file hash exists */
+	force?: boolean;
 }
 
 /**
  * Upload file
  * @param user User
  */
-export const uploadFile = async (user?: UserToken, { path, name, blob }: UploadOptions = {}): Promise<{
+export const uploadFile = async (user?: UserToken, { path, name, blob, folderId, force }: UploadOptions = {}): Promise<{
 	status: number,
 	headers: Headers,
 	body: misskey.entities.DriveFile | null
@@ -322,9 +326,12 @@ export const uploadFile = async (user?: UserToken, { path, name, blob }: UploadO
 		basename(absPath.toString()),
 	);
 
-	formData.append('force', 'true');
+	formData.append('force', (force ?? true) ? 'true' : 'false');
 	if (name) {
 		formData.append('name', name);
+	}
+	if (folderId) {
+		formData.append('folderId', folderId);
 	}
 
 	const headers: Record<string, string> = {};
@@ -368,13 +375,13 @@ export const uploadUrl = async (user: UserToken, url: string): Promise<misskey.e
 	return catcher;
 };
 
-export function connectStream<C extends keyof misskey.Channels>(user: UserToken, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {
+export function connectStream<C extends keyof misskey.Channels>(user: UserToken | null, channel: C, listener: (message: Record<string, any>) => any, params?: misskey.Channels[C]['params']): Promise<WebSocket> {
 	return new Promise((res, rej) => {
 		const url = new URL(`ws://127.0.0.1:${port}/streaming`);
 		const options: ClientOptions = {};
-		if (user.bearer) {
+		if (user?.bearer) {
 			options.headers = { Authorization: `Bearer ${user.token}` };
-		} else {
+		} else if (user) {
 			url.searchParams.set('i', user.token);
 		}
 		const ws = new WebSocket(url, options);
@@ -595,6 +602,7 @@ export async function testPaginationConsistency<Entity extends { id: string, cre
 
 export async function initTestDb(justBorrow = false, initEntities?: any[]) {
 	if (process.env.NODE_ENV !== 'test') throw new Error('NODE_ENV is not a test');
+	assertSafeTestDatabase(config);
 
 	const db = new DataSource({
 		type: 'postgres',

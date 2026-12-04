@@ -4,13 +4,13 @@
 
 ```ts
 
-import type { AuthenticationResponseJSON } from '@simplewebauthn/browser';
+import type { AuthenticationResponseJSON as AuthenticationResponseJSON_2 } from '@simplewebauthn/browser';
 import { EventEmitter } from 'eventemitter3';
 import { Options } from 'reconnecting-websocket';
 import type { PublicKeyCredentialCreationOptionsJSON as PublicKeyCredentialCreationOptionsJSON_2 } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON as PublicKeyCredentialRequestOptionsJSON_2 } from '@simplewebauthn/browser';
 import _ReconnectingWebSocket from 'reconnecting-websocket';
-import type { RegistrationResponseJSON } from '@simplewebauthn/browser';
+import type { RegistrationResponseJSON as RegistrationResponseJSON_2 } from '@simplewebauthn/browser';
 
 // Warning: (ae-forgotten-export) The symbol "components" needs to be exported by the entry point index.d.ts
 //
@@ -335,6 +335,12 @@ type AdminAgentsGovernanceSessionReviewSessionRequest = operations['admin___agen
 type AdminAgentsGovernanceSessionReviewSessionResponse = operations['admin___agents___governance___session-review___session']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminAgentsGovernanceSessionReviewStickerListRequest = operations['admin___agents___governance___session-review___sticker-list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsGovernanceSessionReviewStickerListResponse = operations['admin___agents___governance___session-review___sticker-list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminAgentsGovernanceSessionReviewStylesRequest = operations['admin___agents___governance___session-review___styles']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -393,6 +399,18 @@ type AdminAgentsImagesTokensTestRequest = operations['admin___agents___images___
 
 // @public (undocumented)
 type AdminAgentsImagesTokensTestResponse = operations['admin___agents___images___tokens___test']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsKnowledgeAllowRequest = operations['admin___agents___knowledge___allow']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsKnowledgeListResponse = operations['admin___agents___knowledge___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsKnowledgeSearchCharactersRequest = operations['admin___agents___knowledge___search-characters']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsKnowledgeSearchCharactersResponse = operations['admin___agents___knowledge___search-characters']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AdminAgentsMessagesListRequest = operations['admin___agents___messages___list']['requestBody']['content']['application/json'];
@@ -977,6 +995,24 @@ type AgentsCharactersGenerateStickerDescriptionRequest = operations['agents___ch
 type AgentsCharactersGenerateStickerDescriptionResponse = operations['agents___characters___generate-sticker-description']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AgentsCharactersKnowledgeShowRequest = operations['agents___characters___knowledge___show']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsCharactersKnowledgeShowResponse = operations['agents___characters___knowledge___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsCharactersKnowledgeTestRequest = operations['agents___characters___knowledge___test']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsCharactersKnowledgeTestResponse = operations['agents___characters___knowledge___test']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsCharactersKnowledgeUpdateRequest = operations['agents___characters___knowledge___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsCharactersKnowledgeUpdateResponse = operations['agents___characters___knowledge___update']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AgentsCharactersListMineRequest = operations['agents___characters___list-mine']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1299,6 +1335,12 @@ type AgentsSessionsShowRequest = operations['agents___sessions___show']['request
 
 // @public (undocumented)
 type AgentsSessionsShowResponse = operations['agents___sessions___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsSessionsStickerListRequest = operations['agents___sessions___sticker-list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsSessionsStickerListResponse = operations['agents___sessions___sticker-list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AgentsSessionsUnreadInfoRequest = operations['agents___sessions___unread-info']['requestBody']['content']['application/json'];
@@ -2751,6 +2793,8 @@ declare namespace entities {
         AdminAgentsGovernanceSessionReviewSearchResponse,
         AdminAgentsGovernanceSessionReviewSessionRequest,
         AdminAgentsGovernanceSessionReviewSessionResponse,
+        AdminAgentsGovernanceSessionReviewStickerListRequest,
+        AdminAgentsGovernanceSessionReviewStickerListResponse,
         AdminAgentsGovernanceSessionReviewStylesRequest,
         AdminAgentsGovernanceSessionReviewStylesResponse,
         AdminAgentsGovernanceSessionReviewWorldbookListRequest,
@@ -2771,6 +2815,10 @@ declare namespace entities {
         AdminAgentsImagesTokensRefreshResponse,
         AdminAgentsImagesTokensTestRequest,
         AdminAgentsImagesTokensTestResponse,
+        AdminAgentsKnowledgeAllowRequest,
+        AdminAgentsKnowledgeListResponse,
+        AdminAgentsKnowledgeSearchCharactersRequest,
+        AdminAgentsKnowledgeSearchCharactersResponse,
         AdminAgentsMessagesListRequest,
         AdminAgentsMessagesListResponse,
         AdminAgentsMessagesTimelineRequest,
@@ -2965,6 +3013,12 @@ declare namespace entities {
         AgentsCharactersDiffResponse,
         AgentsCharactersGenerateStickerDescriptionRequest,
         AgentsCharactersGenerateStickerDescriptionResponse,
+        AgentsCharactersKnowledgeShowRequest,
+        AgentsCharactersKnowledgeShowResponse,
+        AgentsCharactersKnowledgeTestRequest,
+        AgentsCharactersKnowledgeTestResponse,
+        AgentsCharactersKnowledgeUpdateRequest,
+        AgentsCharactersKnowledgeUpdateResponse,
         AgentsCharactersListMineRequest,
         AgentsCharactersListMineResponse,
         AgentsCharactersPlazaDetailRequest,
@@ -3073,6 +3127,8 @@ declare namespace entities {
         AgentsSessionsRuleListResponse,
         AgentsSessionsShowRequest,
         AgentsSessionsShowResponse,
+        AgentsSessionsStickerListRequest,
+        AgentsSessionsStickerListResponse,
         AgentsSessionsUnreadInfoRequest,
         AgentsSessionsUnreadInfoResponse,
         AgentsSessionsUpdateRequest,
@@ -4021,7 +4077,7 @@ type I2faKeyDoneRequest_2 = {
     password: string;
     token?: string | null;
     name: string;
-    credential: RegistrationResponseJSON;
+    credential: RegistrationResponseJSON_2;
 };
 
 // @public (undocumented)
@@ -4890,7 +4946,7 @@ type SigninFlowRequest = {
     username: string;
     password?: string;
     token?: string;
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     'hcaptcha-response'?: string | null;
     'g-recaptcha-response'?: string | null;
     'turnstile-response'?: string | null;
@@ -4921,7 +4977,7 @@ type SigninWithPasskeyInitResponse = {
 
 // @public (undocumented)
 type SigninWithPasskeyRequest = {
-    credential?: AuthenticationResponseJSON;
+    credential?: AuthenticationResponseJSON_2;
     context?: string;
 };
 

@@ -88,6 +88,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</dl>
 			</MkFolder>
 
+			<MkInfo v-if="character.usesExternalKnowledge">该角色使用外部知识源：对话时，最近几条消息将发送至角色作者配置的检索服务，用于查找相关背景资料。</MkInfo>
+
 			<MkFolder v-if="character.promptOpenSourced && character.openSourcePrompt" :defaultOpen="false" :class="$style.folderCard">
 				<template #icon><i class="ti ti-license"></i></template>
 				<template #label>{{ i18n.ts._agents.openSourcePromptDetail }}</template>
@@ -213,6 +215,7 @@ type CharacterPlazaDetail = {
 	aiReplyCount: number;
 	myReview?: { noteId: string; stars: number };
 	promptOpenSourced: boolean;
+	usesExternalKnowledge?: boolean;
 	openSourcePrompt?: {
 		personality: string;
 		background: string;

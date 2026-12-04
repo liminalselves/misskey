@@ -1,6 +1,6 @@
 # syntax = docker/dockerfile:1.27
 
-ARG NODE_VERSION=22.23.4-bookworm
+ARG NODE_VERSION=26.13.1-trixie
 
 # build assets & compile TypeScript
 
@@ -145,4 +145,4 @@ ENV NODE_ENV=production
 ENV MISSKEY_MIGRATION_CREATE_INDEX_CONCURRENTLY=1
 HEALTHCHECK --interval=5s --retries=20 CMD ["/bin/bash", "/misskey/healthcheck.sh"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["pnpm", "run", "migrateandstart"]
+CMD ["node", "scripts/start.mjs", "--migrate"]

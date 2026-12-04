@@ -332,6 +332,8 @@ export const paramDef = {
 		agentStickerEnabled: { type: 'boolean' },
 		agentStickerMaxPerMessage: { type: 'integer', minimum: 0, maximum: 10 },
 		agentEmojiPromptMaxCount: { type: 'integer', minimum: 1, maximum: 2000 },
+		agentKnowledgeEnabled: { type: 'boolean' },
+		agentKnowledgeTimeoutMs: { type: 'integer', minimum: 500, maximum: 15000 },
 		agentPerformanceEnabled: { type: 'boolean' },
 		agentPerformanceSystemPrompt: { type: 'string', nullable: true, maxLength: 20000 },
 		agentImageCostPerCall: { type: 'number', minimum: 0, maximum: 1000000 },
@@ -1305,6 +1307,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (ps.agentStickerMaxPerMessage !== undefined) {
 				set.agentStickerMaxPerMessage = Math.max(0, Math.min(10, ps.agentStickerMaxPerMessage));
+			}
+			if (ps.agentKnowledgeEnabled !== undefined) {
+				set.agentKnowledgeEnabled = ps.agentKnowledgeEnabled;
+			}
+			if (ps.agentKnowledgeTimeoutMs !== undefined) {
+				set.agentKnowledgeTimeoutMs = Math.max(500, Math.min(15000, ps.agentKnowledgeTimeoutMs));
 			}
 			if (ps.agentEmojiPromptMaxCount !== undefined) {
 				set.agentEmojiPromptMaxCount = Math.max(1, Math.min(2000, ps.agentEmojiPromptMaxCount));

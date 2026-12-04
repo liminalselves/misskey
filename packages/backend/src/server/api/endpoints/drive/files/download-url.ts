@@ -60,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private metaService: MetaService,
 		private s3Service: S3Service,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const file = await this.driveFilesRepository.findOneBy({ id: ps.fileId });
 			if (!file || file.isAgentImageBlocked) {
 				throw new ApiError({
@@ -70,7 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 			}
 
-			if (file.userId !== me.id && !await this.roleService.isModerator(me) && !await this.isAttachedToReadableContent(file.id, file.userId, me.id)) {
+			if (file.userId !== me.id && !await this.roleService.isModeratorForToken(me, token, 'read:admin:drive') && !await this.isAttachedToReadableContent(file.id, file.userId, me.id)) {
 				throw new ApiError({ message: 'Access denied.', code: 'ACCESS_DENIED', id: 'f33b7c5d-7471-4c45-9f53-4d7d91d9691e' });
 			}
 

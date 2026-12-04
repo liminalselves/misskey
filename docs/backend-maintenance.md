@@ -26,6 +26,19 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 运行状态存 Redis（`agentStickerBatchFill:lock` / `agentStickerBatchFill:state`），供不同 HTTP worker 共享。锁使用随机 token，以 `SET NX EX 300` 取得；每项开始前经 Lua 核对归属、发布进度并续期，失去锁或 Redis 报错时不开始下一项。释放和最终状态写入也核对 token，过期的旧 runner 不能覆盖新任务。已在途的模型调用不会因失去锁自动取消。state 保存 total/done/failed，结束后保留 1 小时；running 需状态 token 与锁 token 一致。崩溃且不再续期时，锁最多 5 分钟过期。
 
+## 会话级表情包设置
+
+用户在会话页「表情包」tab（嵌入面板 `stickers`）管理本会话的表情包：`agent_session.stickerEnabled`（默认 true）与 `stickerDisabled`（jsonb 字符串数组，条目为 `emoji:<名字>` / `character:<key>`；迁移 `1796100000000`）。站点开关 `agentStickerEnabled` 仍是总闸，会话开关只能在其内进一步关闭。读 `agents/sessions/sticker-list`（审查镜像 `admin/agents/governance/session-review/sticker-list`，同形），写走 `agents/sessions/update` 的 `stickerEnabled` / `stickerDisabled`；`show`、会话导出（settings）均带这两个字段，导入缺省则保持目标会话当前值。
+
+过滤在 `AgentStickerService.resolveSessionFilter` 解析一次，普通回复（`messages/send`）与主动消息共用，只改发往模型的视图与入库前拦截，不改已入库消息，也不影响前端展示——已有的表情包照常渲染：
+
+- 注入：会话关闭或条目被禁用则不进提示词；禁用的全站表情在 SQL 里于站点名额截断前排除（让出的名额由后续表情补上），全部可用项为空时整块不注入。
+- 历史：被屏蔽的标记符在发给模型前抹掉（用户消息、助手消息、便签摘要都处理）。用户消息里换成「（表情）」保留语义；助手消息直接移除，整条被移空时用「（…）」占位，避免空内容且不教模型仿写。会话关闭时屏蔽全部角色标签与全部本地表情名，该分支会读本地表情缓存；仅禁用部分条目时不查库。
+- 回复：`enforceReplyLimits` 额外拒绝 `blockedEmojiNames`，模型即便照旧输出被屏蔽的 `:名字:` 也不会入库成可渲染的贴纸。
+- 面板列表与注入同源（社区会话走发布快照，全站表情取有描述者并按站点名额截断）；禁用列表可含已不存在的条目（作者删表情后残留），无害，不自动清理。
+
+单测：`test/unit/AgentStickerSessionFilter.ts`、`AgentProactiveMessageService.ts`、`agents/sessions/update.test.ts`。未做真实模型与浏览器验收。
+
 ## 会话写入与资源删除
 
 `agents/messages/send` 用条件 UPDATE 原子取得回复占位；`agents/_with-agent-lock.ts` 的 `withWritableAgentSession` 供导入、回滚、编辑、删除消息和删除会话使用，在短事务内锁定会话、检查属主并重检 pending。LLM、外审和记忆检索不在事务内等待。更新只写本次修改的列，不保存旧的整行会话快照。`sessions/show` 的自愈预算见 [外审文档](agent-external-audit.md)。

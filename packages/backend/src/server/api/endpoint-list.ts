@@ -30,6 +30,9 @@ export * as 'admin/agents/credits/migration/generate-key' from './endpoints/admi
 export * as 'admin/agents/credits/migration/logs' from './endpoints/admin/agents/credits/migration/logs.js';
 export * as 'admin/agents/governance/external-audit/detail' from './endpoints/admin/agents/governance/external-audit/detail.js';
 export * as 'admin/agents/governance/external-audit/list' from './endpoints/admin/agents/governance/external-audit/list.js';
+export * as 'admin/agents/knowledge/allow' from './endpoints/admin/agents/knowledge/allow.js';
+export * as 'admin/agents/knowledge/list' from './endpoints/admin/agents/knowledge/list.js';
+export * as 'admin/agents/knowledge/search-characters' from './endpoints/admin/agents/knowledge/search-characters.js';
 export * as 'admin/agents/governance/external-audit/review-list' from './endpoints/admin/agents/governance/external-audit/review-list.js';
 export * as 'admin/agents/governance/external-audit/review-ignore' from './endpoints/admin/agents/governance/external-audit/review-ignore.js';
 export * as 'admin/agents/governance/external-audit/review-pending-exists' from './endpoints/admin/agents/governance/external-audit/review-pending-exists.js';
@@ -55,6 +58,7 @@ export * as 'admin/agents/governance/session-review/message' from './endpoints/a
 export * as 'admin/agents/governance/session-review/messages' from './endpoints/admin/agents/governance/session-review/messages.js';
 export * as 'admin/agents/governance/session-review/proactive-schedules' from './endpoints/admin/agents/governance/session-review/proactive-schedules.js';
 export * as 'admin/agents/governance/session-review/rule-list' from './endpoints/admin/agents/governance/session-review/rule-list.js';
+export * as 'admin/agents/governance/session-review/sticker-list' from './endpoints/admin/agents/governance/session-review/sticker-list.js';
 export * as 'admin/agents/governance/session-review/search' from './endpoints/admin/agents/governance/session-review/search.js';
 export * as 'admin/agents/governance/session-review/session' from './endpoints/admin/agents/governance/session-review/session.js';
 export * as 'admin/agents/governance/session-review/styles' from './endpoints/admin/agents/governance/session-review/styles.js';
@@ -195,6 +199,9 @@ export * as 'agents/characters/versions' from './endpoints/agents/characters/ver
 export * as 'agents/characters/diff' from './endpoints/agents/characters/diff.js';
 export * as 'agents/characters/generate-sticker-description' from './endpoints/agents/characters/generate-sticker-description.js';
 export * as 'agents/characters/rollback' from './endpoints/agents/characters/rollback.js';
+export * as 'agents/characters/knowledge/show' from './endpoints/agents/characters/knowledge/show.js';
+export * as 'agents/characters/knowledge/test' from './endpoints/agents/characters/knowledge/test.js';
+export * as 'agents/characters/knowledge/update' from './endpoints/agents/characters/knowledge/update.js';
 export * as 'agents/characters/worldbook-match-preview' from './endpoints/agents/characters/worldbook-match-preview.js';
 export * as 'agents/characters/unpublish' from './endpoints/agents/characters/unpublish.js';
 export * as 'agents/characters/update' from './endpoints/agents/characters/update.js';
@@ -264,6 +271,7 @@ export * as 'agents/sessions/context-window' from './endpoints/agents/sessions/c
 export * as 'agents/sessions/compression-overview' from './endpoints/agents/sessions/compression-overview.js';
 export * as 'agents/sessions/worldbook-list' from './endpoints/agents/sessions/worldbook-list.js';
 export * as 'agents/sessions/rule-list' from './endpoints/agents/sessions/rule-list.js';
+export * as 'agents/sessions/sticker-list' from './endpoints/agents/sessions/sticker-list.js';
 export * as 'agents/sessions/worldbook-match-preview' from './endpoints/agents/sessions/worldbook-match-preview.js';
 export * as 'agents/sessions/preview-model-change' from './endpoints/agents/sessions/preview-model-change.js';
 export * as 'agents/sessions/update' from './endpoints/agents/sessions/update.js';

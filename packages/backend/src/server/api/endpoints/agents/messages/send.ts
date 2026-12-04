@@ -18,6 +18,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import {
+	AGENT_KNOWLEDGE_SYSTEM_PROTOCOL,
 	AgentService,
 	escapeAgentXmlText,
 	normalizeAgentLlmTurns,
@@ -29,6 +30,7 @@ import { AgentCompressionMemoryService, AGENT_OVERVIEW_SCAN_LIMIT } from '@/core
 import { AgentTokenService } from '@/core/AgentTokenService.js';
 import { AgentImageService } from '@/core/AgentImageService.js';
 import { AgentVisionService } from '@/core/AgentVisionService.js';
+import { AgentKnowledgeService } from '@/core/AgentKnowledgeService.js';
 import { AgentStickerService, type AgentStickerReplyContext } from '@/core/AgentStickerService.js';
 import { AgentExternalAuditService } from '@/core/AgentExternalAuditService.js';
 import { AgentProactiveScheduleService } from '@/core/AgentProactiveScheduleService.js';
@@ -148,6 +150,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	private agentCompressionMemoryService: AgentCompressionMemoryService,
 	private agentImageService: AgentImageService,
 	private agentVisionService: AgentVisionService,
+	private agentKnowledgeService: AgentKnowledgeService,
 	private agentStickerService: AgentStickerService,
 	private agentExternalAuditService: AgentExternalAuditService,
 	private agentProactiveScheduleService: AgentProactiveScheduleService,
@@ -397,6 +400,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					usageKind: 'chat',
 				});
 
+				// 外部知识源检索与提示词组装并行；结果只进本轮 runtime-directive，不入库
+				const knowledgePromise = this.agentKnowledgeService.retrieveForSession({
+					instance: instanceMeta,
+					character,
+					sessionId: session.id,
+					excludeMessageIds: [userMsg.id],
+					extraUserText: [userMsg.imageRecognitionDescription ?? '', userText].filter(t => t.trim().length > 0).join('\n'),
+					signal: abortController.signal,
+				});
 				const longMemProvider = this.agentCompressionMemoryService.resolveEffectiveProvider(
 					session.agentLongMemoryProvider,
 					instanceMeta,
@@ -415,16 +427,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				});
 				// 表情包协议（全站 :name: + 角色专属 [[agent_sticker]]）；emojiList/stickerKeys 同时用于
 				// 用户消息 LLM 视图转义与回复入库前的数量过滤，一次查询全程复用
-				const stickerBlocks = await this.agentStickerService.buildSystemBlocks(instanceMeta, character);
-				const emojiListForLlm = stickerBlocks.emojiList;
-				const convertUserStickersForLlm = (text: string) => this.agentStickerService.convertUserTextForLlm(text, emojiListForLlm);
+					// 会话级过滤（功能开关 + 禁用条目）：关闭/禁用的表情不注入提示词，且历史里对应的标记符
+					// 在发给模型前抹掉（仅 LLM 视图，入库原文与展示不动），避免模型照着上下文旧标记输出
+					const stickerFilter = await this.agentStickerService.resolveSessionFilter(session);
+					const stickerBlocks = await this.agentStickerService.buildSystemBlocks(instanceMeta, character, stickerFilter);
+					const emojiListForLlm = stickerBlocks.emojiList;
+					const convertUserStickersForLlm = (text: string) => this.agentStickerService.convertUserTextForLlm(
+						this.agentStickerService.stripBlockedTokensForLlm(text, stickerFilter, 'user'),
+						emojiListForLlm,
+					);
+					const stripAssistantStickersForLlm = (text: string) => this.agentStickerService.stripBlockedTokensForLlm(text, stickerFilter, 'assistant');
 				const activeImageModel = this.agentImageService.resolveImageModel(instanceMeta, session.agentImageModelId);
+				const knowledge = await knowledgePromise;
 				let systemSuffix = stickerBlocks.block;
+				if (knowledge.active) systemSuffix += `\n${AGENT_KNOWLEDGE_SYSTEM_PROTOCOL}`;
 				if (session.scheduledProactiveEnabled) systemSuffix += `\n${this.agentProactiveScheduleService.systemPromptBlock}`;
 				if (activeImageModel != null) systemSuffix += `\n\n<agent_image_generation_protocol>\n${AGENT_IMAGE_WORLD_PROMPT}\n</agent_image_generation_protocol>`;
 				if (performance != null) systemSuffix += `\n\n${buildPerformanceSystemBlock(performance, instanceMeta.agentPerformanceSystemPrompt)}`;
 				const scheduledDirective = await this.agentProactiveScheduleService.prependScheduleContext('', session);
-				const directiveText = this.agentService.buildLatestUserDirectiveBlock(style, selectedWorldbook, activeRules)
+				const directiveText = this.agentService.buildLatestUserDirectiveBlock(style, selectedWorldbook, activeRules, knowledge.items)
 					+ scheduledDirective
 					+ (session.timeAwarenessEnabled === true ? this.agentService.buildCurrentBeijingTimeBlock() : '');
 				const budgets = await this.agentCompressionMemoryService.buildSendPathBudgets({
@@ -449,7 +470,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const filteredUserText = regexFiltered[0];
 				const filteredHistoryTexts = regexFiltered.slice(1);
 				// 网页端没有表演协议：assistant 历史中的 [[agent_cue]] 指令一并剥离，避免诱导输出
-				const historyForAi = (text: string, role: 'user' | 'assistant') => role === 'assistant' && performance == null ? stripPerformanceCues(text) : text;
+					const historyForAi = (text: string, role: 'user' | 'assistant') => role === 'assistant'
+						? stripAssistantStickersForLlm(performance == null ? stripPerformanceCues(text) : text)
+						: text;
 				const llmUserText = convertUserStickersForLlm(filteredUserText);
 				const aiUserText = imageFileId == null
 					? llmUserText
@@ -482,9 +505,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				// 记忆检索/写入复用 pairs 但剥离历史发送时间 XML 与表演指令（与现有 runtime-directive「不进记忆」原则一致）
 			let system = systemBase + systemSuffix;
-				if (compInject.block.length > 0) {
-					system += compInject.block;
-				}
+					if (compInject.block.length > 0) {
+						// 便签摘要里可能复述历史中的表情标记符，同样抹掉
+						system += this.agentStickerService.stripBlockedTokensForLlm(compInject.block, stickerFilter, 'user');
+					}
 
 				// 上下文窗口、压缩总览与实际发送共用 buildSendPathBudgets 的 Token 历史预算。
 
@@ -501,6 +525,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					style,
 					selectedWorldbook,
 					activeRules,
+					knowledge.items,
 				);
 
 				// 统一中断行为：per_call 和 usage 均直接中断 LLM 请求，按 costPerCall 扣费。
@@ -532,11 +557,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					? this.agentImageService.stripDrawPlaceholders(proactiveControl.visibleContent)
 					: proactiveControl.visibleContent;
 				// 表情包数量上限/合法性过滤：功能关闭、超限、未知 key 一并剥离（历史消息不动）
-				const stickerAssistantText = this.agentStickerService.enforceReplyLimits(preStickerAssistantText, {
-					enabled: instanceMeta.agentStickerEnabled === true,
+					const stickerAssistantText = this.agentStickerService.enforceReplyLimits(preStickerAssistantText, {
+					enabled: instanceMeta.agentStickerEnabled === true && stickerFilter.enabled,
 					max: Math.max(0, Math.min(10, Math.trunc(Number(instanceMeta.agentStickerMaxPerMessage)))),
 					emojiNames: new Set(emojiListForLlm.map(e => e.name)),
 					stickerKeys: new Set(stickerBlocks.stickerKeys),
+					blockedEmojiNames: stickerFilter.blockRule.emojiNames,
 				});
 				// 表演指令落库前过滤：网页端整体剥离（协议未注入，历史残留可能诱导输出）；
 				// 桌宠端只保留清单内名字的合法指令（对齐表情包 enforceReplyLimits 的先例）

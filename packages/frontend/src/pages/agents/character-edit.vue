@@ -389,6 +389,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</div>
 
+					<XKnowledgeTab v-if="activeTab === 'knowledge' && knowledgeConfig != null" :characterId="props.characterId" :initial="knowledgeConfig"/>
+
 					<!-- Tab: Versions -->
 					<div v-if="activeTab === 'versions'" class="_gaps">
 						<div :class="$style.sectionTitle"><i class="ti ti-history"></i> 版本管理</div>
@@ -474,6 +476,8 @@ import MkRadios from '@/components/MkRadios.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
+import XKnowledgeTab from './character-knowledge-tab.vue';
+import type { KnowledgeConfig } from './character-knowledge-tab.vue';
 import MkTab from '@/components/MkTab.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import { misskeyApi, formatApiError } from '@/utility/misskey-api.js';
@@ -507,10 +511,10 @@ const headerActions = computed<PageHeaderItem[]>(() => [{
 	},
 }]);
 
-type TabKey = 'basic' | 'persona' | 'dialogue' | 'worldbook' | 'rules' | 'regex' | 'sticker' | 'versions';
+type TabKey = 'basic' | 'persona' | 'dialogue' | 'worldbook' | 'rules' | 'regex' | 'sticker' | 'knowledge' | 'versions';
 const activeTab = ref<TabKey>('basic');
 
-const navTabs: Array<{ key: TabKey; icon: string; label: string }> = [
+const allNavTabs: Array<{ key: TabKey; icon: string; label: string }> = [
 		{ key: 'basic', icon: 'ti ti-id', label: '基本信息' },
 		{ key: 'persona', icon: 'ti ti-brain', label: '人设' },
 		{ key: 'dialogue', icon: 'ti ti-message', label: '对话与示例' },
@@ -518,8 +522,20 @@ const navTabs: Array<{ key: TabKey; icon: string; label: string }> = [
 	{ key: 'rules', icon: 'ti ti-shield-check', label: '规则' },
 	{ key: 'regex', icon: 'ti ti-filter', label: agentText('editCharacterRegex', '正则') },
 	{ key: 'sticker', icon: 'ti ti-sticker', label: i18n.ts._agents.stickerTabTitle },
+	{ key: 'knowledge', icon: 'ti ti-database-search', label: '知识源' },
 		{ key: 'versions', icon: 'ti ti-history', label: '版本管理' },
 ];
+// 知识源标签只对管理员白名单内的角色显示
+const knowledgeConfig = ref<KnowledgeConfig | null>(null);
+const navTabs = computed(() => allNavTabs.filter(t => t.key !== 'knowledge' || knowledgeConfig.value?.allowed === true));
+
+async function loadKnowledgeConfig() {
+	try {
+		knowledgeConfig.value = await (misskeyApi as unknown as <T>(ep: string, data: Record<string, unknown>) => Promise<T>)('agents/characters/knowledge/show', { characterId: props.characterId });
+	} catch {
+		knowledgeConfig.value = null;
+	}
+}
 
 const triggerModeTabs = [
 		{ key: 'keyword' as const, label: '关键词' },
@@ -1046,6 +1062,7 @@ async function load() {
 			misskeyApi('agents/characters/show', { characterId: props.characterId }),
 			loadVersions(),
 			loadCharacterDiff(),
+			loadKnowledgeConfig(),
 		]);
 		const row = rawRow as any;
 		reviewStatus.value = row.reviewStatus ?? 'draft';

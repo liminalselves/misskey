@@ -116,7 +116,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private perUserPvChart: PerUserPvChart,
 		private apiLoggerService: ApiLoggerService,
 	) {
-		super(meta, paramDef, async (ps, me, _1, _2, _3, ip) => {
+		super(meta, paramDef, async (ps, me, token, _2, _3, ip) => {
 			// ログイン時にusers/showできなくなってしまう
 			//if (this.serverSettings.ugcVisibilityForVisitor === 'none' && me == null) {
 			//	throw new ApiError(meta.errors.noSuchUser);
@@ -124,7 +124,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			let user;
 
-			const isModerator = await this.roleService.isModerator(me);
+			const isModerator = await this.roleService.isModeratorForToken(me, token);
 			if ('username' in ps) {
 				ps.username = ps.username.trim();
 			}

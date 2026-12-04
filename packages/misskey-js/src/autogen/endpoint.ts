@@ -98,6 +98,8 @@ import type {
 	AdminAgentsGovernanceSessionReviewSearchResponse,
 	AdminAgentsGovernanceSessionReviewSessionRequest,
 	AdminAgentsGovernanceSessionReviewSessionResponse,
+	AdminAgentsGovernanceSessionReviewStickerListRequest,
+	AdminAgentsGovernanceSessionReviewStickerListResponse,
 	AdminAgentsGovernanceSessionReviewStylesRequest,
 	AdminAgentsGovernanceSessionReviewStylesResponse,
 	AdminAgentsGovernanceSessionReviewWorldbookListRequest,
@@ -118,6 +120,10 @@ import type {
 	AdminAgentsImagesTokensRefreshResponse,
 	AdminAgentsImagesTokensTestRequest,
 	AdminAgentsImagesTokensTestResponse,
+	AdminAgentsKnowledgeAllowRequest,
+	AdminAgentsKnowledgeListResponse,
+	AdminAgentsKnowledgeSearchCharactersRequest,
+	AdminAgentsKnowledgeSearchCharactersResponse,
 	AdminAgentsMessagesListRequest,
 	AdminAgentsMessagesListResponse,
 	AdminAgentsMessagesTimelineRequest,
@@ -312,6 +318,12 @@ import type {
 	AgentsCharactersDiffResponse,
 	AgentsCharactersGenerateStickerDescriptionRequest,
 	AgentsCharactersGenerateStickerDescriptionResponse,
+	AgentsCharactersKnowledgeShowRequest,
+	AgentsCharactersKnowledgeShowResponse,
+	AgentsCharactersKnowledgeTestRequest,
+	AgentsCharactersKnowledgeTestResponse,
+	AgentsCharactersKnowledgeUpdateRequest,
+	AgentsCharactersKnowledgeUpdateResponse,
 	AgentsCharactersListMineRequest,
 	AgentsCharactersListMineResponse,
 	AgentsCharactersPlazaDetailRequest,
@@ -420,6 +432,8 @@ import type {
 	AgentsSessionsRuleListResponse,
 	AgentsSessionsShowRequest,
 	AgentsSessionsShowResponse,
+	AgentsSessionsStickerListRequest,
+	AgentsSessionsStickerListResponse,
 	AgentsSessionsUnreadInfoRequest,
 	AgentsSessionsUnreadInfoResponse,
 	AgentsSessionsUpdateRequest,
@@ -1071,6 +1085,7 @@ export type Endpoints = {
 	'admin/agents/governance/session-review/rule-list': { req: AdminAgentsGovernanceSessionReviewRuleListRequest; res: AdminAgentsGovernanceSessionReviewRuleListResponse };
 	'admin/agents/governance/session-review/search': { req: AdminAgentsGovernanceSessionReviewSearchRequest; res: AdminAgentsGovernanceSessionReviewSearchResponse };
 	'admin/agents/governance/session-review/session': { req: AdminAgentsGovernanceSessionReviewSessionRequest; res: AdminAgentsGovernanceSessionReviewSessionResponse };
+	'admin/agents/governance/session-review/sticker-list': { req: AdminAgentsGovernanceSessionReviewStickerListRequest; res: AdminAgentsGovernanceSessionReviewStickerListResponse };
 	'admin/agents/governance/session-review/styles': { req: AdminAgentsGovernanceSessionReviewStylesRequest; res: AdminAgentsGovernanceSessionReviewStylesResponse };
 	'admin/agents/governance/session-review/worldbook-list': { req: AdminAgentsGovernanceSessionReviewWorldbookListRequest; res: AdminAgentsGovernanceSessionReviewWorldbookListResponse };
 	'admin/agents/governance/session-review/worldbook-match-preview': { req: AdminAgentsGovernanceSessionReviewWorldbookMatchPreviewRequest; res: AdminAgentsGovernanceSessionReviewWorldbookMatchPreviewResponse };
@@ -1082,6 +1097,9 @@ export type Endpoints = {
 	'admin/agents/images/set-blocked': { req: AdminAgentsImagesSetBlockedRequest; res: AdminAgentsImagesSetBlockedResponse };
 	'admin/agents/images/tokens/refresh': { req: EmptyRequest; res: AdminAgentsImagesTokensRefreshResponse };
 	'admin/agents/images/tokens/test': { req: AdminAgentsImagesTokensTestRequest; res: AdminAgentsImagesTokensTestResponse };
+	'admin/agents/knowledge/allow': { req: AdminAgentsKnowledgeAllowRequest; res: EmptyResponse };
+	'admin/agents/knowledge/list': { req: EmptyRequest; res: AdminAgentsKnowledgeListResponse };
+	'admin/agents/knowledge/search-characters': { req: AdminAgentsKnowledgeSearchCharactersRequest; res: AdminAgentsKnowledgeSearchCharactersResponse };
 	'admin/agents/messages/list': { req: AdminAgentsMessagesListRequest; res: AdminAgentsMessagesListResponse };
 	'admin/agents/messages/timeline': { req: AdminAgentsMessagesTimelineRequest; res: AdminAgentsMessagesTimelineResponse };
 	'admin/agents/model-announcements/create': { req: AdminAgentsModelAnnouncementsCreateRequest; res: EmptyResponse };
@@ -1214,6 +1232,9 @@ export type Endpoints = {
 	'agents/characters/delete': { req: AgentsCharactersDeleteRequest; res: AgentsCharactersDeleteResponse };
 	'agents/characters/diff': { req: AgentsCharactersDiffRequest; res: AgentsCharactersDiffResponse };
 	'agents/characters/generate-sticker-description': { req: AgentsCharactersGenerateStickerDescriptionRequest; res: AgentsCharactersGenerateStickerDescriptionResponse };
+	'agents/characters/knowledge/show': { req: AgentsCharactersKnowledgeShowRequest; res: AgentsCharactersKnowledgeShowResponse };
+	'agents/characters/knowledge/test': { req: AgentsCharactersKnowledgeTestRequest; res: AgentsCharactersKnowledgeTestResponse };
+	'agents/characters/knowledge/update': { req: AgentsCharactersKnowledgeUpdateRequest; res: AgentsCharactersKnowledgeUpdateResponse };
 	'agents/characters/list-mine': { req: AgentsCharactersListMineRequest; res: AgentsCharactersListMineResponse };
 	'agents/characters/plaza-detail': { req: AgentsCharactersPlazaDetailRequest; res: AgentsCharactersPlazaDetailResponse };
 	'agents/characters/public-list': { req: AgentsCharactersPublicListRequest; res: AgentsCharactersPublicListResponse };
@@ -1273,6 +1294,7 @@ export type Endpoints = {
 	'agents/sessions/read-all': { req: EmptyRequest; res: EmptyResponse };
 	'agents/sessions/rule-list': { req: AgentsSessionsRuleListRequest; res: AgentsSessionsRuleListResponse };
 	'agents/sessions/show': { req: AgentsSessionsShowRequest; res: AgentsSessionsShowResponse };
+	'agents/sessions/sticker-list': { req: AgentsSessionsStickerListRequest; res: AgentsSessionsStickerListResponse };
 	'agents/sessions/unread-info': { req: AgentsSessionsUnreadInfoRequest; res: AgentsSessionsUnreadInfoResponse };
 	'agents/sessions/update': { req: AgentsSessionsUpdateRequest; res: AgentsSessionsUpdateResponse };
 	'agents/sessions/worldbook-list': { req: AgentsSessionsWorldbookListRequest; res: AgentsSessionsWorldbookListResponse };

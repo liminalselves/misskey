@@ -66,8 +66,10 @@ export const meta = {
 			sessionModerationBanned: { type: 'boolean' },
 			characterModerationBanned: { type: 'boolean' },
 			sessionModerationBannedReason: { type: 'string', nullable: true },
-			ruleOverrides: { type: 'object' },
-		},
+				ruleOverrides: { type: 'object' },
+				stickerEnabled: { type: 'boolean' },
+				stickerDisabled: { type: 'array', items: { type: 'string' } },
+			},
 	},
 } as const;
 
@@ -165,7 +167,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				characterModerationBanned: characterRow.moderationBanned,
 				sessionModerationBannedReason: row.moderationBannedReason ?? null,
 				ruleOverrides: row.ruleOverrides ?? {},
-			};
+					stickerEnabled: row.stickerEnabled !== false,
+					stickerDisabled: row.stickerDisabled ?? [],
+				};
 		});
 	}
 }

@@ -66,8 +66,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
-			const isModerator = await this.roleService.isModerator(me);
+		super(meta, paramDef, async (ps, me, token) => {
+			const isModerator = await this.roleService.isModeratorForToken(me, token, 'read:admin:drive');
 
 			if (!isModerator) {
 				await this.chatService.checkChatAvailability(me.id, 'read');

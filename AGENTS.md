@@ -27,7 +27,7 @@ origin=liminalselves/misskey，upstream=misskey-dev/misskey，默认分支 maste
 
 ## 版本号（<上游基线>-liminalselves.<N>）
 
-- 主版本 = 当前实际合并进 develop 的最新上游**正式 release** 号。当前基线 **2026.10.1**（正式 Release 提交 `4840fa6d57`，同步合入提交 `2647d27b64`）。核对命令：`git log -1 --no-merges --format='%h %s' develop --grep='^Release:'`。两处 package.json 当前为 `2026.10.1-liminalselves.1`。
+- 主版本 = 当前实际合并进 develop 的最新上游**正式 release** 号。当前基线 **2026.11.1**（正式 Release 提交 `f14aeee1bd`，同步合入提交 `0145429d36`）。核对命令：`git log -1 --no-merges --format='%h %s' develop --grep='^Release:'`。两处 package.json 当前为 `2026.11.1-liminalselves.1`（该基线第 1 次发布，下次发布为 `2026.11.1-liminalselves.2`）。
 - N = 该基线上第 N 次生产发布，每次发布 +1；同步新的上游正式 release 后基线换代、N 重置为 1。例：`2025.12.2-liminalselves.3` = 基于上游 2025.12.2 的第 3 次生产发布。
 - 版本号存在于两处，必须一起改（CI `check-misskey-js-version` 强制一致）：根 `package.json`、`packages/misskey-js/package.json`。
 - 不用 semver 语义理解该号，它不表达兼容性；与上游的亲缘只记 CHANGELOG（「合并上游至 X.Y.Z」），不进版本号。
@@ -66,8 +66,12 @@ Hotfix 从 master 切出，修复和版本更新经 PR 合 master；发布后必
 
 - `git fetch upstream` → 从 develop 切 `sync/upstream-<version>` → `git merge upstream/master`。同步 PR 不得混入任何功能改动，冲突解决单独 review。
 - 自有 migration 与上游时间戳交错，禁止自动重排或修改历史迁移。同步后按 `docs/ci-checklist.md` 验证；完整后端测试仍受隔离数据库授权限制。
-- 各次同步的取舍、实际验证和部署差异见 `docs/upstream-sync-<version>.md`（当前最新为 2026.10.1）。
+- 各次同步的取舍、实际验证和部署差异见 `docs/upstream-sync-<version>.md`（当前最新为 2026.11.1）。
 - 同步合入后基线换代：下次发布版本号为 `<新基线>-liminalselves.1`，CHANGELOG 该版本段加「合并上游至 X.Y.Z」。
+
+## 进程清理（2026-12-04 用户明确）
+
+- 助手为任务启动的 `pnpm dev`、vite、构建 watch、无头 Chrome 等进程，任务结束前必须全部结束，不得留给用户。`TaskStop` 只停外层 shell，子进程树仍在：按启动时间和父进程找出整棵树，用 `taskkill //T //F //PID` 结束，再用 `netstat` 确认 3000/5173/5174 已释放。用户自己启动的进程不动。
 
 ## 硬性禁止（违反即中止并报告人类）
 
@@ -111,10 +115,11 @@ git merge upstream/master
 - migration 手写 SQL（无 generate 脚本），命名 `<13位时间戳>-<PascalCase>.js`，时间戳须大于现有最大；模板见 `migration/1783800000000-AgentModelReports.js`。SQL/实体一致性（含 jsonb DEFAULT、列注释）与按改动类型选择的 CI 验收见 `docs/ci-checklist.md`；存量初始值用 UPDATE 回填或代码层种入（见 `1784000000000` 与 MetaService）。
 - `migrate/revert/check-migrations` 均操作 **dev 实库**；助手不得执行，迁移默认仅静态审查。需要实体对比时，由用户先 migrate 再 check-migrations。
 - 新端点：`endpoints/` 下建文件 + `endpoint-list.ts` 加一行，EndpointsModule 自动注册。
+- 用户级 kind 端点里的「版主可越过属主/成员校验」回退一律用 `roleService.isModeratorForToken(me, token, '<admin scope>')`，不直接用 `isModerator(me)`：应用 token 未授予对应 admin scope 时不继承账户版主身份（2026-12-03 渗透报告：泄漏的版主应用 token 曾借此读任意聊天/网盘）。不传 scope = 应用 token 一律不放行。服务层（如 `ChatService` 的房间可见/管理判定，类型 `ChatTokenScope`）与 streaming 频道（`this.connection.token`）同样须把调用方 token 传下去。
 - 时序 id 用 `IdService.gen()`（makePaginationQuery 依赖 aid 时序）；`insertOne` 不自动填 createdAt/updatedAt，须显式给。
 - QueryBuilder 分页禁止 `.take()` 与 `.offset()` 混用：TypeORM `createLimitOffsetExpression` 仅在未设显式 limit/offset 时才把 skip/take 写进 SQL，`.offset()`（含 0）会让 `.take()` 被静默丢弃（翻页退化为全量）。用 `.take()/.skip()` 或 `.limit()/.offset()` 其中一对；深分页流水优先原生 SQL LIMIT/OFFSET（先例 `_billing-logs.ts`）。
 - 会话写入/资源删除、压缩便签、未读重算、额度签到、智能体成就、正则执行、批量贴纸锁及定时维护契约见 `docs/backend-maintenance.md`。
-- 模型配置与复审：外审协议、Provider 落点、待复审保留及处理范围见 `docs/agent-external-audit.md`；用户侧更新公告与已读契约见 `docs/agent-model-announcements.md`。
+- 模型配置与复审：外审协议、Provider 落点、待复审保留及处理范围见 `docs/agent-external-audit.md`；用户侧更新公告与已读契约见 `docs/agent-model-announcements.md`；角色外部知识源（MCP 检索、注入 `<active-knowledge>`）见 `docs/agent-knowledge-source.md`。
 - admin 治理列表端点模板：`endpoints/admin/agents/governance/external-audit/list.ts`（requireModerator + makePaginationQuery + packMany UserLite）。可空 enum 参数若前端会传 `null`，`enum` 必须显式包含 `null`（`nullable: true` 不会让 AJV 的 enum 自动允许 null）；更稳妥的是前端不发送空筛选字段。
 
 ## misskey-js 类型

@@ -15,6 +15,7 @@ import { HttpProxyAgent, HttpsProxyAgent } from 'hpagent';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
+import { proxyForHpagent } from '@/misc/hpagent-proxy.js';
 import { StatusError } from '@/misc/status-error.js';
 import { bindThis } from '@/decorators.js';
 import { validateContentTypeSetAsActivityPub } from '@/core/activitypub/misc/validator.js';
@@ -63,48 +64,115 @@ export type HttpRequestSendOptions = {
 	validators?: ((res: Response) => void)[];
 };
 
+type SocketCallback = (err: Error | null, stream: stream.Duplex) => void;
+
+/**
+ * Whether outbound connections to `ip` must be refused (production only).
+ * Non-unicast addresses are blocked unless listed in `allowedPrivateNetworks`.
+ */
+export function isBlockedOutboundAddress(config: Pick<Config, 'allowedPrivateNetworks'>, ip: string): boolean {
+	if (process.env.NODE_ENV !== 'production') return false;
+	if (!ipaddr.isValid(ip)) return false;
+
+	const parsedIp = ipaddr.parse(ip);
+
+	for (const net of config.allowedPrivateNetworks ?? []) {
+		const cidr = ipaddr.parseCIDR(net);
+		if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(cidr)) {
+			return false;
+		}
+	}
+
+	return parsedIp.range() !== 'unicast';
+}
+
+function blockedAddressError(address: string): Error {
+	return new Error(`Blocked address: ${address}`);
+}
+
+/**
+ * Wraps a DNS lookup so that blocked addresses are dropped before any TCP connection is attempted.
+ * The checked address is the one actually dialed, so DNS rebinding cannot slip past it.
+ */
+export function createBlockingLookup(
+	config: Pick<Config, 'allowedPrivateNetworks'>,
+	lookup: net.LookupFunction = dns.lookup as unknown as net.LookupFunction,
+): net.LookupFunction {
+	return ((hostname, options, callback) => {
+		lookup(hostname, options, (err, address, family) => {
+			if (err) {
+				callback(err, address, family);
+				return;
+			}
+
+			if (Array.isArray(address)) {
+				const allowed = address.filter(a => !isBlockedOutboundAddress(config, a.address));
+				if (allowed.length === 0) {
+					callback(blockedAddressError(hostname), address, family);
+					return;
+				}
+				callback(null, allowed, family);
+				return;
+			}
+
+			if (isBlockedOutboundAddress(config, address)) {
+				callback(blockedAddressError(address), address, family);
+				return;
+			}
+			callback(null, address, family);
+		});
+	}) as net.LookupFunction;
+}
+
+/**
+ * Pre-connect guard shared by the filtering agents.
+ * IP-literal hosts skip DNS lookup, so they are checked here; hostnames are checked by {@link createBlockingLookup}.
+ * The post-connect check remains as a backstop.
+ */
+function createGuardedConnection(
+	config: Config,
+	options: http.ClientRequestArgs,
+	callback: SocketCallback | undefined,
+	connect: (options: http.ClientRequestArgs, callback?: SocketCallback) => stream.Duplex | null | undefined,
+): stream.Duplex {
+	const host = (options.host ?? options.hostname ?? '').replace(/^\[(.*)\]$/, '$1');
+	if (isBlockedOutboundAddress(config, host)) {
+		const err = blockedAddressError(host);
+		if (callback == null) throw err;
+		// Agent#createSocket treats a nullish return as "the callback will report the result".
+		callback(err, undefined as unknown as stream.Duplex);
+		return undefined as unknown as stream.Duplex;
+	}
+
+	const socket = connect(options, callback);
+
+	if (socket == null) {
+		throw new Error('Failed to create socket');
+	}
+
+	socket.on('connect', () => {
+		if (socket instanceof net.Socket) {
+			const address = socket.remoteAddress;
+			if (address && isBlockedOutboundAddress(config, address)) {
+				socket.destroy(blockedAddressError(address));
+			}
+		}
+	});
+
+	return socket;
+}
+
 class HttpRequestServiceAgent extends http.Agent {
 	constructor(
 		private config: Config,
 		options?: http.AgentOptions,
 	) {
-		super(options);
+		super({ ...options, lookup: createBlockingLookup(config, options?.lookup) });
 	}
 
 	@bindThis
-	public createConnection(options: http.ClientRequestArgs, callback?: (err: Error | null, stream: stream.Duplex) => void): stream.Duplex {
-		const socket = super.createConnection(options, callback);
-
-		if (socket == null) {
-			throw new Error('Failed to create socket');
-		}
-
-		socket.on('connect', () => {
-			if (socket instanceof net.Socket && process.env.NODE_ENV === 'production') {
-				const address = socket.remoteAddress;
-				if (address && ipaddr.isValid(address)) {
-					if (this.isPrivateIp(address)) {
-						socket.destroy(new Error(`Blocked address: ${address}`));
-					}
-				}
-			}
-		});
-
-		return socket;
-	}
-
-	@bindThis
-	private isPrivateIp(ip: string): boolean {
-		const parsedIp = ipaddr.parse(ip);
-
-		for (const net of this.config.allowedPrivateNetworks ?? []) {
-			const cidr = ipaddr.parseCIDR(net);
-			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
-				return false;
-			}
-		}
-
-		return parsedIp.range() !== 'unicast';
+	public createConnection(options: http.ClientRequestArgs, callback?: SocketCallback): stream.Duplex {
+		return createGuardedConnection(this.config, options, callback, (o, cb) => super.createConnection(o, cb));
 	}
 }
 
@@ -113,43 +181,12 @@ class HttpsRequestServiceAgent extends https.Agent {
 		private config: Config,
 		options?: https.AgentOptions,
 	) {
-		super(options);
+		super({ ...options, lookup: createBlockingLookup(config, options?.lookup) });
 	}
 
 	@bindThis
-	public createConnection(options: http.ClientRequestArgs, callback?: (err: Error | null, stream: stream.Duplex) => void): stream.Duplex {
-		const socket = super.createConnection(options, callback);
-
-		if (socket == null) {
-			throw new Error('Failed to create socket');
-		}
-
-		socket.on('connect', () => {
-			if (socket instanceof net.Socket && process.env.NODE_ENV === 'production') {
-				const address = socket.remoteAddress;
-				if (address && ipaddr.isValid(address)) {
-					if (this.isPrivateIp(address)) {
-						socket.destroy(new Error(`Blocked address: ${address}`));
-					}
-				}
-			}
-		});
-
-		return socket;
-	}
-
-	@bindThis
-	private isPrivateIp(ip: string): boolean {
-		const parsedIp = ipaddr.parse(ip);
-
-		for (const net of this.config.allowedPrivateNetworks ?? []) {
-			const cidr = ipaddr.parseCIDR(net);
-			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
-				return false;
-			}
-		}
-
-		return parsedIp.range() !== 'unicast';
+	public createConnection(options: http.ClientRequestArgs, callback?: SocketCallback): stream.Duplex {
+		return createGuardedConnection(this.config, options, callback, (o, cb) => super.createConnection(o, cb));
 	}
 }
 
@@ -271,7 +308,8 @@ export class HttpRequestService {
 				maxSockets: this.maxSockets,
 				maxFreeSockets: 256,
 				scheduling: 'lifo',
-				proxy: proxyUrl,
+				// hpagent's types omit the URL-like object it accepts at runtime.
+				proxy: proxyForHpagent(proxyUrl) as string,
 				localAddress: this.config.outgoingAddress,
 			});
 			this.httpProxyAgents.set(proxyUrl, agent);
@@ -288,7 +326,8 @@ export class HttpRequestService {
 				maxSockets: this.maxSockets,
 				maxFreeSockets: 256,
 				scheduling: 'lifo',
-				proxy: proxyUrl,
+				// hpagent's types omit the URL-like object it accepts at runtime.
+				proxy: proxyForHpagent(proxyUrl) as string,
 				localAddress: this.config.outgoingAddress,
 			});
 			this.httpsProxyAgents.set(proxyUrl, agent);

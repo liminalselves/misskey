@@ -584,6 +584,14 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
+			agentKnowledgeEnabled: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			agentKnowledgeTimeoutMs: {
+				type: 'number',
+				optional: false, nullable: false,
+			},
 			agentPerformanceEnabled: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -1231,6 +1239,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				agentStickerEnabled: instance.agentStickerEnabled,
 				agentStickerMaxPerMessage: instance.agentStickerMaxPerMessage,
 				agentEmojiPromptMaxCount: instance.agentEmojiPromptMaxCount,
+				agentKnowledgeEnabled: instance.agentKnowledgeEnabled,
+				agentKnowledgeTimeoutMs: instance.agentKnowledgeTimeoutMs,
 				agentPerformanceEnabled: instance.agentPerformanceEnabled,
 				agentPerformanceSystemPrompt: instance.agentPerformanceSystemPrompt ?? null,
 				agentImageDefaultArtistPresetId: instance.agentImageDefaultArtistPresetId,

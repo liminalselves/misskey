@@ -106,6 +106,7 @@ export const DI = {
 	agentPlazaReviewsRepository: Symbol('agentPlazaReviewsRepository'),
 	agentModelUsageLogsRepository: Symbol('agentModelUsageLogsRepository'),
 	agentModelReportsRepository: Symbol('agentModelReportsRepository'),
+	agentKnowledgeSourcesRepository: Symbol('agentKnowledgeSourcesRepository'),
 	agentModelAnnouncementsRepository: Symbol('agentModelAnnouncementsRepository'),
 	agentCheckinRecordsRepository: Symbol('agentCheckinRecordsRepository'),
 	agentRedeemCodesRepository: Symbol('agentRedeemCodesRepository'),

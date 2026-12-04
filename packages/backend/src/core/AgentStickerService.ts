@@ -23,9 +23,12 @@ import type { EmojisRepository, DriveFilesRepository, UserProfilesRepository } f
 import type { MiEmoji } from '@/models/Emoji.js';
 import type { MiMeta, MiAgentVisionModel } from '@/models/Meta.js';
 import type { MiAgentCharacter, MiAgentCharacterSticker } from '@/models/AgentCharacter.js';
+import type { MiAgentSession } from '@/models/AgentSession.js';
+import type { Packed } from '@/misc/json-schema.js';
 import type { MiUser } from '@/models/User.js';
 import { ApiError } from '@/server/api/error.js';
-import { AGENT_STICKER_DESCRIPTION_MAX, AGENT_CHARACTER_STICKER_MAX, AGENT_CHARACTER_STICKER_KEY_RE, normalizeCharacterStickerList, AGENT_STICKER_TAG_RE, AGENT_EMOJI_CODE_RE } from '@/core/agent-sticker-utils.js';
+import { AGENT_STICKER_DESCRIPTION_MAX, AGENT_CHARACTER_STICKER_MAX, AGENT_CHARACTER_STICKER_KEY_RE, normalizeCharacterStickerList, AGENT_STICKER_TAG_RE, AGENT_EMOJI_CODE_RE, normalizeStickerDisabledIds, stripBlockedStickerTokensForLlm } from '@/core/agent-sticker-utils.js';
+import type { AgentStickerBlockRule } from '@/core/agent-sticker-utils.js';
 
 export { AGENT_STICKER_DESCRIPTION_MAX, AGENT_CHARACTER_STICKER_MAX, AGENT_CHARACTER_STICKER_KEY_RE, normalizeCharacterStickerList } from '@/core/agent-sticker-utils.js';
 
@@ -65,6 +68,26 @@ export type AgentStickerReplyContext = {
 	emojiNames: ReadonlySet<string>;
 	/** 当前角色可用的表情包 key */
 	stickerKeys: ReadonlySet<string>;
+	/** 会话级屏蔽的全站表情名：模型即便输出也一并移除（会话关闭表情包功能时为全部本地表情名） */
+	blockedEmojiNames?: ReadonlySet<string>;
+};
+
+/**
+ * 会话级表情包过滤：由发送 / 主动消息在一次回复开始时解析一次。
+ * enabled 为会话开关；disabledIds 为被禁用的条目（`emoji:<名字>` / `character:<key>`）；
+ * blockRule 描述发给模型的上下文里要抹掉的标记符（展示与入库原文不受影响）。
+ */
+export type AgentSessionStickerFilter = {
+	enabled: boolean;
+	disabledIds: ReadonlySet<string>;
+	blockRule: AgentStickerBlockRule;
+};
+
+/** 不做任何会话级过滤（会话设置缺省 / 测试桩） */
+export const AGENT_STICKER_FILTER_NONE: AgentSessionStickerFilter = {
+	enabled: true,
+	disabledIds: new Set(),
+	blockRule: { allCharacterTags: false, characterKeys: new Set(), emojiNames: new Set() },
 };
 
 @Injectable()
@@ -101,19 +124,79 @@ export class AgentStickerService {
 	 * 描述为空的表情不注入（管理员通过填写描述来挑选可用集合，天然防 prompt 膨胀）。
 	 */
 	@bindThis
-	public async getPromptEmojiList(instance: MiMeta): Promise<AgentPromptEmoji[]> {
+	public async getPromptEmojiList(instance: MiMeta, excludedNames: ReadonlySet<string> = new Set()): Promise<AgentPromptEmoji[]> {
 		const max = this.clampEmojiPromptMaxCount(instance);
 		if (max <= 0) return [];
 		// IsNull 组合条件在 find where 里表达不便，这里用一次全量过滤（本地表情量级有限）
-		const local = await this.emojisRepository.createQueryBuilder('emoji')
+		const query = this.emojisRepository.createQueryBuilder('emoji')
 			.select(['emoji.name', 'emoji.agentDescription'])
 			.where('emoji.host IS NULL')
 			.andWhere('emoji."agentDescription" IS NOT NULL')
-			.andWhere('emoji."agentDescription" != \'\'')
+			.andWhere('emoji."agentDescription" != \'\'');
+		// 会话禁用的表情在截断前排除，让出的名额由后续表情补上
+		if (excludedNames.size > 0) query.andWhere('emoji.name NOT IN (:...excludedNames)', { excludedNames: [...excludedNames] });
+		const local = await query
 			.orderBy('emoji.name', 'ASC')
 			.take(max)
 			.getMany();
 		return local.map(e => ({ name: e.name, description: (e.agentDescription ?? '').trim() }));
+	}
+
+	/**
+	 * 解析会话级表情包过滤。会话关闭功能时，要抹掉的全站表情名取全部本地表情
+	 * （走本地表情缓存，只在关闭状态下读取）；仅禁用部分条目时直接由禁用列表得出，不查库。
+	 */
+	@bindThis
+	public async resolveSessionFilter(session: Pick<MiAgentSession, 'stickerEnabled' | 'stickerDisabled'>): Promise<AgentSessionStickerFilter> {
+		const enabled = session.stickerEnabled !== false;
+		const disabledIds = new Set(normalizeStickerDisabledIds(session.stickerDisabled));
+		const characterKeys = new Set<string>();
+		const emojiNames = new Set<string>();
+		for (const id of disabledIds) {
+			if (id.startsWith('character:')) characterKeys.add(id.slice('character:'.length));
+			else if (id.startsWith('emoji:')) emojiNames.add(id.slice('emoji:'.length));
+		}
+		if (!enabled) {
+			for (const name of (await this.customEmojiService.localEmojisCache.fetch()).keys()) emojiNames.add(name);
+		}
+		return { enabled, disabledIds, blockRule: { allCharacterTags: !enabled, characterKeys, emojiNames } };
+	}
+
+	/**
+	 * 会话表情包面板数据：与注入同源（全站表情取有描述者并按站点名额截断，角色表情包取当前生效角色），
+	 * 每项带当前会话是否启用。不受站点/会话总开关影响，总开关关闭时前端整体置灰，逐项设置仍保留。
+	 */
+	@bindThis
+	public async listForSession(instance: MiMeta, session: Pick<MiAgentSession, 'stickerDisabled'>, character: MiAgentCharacter | null | undefined): Promise<{
+		emojis: { name: string; description: string; enabled: boolean }[];
+		characterStickers: { key: string; description: string; file: Packed<'DriveFile'> | null; enabled: boolean }[];
+	}> {
+		const disabled = new Set(normalizeStickerDisabledIds(session.stickerDisabled));
+		const emojis = (await this.getPromptEmojiList(instance)).map(e => ({
+			name: e.name,
+			description: e.description,
+			enabled: !disabled.has(`emoji:${e.name}`),
+		}));
+		const stickers = this.normalizeCharacterStickers(character);
+		const fileIds = [...new Set(stickers.map(s => s.fileId))];
+		const fileMap = fileIds.length > 0
+			? await this.driveFileEntityService.packManyByIdsMap(fileIds, { withDeleted: true })
+			: new Map<string, Packed<'DriveFile'> | null>();
+		return {
+			emojis,
+			characterStickers: stickers.map(s => ({
+				key: s.key,
+				description: s.description,
+				file: fileMap.get(s.fileId) ?? null,
+				enabled: !disabled.has(`character:${s.key}`),
+			})),
+		};
+	}
+
+	/** 发给模型的文本中抹掉被屏蔽的表情包标记符（仅 LLM 视图） */
+	@bindThis
+	public stripBlockedTokensForLlm(text: string, filter: AgentSessionStickerFilter, role: 'user' | 'assistant'): string {
+		return stripBlockedStickerTokensForLlm(text, filter.blockRule, role);
 	}
 
 	@bindThis
@@ -168,16 +251,16 @@ export class AgentStickerService {
 	 * emojiList / stickerKeys 供调用方构造回复过滤上下文（enforceReplyLimits）。
 	 */
 	@bindThis
-	public async buildSystemBlocks(instance: MiMeta, character: MiAgentCharacter | null | undefined): Promise<{
+	public async buildSystemBlocks(instance: MiMeta, character: MiAgentCharacter | null | undefined, filter: AgentSessionStickerFilter = AGENT_STICKER_FILTER_NONE): Promise<{
 		block: string;
 		emojiList: AgentPromptEmoji[];
 		stickerKeys: string[];
 	}> {
-		if (instance.agentStickerEnabled !== true) return { block: '', emojiList: [], stickerKeys: [] };
+		if (instance.agentStickerEnabled !== true || !filter.enabled) return { block: '', emojiList: [], stickerKeys: [] };
 		const maxPerMessage = Math.max(0, Math.min(10, Math.trunc(Number(instance.agentStickerMaxPerMessage))));
 		if (maxPerMessage <= 0) return { block: '', emojiList: [], stickerKeys: [] };
-		const emojiList = await this.getPromptEmojiList(instance);
-		const stickers = this.normalizeCharacterStickers(character);
+		const emojiList = await this.getPromptEmojiList(instance, filter.blockRule.emojiNames);
+		const stickers = this.normalizeCharacterStickers(character).filter(s => !filter.disabledIds.has(`character:${s.key}`));
 		if (emojiList.length === 0 && stickers.length === 0) return { block: '', emojiList, stickerKeys: [] };
 
 		let block = '\n\n<agent_sticker_protocol>\n';
@@ -231,12 +314,14 @@ export class AgentStickerService {
 			const start = match.index ?? 0;
 			hits.push({ start, end: start + match[0].length, keepable: ctx.enabled && ctx.stickerKeys.has(match[1]) });
 		}
-		// 全站表情只收集命中注入列表的名字，其余（含普通冒号文本）视作普通文字不动
-		if (ctx.enabled) {
+		// 全站表情只收集命中注入列表的名字，其余（含普通冒号文本）视作普通文字不动；
+		// 会话屏蔽的表情名（禁用条目 / 会话关闭功能时的全部本地表情）一律移除，不会被前端渲染成贴纸
+		if (ctx.enabled || (ctx.blockedEmojiNames?.size ?? 0) > 0) {
 			for (const match of text.matchAll(AGENT_EMOJI_CODE_RE)) {
-				if (!ctx.emojiNames.has(match[1])) continue;
+				const blocked = ctx.blockedEmojiNames?.has(match[1]) === true;
+				if (!blocked && !(ctx.enabled && ctx.emojiNames.has(match[1]))) continue;
 				const start = match.index ?? 0;
-				hits.push({ start, end: start + match[0].length, keepable: true });
+				hits.push({ start, end: start + match[0].length, keepable: !blocked });
 			}
 		}
 		hits.sort((a, b) => a.start - b.start);

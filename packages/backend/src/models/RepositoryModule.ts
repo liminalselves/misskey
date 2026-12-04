@@ -99,6 +99,7 @@ import {
 	MiAgentUserStyleSubscription,
 	MiAgentModelUsageLog,
 	MiAgentModelReport,
+	MiAgentKnowledgeSource,
 	MiAgentModelAnnouncement,
 	MiAgentCheckinRecord,
 	MiAgentRedeemCode,
@@ -644,6 +645,12 @@ const $agentModelAnnouncementsRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $agentKnowledgeSourcesRepository: Provider = {
+	provide: DI.agentKnowledgeSourcesRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiAgentKnowledgeSource).extend(miRepository as MiRepository<MiAgentKnowledgeSource>),
+	inject: [DI.db],
+};
+
 const $agentModelReportsRepository: Provider = {
 	provide: DI.agentModelReportsRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAgentModelReport).extend(miRepository as MiRepository<MiAgentModelReport>),
@@ -790,6 +797,7 @@ const $reversiGamesRepository: Provider = {
 		$agentPlazaReviewsRepository,
 		$agentModelUsageLogsRepository,
 		$agentModelReportsRepository,
+		$agentKnowledgeSourcesRepository,
 		$agentModelAnnouncementsRepository,
 		$agentCheckinRecordsRepository,
 		$agentRedeemCodesRepository,
@@ -890,6 +898,7 @@ const $reversiGamesRepository: Provider = {
 		$agentPlazaReviewsRepository,
 		$agentModelUsageLogsRepository,
 		$agentModelReportsRepository,
+		$agentKnowledgeSourcesRepository,
 		$agentModelAnnouncementsRepository,
 		$agentCheckinRecordsRepository,
 		$agentRedeemCodesRepository,

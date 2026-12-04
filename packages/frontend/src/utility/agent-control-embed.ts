@@ -10,6 +10,7 @@ export const agentControlPanels = [
 	'memory',
 	'worldbook',
 	'rules',
+	'stickers',
 	'style',
 	'operations',
 ] as const;

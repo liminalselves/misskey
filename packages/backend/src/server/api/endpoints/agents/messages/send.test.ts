@@ -68,6 +68,7 @@ function createHarness(opts: {
 		{} as never,
 		{} as never,
 		{} as never,
+		{} as never,
 	);
 	const run = () => endpoint.exec({ sessionId: SESSION_ID, text: 'hi' }, { id: USER_ID } as never, null);
 	return { run, query, styles, agentService };

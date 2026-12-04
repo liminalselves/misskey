@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import ms from 'ms';
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { EmailService } from '@/core/EmailService.js';
@@ -11,6 +12,12 @@ export const meta = {
 	tags: ['users'],
 
 	requireCredential: false,
+
+	// Unauthenticated email registration oracle: cap bulk enumeration per IP
+	limit: {
+		duration: ms('1hour'),
+		max: 60,
+	},
 
 	res: {
 		type: 'object',

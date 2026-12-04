@@ -8,4 +8,4 @@ This repository is `liminalselves/misskey`, a customized fork. Preserve its agen
 - Frontend production CSS modules require static `$style.name` access; computed `$style[key]` access can crash only in production. Preserve the fork's mobile navigation, cached-page lifecycle, and read-only review contracts.
 - Repository conventions are maintained in `AGENTS.md`. Upstream `.claude/` guides are technical references, not a replacement for the fork's documented boundaries.
 
-The [2026.10.0 synchronization record](../docs/upstream-sync-2026.10.0.md) describes the integration decisions and outstanding acceptance gates.
+The [2026.11.1 synchronization record](../docs/upstream-sync-2026.11.1.md) describes the integration decisions and outstanding acceptance gates.

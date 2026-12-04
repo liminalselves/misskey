@@ -58,7 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private chatService: ChatService,
 		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
 			if (ps.roomId != null) {
@@ -67,7 +67,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					throw new ApiError(meta.errors.noSuchRoom);
 				}
 
-				if (!(await this.chatService.isRoomMember(room, me.id)) && !(await this.roleService.isModerator(me))) {
+				if (!(await this.chatService.isRoomMember(room, me.id)) && !(await this.roleService.isModeratorForToken(me, token))) {
 					throw new ApiError(meta.errors.noSuchRoom);
 				}
 			}

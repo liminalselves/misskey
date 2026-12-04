@@ -20,6 +20,7 @@ import { entity as TestGroupedChartEntity } from '@/core/chart/charts/entities/t
 import { entity as TestUniqueChartEntity } from '@/core/chart/charts/entities/test-unique.js';
 import { entity as TestIntersectionChartEntity } from '@/core/chart/charts/entities/test-intersection.js';
 import { loadConfig } from '@/config.js';
+import { assertSafeTestDatabase } from '@/postgres.js';
 import Logger from '@/logger.js';
 
 describe('Chart', () => {
@@ -40,6 +41,7 @@ describe('Chart', () => {
 	beforeEach(async () => {
 		if (db) db.destroy();
 
+		assertSafeTestDatabase(config);
 		db = new DataSource({
 			type: 'postgres',
 			host: config.db.host,
