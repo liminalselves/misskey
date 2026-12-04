@@ -69,7 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private chatService: ChatService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'write');
 
 			const expiredAt = new Date(ps.expiredAt);
@@ -78,7 +78,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			try {
-				await this.chatService.suspend(me, ps.roomId, ps.userId, expiredAt);
+				await this.chatService.suspend(me, ps.roomId, ps.userId, expiredAt, token);
 			} catch (e: any) {
 				if (e instanceof EntityNotFoundError || e?.message === 'no such room') throw new ApiError(meta.errors.noSuchRoom);
 				if (e?.message === 'user has been suspended from this room') throw new ApiError(meta.errors.roomSuspended, e?.info);

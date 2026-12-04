@@ -262,6 +262,7 @@ function createChatServiceHarness(overrides?: {
 
 	const roleService = {
 		isModerator: vi.fn(async () => overrides?.isModerator ?? false),
+		isModeratorForToken: vi.fn(async (_user: unknown, token?: { permission: string[] } | null) => token == null && (overrides?.isModerator ?? false)),
 		getUserPolicies: vi.fn(async () => ({ chatAvailability: 'available' })),
 	};
 

@@ -49,11 +49,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private chatService: ChatService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'write');
 
 			try {
-				await this.chatService.unbanUserFromRoom(me, ps.roomId, ps.userId);
+				await this.chatService.unbanUserFromRoom(me, ps.roomId, ps.userId, token);
 			} catch (e: any) {
 				if (e?.message === 'no such room') throw new ApiError(meta.errors.noSuchRoom);
 				if (e?.message === 'permission denied') throw new ApiError(meta.errors.permissionDenied);
