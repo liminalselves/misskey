@@ -471,6 +471,16 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 		return (this.meta.rootUserId === user.id) || (await this.getUserRoles(user.id)).some(r => r.isModerator || r.isAdministrator);
 	}
 
+	/**
+	 * Moderator fallback inside user-scope endpoints. App tokens only inherit the account's
+	 * moderator privileges when they were also granted the given admin scope; sessions (token == null) are unaffected.
+	 */
+	@bindThis
+	public async isModeratorForToken(user: { id: MiUser['id'] } | null, token: { permission: string[] } | null | undefined, adminScope?: string): Promise<boolean> {
+		if (token != null && (adminScope == null || !token.permission.includes(adminScope))) return false;
+		return await this.isModerator(user);
+	}
+
 	@bindThis
 	public async isAdministrator(user: { id: MiUser['id'] } | null): Promise<boolean> {
 		if (user == null) return false;

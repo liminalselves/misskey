@@ -51,7 +51,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private chatService: ChatService,
 		private chatEntityService: ChatEntityService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
 			const room = await this.chatService.findRoomById(ps.roomId);
@@ -60,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 
 			// 权限检查：群主、成员、公开群组、或有邀请的用户可以访问
-			const canAccess = await this.chatService.canAccessRoom(me.id, room);
+			const canAccess = await this.chatService.canAccessRoom(me.id, room, token);
 			if (!canAccess) {
 				throw new ApiError(meta.errors.accessDenied);
 			}

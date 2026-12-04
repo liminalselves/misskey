@@ -48,7 +48,7 @@ export class ChatRoomChannel extends Channel {
 		});
 
 		if (room == null) return false;
-		if (!(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room))) return false;
+		if (!(await this.chatService.hasPermissionToViewRoomTimeline(this.user.id, room, this.connection.token))) return false;
 
 		this.subscriber.on(`chatRoomStream:${this.roomId}`, this.onEvent);
 

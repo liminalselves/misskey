@@ -58,11 +58,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private chatService: ChatService,
 		private chatEntityService: ChatEntityService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
 			try {
-				const bans = await this.chatService.getRoomBansWithPagination(me, ps.roomId, ps.limit, ps.sinceId, ps.untilId);
+				const bans = await this.chatService.getRoomBansWithPagination(me, ps.roomId, ps.limit, ps.sinceId, ps.untilId, token);
 				return await this.chatEntityService.packRoomBans(bans, me);
 			} catch (e: any) {
 				if (e?.message === 'no such room') throw new ApiError(meta.errors.noSuchRoom);

@@ -105,7 +105,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (subIds.length > 0) {
 				subscribedRows = await this.agentDialogueStylesRepository.find({
 					where: { id: In(subIds), isPublished: true },
-					select: { id: true, userId: true, name: true, isPublished: true, body: true, summary: true, publishedSnapshot: true, createdAt: true, updatedAt: true },
+					select: { id: true, userId: true, name: true, isPublished: true, body: true, summary: true, publishedSnapshot: true, promptOpenSourced: true, createdAt: true, updatedAt: true },
 				});
 			}
 			const byId = new Map<string, {
@@ -149,7 +149,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						isMine: false,
 						subscribed: true,
 						userId: r.userId,
-						bodyPreview: agentPreviewText(d.body, { maxLength: 200 }),
+						bodyPreview: r.promptOpenSourced === true ? agentPreviewText(d.body, { maxLength: 200 }) : '',
 						summary: d.summary,
 						createdAt: r.createdAt.toISOString(),
 						updatedAt: r.updatedAt.toISOString(),

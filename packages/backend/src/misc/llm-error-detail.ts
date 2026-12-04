@@ -19,6 +19,9 @@ export function sanitizeLlmErrorDetail(raw: unknown): string {
 	// 宁可过度脱敏（"token availability" 会变为 "token [REDACTED]"），不放过漏网密钥
 	s = s.replace(/\b(key|token|secret|password)\b(?:\s+[a-z]+)?\s*[:=]\s*["']?[A-Za-z0-9_\-.=+\/]{8,}/gi, '$1 [REDACTED]');
 	s = s.replace(/\b(key|token|secret|password)\b[^A-Za-z0-9]{0,3}[A-Za-z0-9_\-.=+\/]{8,}/gi, '$1 [REDACTED]');
+	// 上游网关错误页常带内部地址：URL 与 IPv4（含端口）一并打码，不向终端用户暴露基础设施拓扑
+	s = s.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, '[REDACTED URL]');
+	s = s.replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, '[REDACTED IP]');
 	s = s.replace(/\s+/g, ' ').trim();
 	return s.length > 200 ? `${s.slice(0, 200)}…` : s;
 }

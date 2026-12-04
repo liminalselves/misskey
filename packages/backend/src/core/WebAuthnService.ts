@@ -193,9 +193,10 @@ export class WebAuthnService {
 			throw new IdentifiableError('2d16e51c-007b-4edd-afd2-f7dd02c947f6', `challenge '${context}' not found`);
 		}
 
-		const key = await this.userSecurityKeysRepository.findOneBy({
-			id: response.id,
-		});
+		// A non-string id (e.g. null) would make findOneBy drop the WHERE clause and match an arbitrary key
+		const key = typeof response?.id === 'string' && response.id !== ''
+			? await this.userSecurityKeysRepository.findOneBy({ id: response.id })
+			: null;
 
 		if (!key) {
 			throw new IdentifiableError('36b96a7d-b547-412d-aeed-2d611cdc8cdc', 'Unknown Webauthn key');
@@ -248,10 +249,9 @@ export class WebAuthnService {
 			throw new IdentifiableError('2d16e51c-007b-4edd-afd2-f7dd02c947f6', 'challenge not found');
 		}
 
-		const key = await this.userSecurityKeysRepository.findOneBy({
-			id: response.id,
-			userId: userId,
-		});
+		const key = typeof response?.id === 'string' && response.id !== ''
+			? await this.userSecurityKeysRepository.findOneBy({ id: response.id, userId: userId })
+			: null;
 
 		if (!key) {
 			throw new IdentifiableError('36b96a7d-b547-412d-aeed-2d611cdc8cdc', 'unknown key');

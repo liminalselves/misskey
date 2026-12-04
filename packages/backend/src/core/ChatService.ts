@@ -51,6 +51,8 @@ import { reconcileUnread } from '@/misc/reconcile-unread.js';
 export class ChatMessageAccessError extends Error {}
 
 export const CHAT_MESSAGE_RECALL_WINDOW_MS = 2 * 60 * 1000;
+// Access token of the API caller; null for sessions. App tokens do not inherit the account moderator role.
+export type ChatTokenScope = { permission: string[] } | null | undefined;
 const MAX_ROOM_MEMBERS = 50;
 const MAX_REACTIONS_PER_MESSAGE = 100;
 const isCustomEmojiRegexp = /^:([\w+-]+)(?:@\.)?:$/;
@@ -215,6 +217,7 @@ export class ChatService {
 	private async assertRoomModerationPermission(
 		initiator: { id: MiUser['id'] },
 		room: MiChatRoom,
+		token?: ChatTokenScope,
 	): Promise<{ isOwner: boolean; isSiteModerator: boolean }> {
 		if (room.ownerId === initiator.id) {
 			return { isOwner: true, isSiteModerator: false };
@@ -223,7 +226,7 @@ export class ChatService {
 		if (membership && membership.role === 'admin' && !isMembershipSuspended(membership)) {
 			return { isOwner: false, isSiteModerator: false };
 		}
-		const isSiteModerator = await this.roleService.isModerator({ id: initiator.id });
+		const isSiteModerator = await this.roleService.isModeratorForToken({ id: initiator.id }, token);
 		if (isSiteModerator) {
 			return { isOwner: false, isSiteModerator: true };
 		}
@@ -667,11 +670,12 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async hasPermissionToViewRoomTimeline(meId: MiUser['id'], room: MiChatRoom) {
+	public async hasPermissionToViewRoomTimeline(meId: MiUser['id'], room: MiChatRoom, token: ChatTokenScope) {
 		if (await this.isRoomMember(room, meId)) {
 			return true;
 		} else {
-			const iAmModerator = await this.roleService.isModerator({ id: meId });
+			// App tokens do not inherit the account's moderator role
+			const iAmModerator = await this.roleService.isModeratorForToken({ id: meId }, token);
 			if (iAmModerator) {
 				return true;
 			}
@@ -681,7 +685,7 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async recallMessage(actorId: MiUser['id'], messageId: MiChatMessage['id']): Promise<MiChatMessage> {
+	public async recallMessage(actorId: MiUser['id'], messageId: MiChatMessage['id'], token?: ChatTokenScope): Promise<MiChatMessage> {
 		const message = await this.chatMessagesRepository.findOneBy({ id: messageId });
 		if (!message) {
 			throw new ChatMessageAccessError('no such message');
@@ -713,7 +717,7 @@ export class ChatService {
 				throw new ChatMessageAccessError('no such message');
 			}
 
-			const isSiteModerator = await this.roleService.isModerator({ id: actorId });
+			const isSiteModerator = await this.roleService.isModeratorForToken({ id: actorId }, token);
 			if (room.isArchived && !isSiteModerator) {
 				throw new ChatMessageAccessError('room is archived');
 			}
@@ -1217,12 +1221,12 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async hasPermissionToDeleteRoom(meId: MiUser['id'], room: MiChatRoom) {
+	public async hasPermissionToDeleteRoom(meId: MiUser['id'], room: MiChatRoom, token?: ChatTokenScope) {
 		if (room.ownerId === meId) {
 			return true;
 		}
 
-		const iAmModerator = await this.roleService.isModerator({ id: meId });
+		const iAmModerator = await this.roleService.isModeratorForToken({ id: meId }, token);
 		if (iAmModerator) {
 			return true;
 		}
@@ -1287,27 +1291,27 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async canManageRoom(userId: MiUser['id'], room: MiChatRoom, options?: { allowMemberInvite?: boolean }): Promise<boolean> {
+	public async canManageRoom(userId: MiUser['id'], room: MiChatRoom, options?: { allowMemberInvite?: boolean }, token?: ChatTokenScope): Promise<boolean> {
 		if (room.ownerId === userId) return true;
 		const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId: room.id, userId });
 		if (membership && !isMembershipSuspended(membership)) {
 			if (membership.role === 'admin') return true;
 			if (options?.allowMemberInvite && room.allowMemberInvite) return true;
 		}
-		if (await this.roleService.isModerator({ id: userId })) return true;
+		if (await this.roleService.isModeratorForToken({ id: userId }, token)) return true;
 		return false;
 	}
 
 	@bindThis
-	public async canAccessRoom(userId: MiUser['id'], room: MiChatRoom): Promise<boolean> {
+	public async canAccessRoom(userId: MiUser['id'], room: MiChatRoom, token: ChatTokenScope): Promise<boolean> {
 		// 群主可以访问
 		if (room.ownerId === userId) return true;
 
 		// 成员可以访问
 		if (await this.isRoomMember(room, userId)) return true;
 
-		// 全站版主可以访问
-		if (await this.roleService.isModerator({ id: userId })) return true;
+		// 全站版主可以访问（应用 token 不继承版主身份）
+		if (await this.roleService.isModeratorForToken({ id: userId }, token)) return true;
 
 		// 公开群组可以访问（查看信息，但需要加入才能发消息）
 		if (room.isPublic) return true;
@@ -1324,7 +1328,7 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async createRoomInvitation(inviterId: MiUser['id'], roomId: MiChatRoom['id'], inviteeId: MiUser['id']) {
+	public async createRoomInvitation(inviterId: MiUser['id'], roomId: MiChatRoom['id'], inviteeId: MiUser['id'], token?: ChatTokenScope) {
 		if (inviterId === inviteeId) {
 			throw new Error('yourself');
 		}
@@ -1361,7 +1365,7 @@ export class ChatService {
 				const allowedByRole = inviterMembership != null
 					&& !isMembershipSuspended(inviterMembership)
 					&& (inviterMembership.role === 'admin' || room.allowMemberInvite);
-				if (!allowedByRole && !(await this.roleService.isModerator({ id: inviterId }))) {
+				if (!allowedByRole && !(await this.roleService.isModeratorForToken({ id: inviterId }, token))) {
 					throw new Error('permission denied');
 				}
 			}
@@ -1410,6 +1414,7 @@ export class ChatService {
 	public async cancelRoomInvitation(
 		initiator: { id: MiUser['id'] },
 		params: { invitationId?: MiChatRoomInvitation['id']; roomId?: MiChatRoom['id']; userId?: MiUser['id'] },
+		token?: ChatTokenScope,
 	): Promise<void> {
 		const invitation = params.invitationId
 			? await this.chatRoomInvitationsRepository.findOneBy({ id: params.invitationId })
@@ -1426,7 +1431,7 @@ export class ChatService {
 			throw new Error('no such room');
 		}
 
-		await this.assertRoomModerationPermission(initiator, room);
+		await this.assertRoomModerationPermission(initiator, room, token);
 
 		if (invitation.status !== 'pending') {
 			throw new Error('no such invitation');
@@ -1644,13 +1649,13 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async kick(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], options?: { ban?: boolean }) {
+	public async kick(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], options?: { ban?: boolean }, token?: ChatTokenScope) {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room);
+		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room, token);
 
 		if (room.ownerId === userId) {
 			throw new Error('cannot kick owner');
@@ -1699,13 +1704,13 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async unbanUserFromRoom(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id']): Promise<void> {
+	public async unbanUserFromRoom(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], token?: ChatTokenScope): Promise<void> {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		await this.assertRoomModerationPermission(initiator, room);
+		await this.assertRoomModerationPermission(initiator, room, token);
 
 		const existingBan = await this.chatRoomBansRepository.findOneBy({ roomId, userId });
 		if (!existingBan) {
@@ -1722,13 +1727,14 @@ export class ChatService {
 		limit: number,
 		sinceId?: MiChatRoomBan['id'] | null,
 		untilId?: MiChatRoomBan['id'] | null,
+		token?: ChatTokenScope,
 	): Promise<MiChatRoomBan[]> {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		await this.assertRoomModerationPermission(initiator, room);
+		await this.assertRoomModerationPermission(initiator, room, token);
 
 		const query = this.queryService.makePaginationQuery(this.chatRoomBansRepository.createQueryBuilder('ban'), sinceId, untilId)
 			.andWhere('ban.roomId = :roomId', { roomId })
@@ -1865,13 +1871,14 @@ export class ChatService {
 		initiator: MiUser,
 		roomId: MiChatRoom['id'],
 		messageId: MiChatMessage['id'] | null,
+		token?: ChatTokenScope,
 	): Promise<MiChatRoom> {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		await this.assertRoomModerationPermission(initiator, room);
+		await this.assertRoomModerationPermission(initiator, room, token);
 
 		let targetMessage: MiChatMessage | null = null;
 		if (messageId != null) {
@@ -1908,13 +1915,13 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async suspend(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], expiredAt: Date) {
+	public async suspend(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], expiredAt: Date, token?: ChatTokenScope) {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room);
+		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room, token);
 
 		if (room.ownerId === userId) {
 			throw new Error('cannot suspend owner');
@@ -1944,13 +1951,13 @@ export class ChatService {
 	}
 
 	@bindThis
-	public async unsuspend(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id']) {
+	public async unsuspend(initiator: MiUser, roomId: MiChatRoom['id'], userId: MiUser['id'], token?: ChatTokenScope) {
 		const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
 		if (!room) {
 			throw new Error('no such room');
 		}
 
-		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room);
+		const { isOwner, isSiteModerator } = await this.assertRoomModerationPermission(initiator, room, token);
 
 		const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId, userId });
 		if (!membership) {

@@ -61,11 +61,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private chatService: ChatService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'write');
 
 			try {
-				await this.chatService.recallMessage(me.id, ps.messageId);
+				await this.chatService.recallMessage(me.id, ps.messageId, token);
 			} catch (e: any) {
 				if (e instanceof ChatMessageAccessError) {
 					if (e.message === 'recall time expired') throw new ApiError(meta.errors.recallTimeExpired);

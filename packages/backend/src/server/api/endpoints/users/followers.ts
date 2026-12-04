@@ -101,7 +101,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private queryService: QueryService,
 		private roleService: RoleService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const user = await this.usersRepository.findOneBy('userId' in ps
 				? { id: ps.userId }
 				: { usernameLower: ps.username.toLowerCase(), host: this.utilityService.toPunyNullable(ps.host) ?? IsNull() });
@@ -112,7 +112,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
 
-			if (profile.followersVisibility !== 'public' && !await this.roleService.isModerator(me)) {
+			if (profile.followersVisibility !== 'public' && !await this.roleService.isModeratorForToken(me, token)) {
 				if (profile.followersVisibility === 'private') {
 					if (me == null || (me.id !== user.id)) {
 						throw new ApiError(meta.errors.forbidden);

@@ -49,7 +49,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private roleService: RoleService,
 		private chatEntityService: ChatEntityService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			await this.chatService.checkChatAvailability(me.id, 'read');
 
 			const message = await this.chatService.findMessageById(ps.messageId);
@@ -59,11 +59,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (message.toRoomId != null) {
 				const room = await this.chatService.findRoomById(message.toRoomId);
 				const allowed = (room != null && (await this.chatService.isRoomMember(room, me.id)))
-					|| (await this.roleService.isModerator(me));
+					|| (await this.roleService.isModeratorForToken(me, token));
 				if (!allowed) {
 					throw new ApiError(meta.errors.noSuchMessage);
 				}
-			} else if (message.fromUserId !== me.id && message.toUserId !== me.id && !(await this.roleService.isModerator(me))) {
+			} else if (message.fromUserId !== me.id && message.toUserId !== me.id && !(await this.roleService.isModeratorForToken(me, token))) {
 				throw new ApiError(meta.errors.noSuchMessage);
 			}
 			return this.chatEntityService.packMessageDetailed(message, me);
