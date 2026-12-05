@@ -48,9 +48,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private pageService: PageService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			try {
-				await this.pageService.delete(me, ps.pageId);
+				await this.pageService.delete(me, ps.pageId, token);
 			} catch (err) {
 				if (err instanceof IdentifiableError) {
 					if (err.id === '66aefd3c-fdb2-4a71-85ae-cc18bea85d3f') throw new ApiError(meta.errors.noSuchPage);

@@ -4,6 +4,7 @@
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Config } from '@/config.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import FetchRssEndpoint, { meta } from '@/server/api/endpoints/fetch-rss.js';
 import { ApiError } from '@/server/api/error.js';
@@ -57,7 +58,19 @@ describe('fetch-rss endpoint', () => {
 		httpRequestService = {
 			send: vi.fn(),
 		} as unknown as Mocked<HttpRequestService>;
-		endpoint = new FetchRssEndpoint(httpRequestService);
+		endpoint = new FetchRssEndpoint(httpRequestService, { allowedPrivateNetworks: [] } as unknown as Config);
+	});
+
+	test('refuses a private IP literal before sending in production', async () => {
+		const saved = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'production';
+		try {
+			await expectApiError(exec('http://169.254.169.254/latest/meta-data/'), 'FETCH_RSS_FAILED', 422);
+			await expectApiError(exec('http://[::1]/feed.xml'), 'FETCH_RSS_FAILED', 422);
+		} finally {
+			process.env.NODE_ENV = saved;
+		}
+		expect(httpRequestService.send).not.toHaveBeenCalled();
 	});
 
 	async function exec(url: string) {

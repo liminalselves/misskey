@@ -159,7 +159,7 @@ export class PageService {
 	}
 
 	@bindThis
-	public async delete(me: MiUser, pageId: MiPage['id']): Promise<void> {
+	public async delete(me: MiUser, pageId: MiPage['id'], token?: { permission: string[] } | null): Promise<void> {
 		await this.db.transaction(async (transaction) => {
 			const page = await transaction.findOne(MiPage, {
 				where: {
@@ -172,7 +172,7 @@ export class PageService {
 				throw new IdentifiableError('66aefd3c-fdb2-4a71-85ae-cc18bea85d3f');
 			}
 
-			if (!await this.roleService.isModerator(me) && page.userId !== me.id) {
+			if (!await this.roleService.isModeratorForToken(me, token) && page.userId !== me.id) {
 				throw new IdentifiableError('d0017699-8256-46f1-aed4-bc03bed73616');
 			}
 

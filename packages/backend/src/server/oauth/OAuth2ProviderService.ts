@@ -34,6 +34,8 @@ import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
+import { getIpHash } from '@/misc/get-ip-hash.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -415,6 +417,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
+		private rateLimiterService: RateLimiterService,
 		loggerService: LoggerService,
 	) {
 		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
@@ -549,6 +552,19 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		fastify.get('/authorize', async (request, reply) => {
 			let validatedRedirectUri: string | undefined;
 			let state: string | undefined;
+
+			// Every request fetches and parses a remote client document, so cap it per source IP.
+			if (this.config.enableIpRateLimit) {
+				const rateLimit = await this.rateLimiterService.limit({ key: 'oauth-authorize', duration: 60 * 1000, max: 20 }, getIpHash(request.ip));
+				if (rateLimit != null) {
+					const limited = new OAuthProviderError('temporarily_unavailable', 'Too many requests');
+					limited.status = 429;
+					limited.statusCode = 429;
+					limited.allow_redirect = false;
+					sendOAuthProviderError(reply, limited);
+					return;
+				}
+			}
 
 			try {
 				const seed = await this.#resolveAuthorizationRequest(request.query as OAuthRequestParameters);
