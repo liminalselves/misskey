@@ -25,7 +25,8 @@ type TooltipDirectiveState = {
 
 const states = new WeakMap<HTMLElement, TooltipDirectiveState>();
 
-type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay';
+// noLongPress: the element has its own long-press menu, which must keep priority over the tooltip
+type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay' | 'noLongPress';
 type TooltipDirectiveArg = 'dialog';
 
 export const tooltipDirective = {
@@ -135,7 +136,7 @@ export const tooltipDirective = {
 		el.addEventListener('pointerleave', onPointerleave, { passive: true, signal: state.abortController.signal });
 
 		// Long-press is the touch substitute of hovering: the tooltip stays until the next tap elsewhere.
-		el.addEventListener('contextmenu', (ev) => {
+		if (!binding.modifiers.noLongPress) el.addEventListener('contextmenu', (ev) => {
 			if (state.text == null || !shouldShowHoverOnLongPress(ev)) return;
 			ev.preventDefault();
 			ev.stopImmediatePropagation();
@@ -152,7 +153,7 @@ export const tooltipDirective = {
 				close();
 			};
 		}, { capture: true, signal: state.abortController.signal });
-		el.setAttribute(LONG_PRESS_ATTR, '');
+		if (!binding.modifiers.noLongPress) el.setAttribute(LONG_PRESS_ATTR, '');
 
 		el.addEventListener('click', () => {
 			if (state.showTimer) window.clearTimeout(state.showTimer);

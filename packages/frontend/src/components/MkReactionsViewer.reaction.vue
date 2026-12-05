@@ -42,7 +42,7 @@ import { mute as muteEmoji, unmute as unmuteEmoji, checkMuted as isEmojiMuted } 
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
 import { haptic } from '@/utility/haptic.js';
 import { isTouchContextmenu, suppressClickAfterLongPress } from '@/utility/touch.js';
-import { reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
+import { REACTION_USERS_PREVIEW, reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
 
 const props = defineProps<{
 	noteId: Misskey.entities.Note['id'];
@@ -166,7 +166,7 @@ async function fetchReactedUsers() {
 	const reactions = await misskeyApi('notes/reactions', {
 		noteId: props.noteId,
 		type: props.reaction,
-		limit: 10,
+		limit: REACTION_USERS_PREVIEW,
 	});
 	return reactions.map(x => x.user);
 }
@@ -176,7 +176,7 @@ async function menu(ev: PointerEvent) {
 
 	// who reacted is a hover tooltip on desktop; on touch the long-press menu lists them instead
 	if (!mock && isTouchContextmenu(ev)) {
-		menuItems.push(...reactionUsersMenuItems(i18n.ts.reactions, await fetchReactedUsers(), props.count), { type: 'divider' });
+		menuItems.push(...reactionUsersMenuItems(i18n.ts.reactions, await fetchReactedUsers(), props.count, { noteId: props.noteId, reaction: props.reaction }), { type: 'divider' });
 	}
 
 	if (isLocalCustomEmoji.value) {

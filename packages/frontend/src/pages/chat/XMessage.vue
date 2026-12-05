@@ -121,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-for="group in groupedReactions"
 				:key="group.reaction"
-				v-tooltip="reactionTooltip(group)"
+				v-tooltip.noLongPress="reactionTooltip(group)"
 				type="button"
 				class="_button"
 				:class="[$style.reaction, group.meReacted ? $style.reactionMy : null]"
@@ -137,6 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:key="reactor.id"
 						:user="reactor"
 						:link="false"
+						:preview="false"
 						:class="$style.reactionAvatar"
 					/>
 				</span>
@@ -299,7 +300,7 @@ import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
 import { isTouchContextmenu, suppressClickAfterLongPress } from '@/utility/touch.js';
-import { reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
+import { REACTION_USERS_PREVIEW, reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
 
 const $i = ensureSignin();
 
@@ -349,8 +350,11 @@ const urls = computed(() => props.message.text ? extractUrlFromMfm(mfm.parse(pro
 const groupedReactions = computed(() => groupMessageReactions(props.message.reactions, $i.id));
 
 function reactionTooltip(group: GroupedReaction): string {
-	const names = group.users.map(u => u.name || u.username).join(', ');
-	return names ? `${group.reaction} — ${names}` : group.reaction;
+	const shown = group.users.slice(0, REACTION_USERS_PREVIEW);
+	const names = shown.map(u => u.name || u.username).join(', ');
+	if (!names) return group.reaction;
+	const rest = group.users.length - shown.length;
+	return `${group.reaction} — ${names}${rest > 0 ? ` +${rest}` : ''}`;
 }
 
 // Not a real `disabled`: disabled buttons receive no pointer events, which would also kill the
@@ -363,7 +367,7 @@ function canToggleReaction(group: GroupedReaction): boolean {
 function onReactionContextmenu(group: GroupedReaction, ev: MouseEvent) {
 	if (group.users.length === 0) return;
 	if (isTouchContextmenu(ev)) suppressClickAfterLongPress();
-	os.popupMenu(reactionUsersMenuItems(group.reaction, group.users, group.count), ev.currentTarget);
+	os.popupMenu(reactionUsersMenuItems(group.reaction, group.users, group.count, { users: group.users, reaction: group.reaction }), ev.currentTarget);
 }
 
 // 点击搜索结果时触发导航

@@ -3,12 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { isTouchContextmenu, longPressedTitle, shouldShowHoverOnLongPress } from '@/utility/touch.js';
 
 function contextmenuEvent(pointerType?: string): MouseEvent {
 	return Object.assign(new MouseEvent('contextmenu'), pointerType == null ? {} : { pointerType });
 }
+
+// the helper only builds menu data; its dialog, router and os dependencies are irrelevant here and slow to load
+vi.mock('@/components/MkReactionUsersDialog.vue', () => ({ default: {} }));
+vi.mock('@/router.js', () => ({ mainRouter: { pushByPath: () => {} } }));
+vi.mock('@/os.js', () => ({ popup: () => ({ dispose: () => {} }) }));
 
 describe('isTouchContextmenu', () => {
 	test('touch long-press is detected by pointerType', () => {
@@ -71,5 +76,24 @@ describe('shouldShowHoverOnLongPress', () => {
 
 	test('accepts a touch long-press', () => {
 		expect(shouldShowHoverOnLongPress(contextmenuEvent('touch'))).toBe(true);
+	});
+});
+
+describe('reactionUsersMenuItems', () => {
+	const users = Array.from({ length: 35 }, (_, i) => ({ id: `u${i}`, username: `user${i}`, host: null, name: null } as never));
+
+	test('previews at most 10 users and offers the rest behind a row', async () => {
+		const { reactionUsersMenuItems, REACTION_USERS_PREVIEW } = await import('@/utility/reaction-users-menu.js');
+		const items = reactionUsersMenuItems('回应', users, 35, { users, reaction: '❤' });
+		expect(items.filter(i => 'type' in i && i.type === 'user')).toHaveLength(REACTION_USERS_PREVIEW);
+		const more = items.at(-1) as { text: string };
+		expect(more.text).toContain('+25');
+	});
+
+	test('adds no extra row when everyone fits', async () => {
+		const { reactionUsersMenuItems } = await import('@/utility/reaction-users-menu.js');
+		const few = users.slice(0, 3);
+		const items = reactionUsersMenuItems('回应', few, 3, { users: few, reaction: '❤' });
+		expect(items).toHaveLength(1 + 3);
 	});
 });
