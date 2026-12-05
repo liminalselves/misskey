@@ -21,7 +21,7 @@ import type MkRoleSelectDialog_TypeReferenceOnly from '@/components/MkRoleSelect
 import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPickerDialog.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
-import { isTouchContextmenu } from '@/utility/touch.js';
+import { isTouchContextmenu, longPressedTitle, suppressClickAfterLongPress, tryShowTitleOnLongPress } from '@/utility/touch.js';
 import { i18n } from '@/i18n.js';
 import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
@@ -661,7 +661,11 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
  * a touch long-press must not open them. Per-object menus keep working on long-press.
  */
 export function contextMenu(items: MenuItem[], ev: PointerEvent, options?: { ignoreTouch?: boolean }): Promise<void> {
-	if (options?.ignoreTouch && isTouchContextmenu(ev)) return Promise.resolve();
+	if (options?.ignoreTouch && isTouchContextmenu(ev)) {
+		// these handlers stop propagation, so the global title fallback has to be offered here
+		tryShowTitleOnLongPress(ev);
+		return Promise.resolve();
+	}
 	if (
 		prefer.s.contextMenu === 'native' ||
 		(prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)
@@ -669,8 +673,20 @@ export function contextMenu(items: MenuItem[], ev: PointerEvent, options?: { ign
 		return Promise.resolve();
 	}
 
-	let returnFocusTo = getHTMLElementOrNull(ev.currentTarget ?? ev.target) ?? getHTMLElementOrNull(window.document.activeElement);
 	ev.preventDefault();
+
+	// A finger-sized popup at the touch point is hard to use; touch gets the same menu as the "..." buttons
+	// (a bottom drawer on phones), and the click fired on release must not activate what is under the finger.
+	if (isTouchContextmenu(ev)) {
+		suppressClickAfterLongPress();
+		// the hover hint (title) of what was pressed would otherwise be unreachable
+		const title = longPressedTitle(ev);
+		const first = items[0];
+		const duplicated = first != null && 'type' in first && first.type === 'label' && first.text === title;
+		return popupMenu(title != null && !duplicated ? [{ type: 'label', text: title }, ...items] : items, ev.currentTarget ?? ev.target);
+	}
+
+	let returnFocusTo = getHTMLElementOrNull(ev.currentTarget ?? ev.target) ?? getHTMLElementOrNull(window.document.activeElement);
 	return new Promise(resolve => nextTick(() => {
 		const { dispose } = popup(MkContextMenu, {
 			items,

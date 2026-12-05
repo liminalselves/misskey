@@ -97,6 +97,10 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 
 		.buttons {
 			opacity: 0.3;
+
+			@media (hover: none) {
+				opacity: 0.7;
+			}
 		}
 	}
 }

@@ -5,18 +5,20 @@
 
 import { ref, watch, onBeforeUnmount } from 'vue';
 import type { Ref } from 'vue';
+import { LONG_PRESS_ATTR, closeOnNextOutsidePointerdown, shouldShowHoverOnLongPress, suppressClickAfterLongPress } from '@/utility/touch.js';
 
 export function useTooltip(
 	elRef: Ref<HTMLElement | { $el: HTMLElement } | null | undefined>,
 	onShow: (showing: Ref<boolean>) => void,
 	delay = 300,
+	options: {
+		/** false when the element already uses its long-press for a menu that covers this tooltip */
+		longPress?: boolean;
+	} = {},
 ): void {
-	let isHovering = false;
+	const longPress = options.longPress ?? true;
 
-	// iOS(Androidも？)では、要素をタップした直後に(おせっかいで)mouseoverイベントを発火させたりするため、それを無視するためのフラグ
-	// 無視しないと、画面に触れてないのにツールチップが出たりし、ユーザビリティが損なわれる
-	// TODO: 一度でもタップすると二度とマウスでツールチップ出せなくなるのをどうにかする 定期的にfalseに戻すとか...？
-	let shouldIgnoreMouseover = false;
+	let isHovering = false;
 
 	let timeoutId: number;
 
@@ -25,6 +27,8 @@ export function useTooltip(
 	let autoHidingTimer: number | null = null;
 
 	let scrollOrResizeCleanup: (() => void) | null = null;
+
+	let touchDismissCleanup: (() => void) | null = null;
 
 	const open = () => {
 		close();
@@ -69,6 +73,10 @@ export function useTooltip(
 	};
 
 	const close = () => {
+		if (touchDismissCleanup != null) {
+			touchDismissCleanup();
+			touchDismissCleanup = null;
+		}
 		if (scrollOrResizeCleanup != null) {
 			scrollOrResizeCleanup();
 			scrollOrResizeCleanup = null;
@@ -79,14 +87,7 @@ export function useTooltip(
 		}
 	};
 
-	const onMouseover = () => {
-		if (isHovering) return;
-		if (shouldIgnoreMouseover) return;
-		isHovering = true;
-		timeoutId = window.setTimeout(open, delay);
-	};
-
-	const onMouseleave = () => {
+	const hide = () => {
 		if (!isHovering) return;
 		isHovering = false;
 		window.clearTimeout(timeoutId);
@@ -94,41 +95,50 @@ export function useTooltip(
 		close();
 	};
 
-	const onTouchstart = () => {
-		shouldIgnoreMouseover = true;
+	// Touch pointers also fire enter/leave around every tap; only a real hover may open the tooltip.
+	const onPointerenter = (ev: PointerEvent) => {
+		if (ev.pointerType === 'touch') return;
 		if (isHovering) return;
 		isHovering = true;
 		timeoutId = window.setTimeout(open, delay);
 	};
 
-	const onTouchend = () => {
-		if (!isHovering) return;
-		isHovering = false;
+	const onPointerleave = (ev: PointerEvent) => {
+		if (ev.pointerType === 'touch') return;
+		hide();
+	};
+
+	// Long-press is the touch substitute of hovering: the tooltip stays until the next tap elsewhere.
+	// Registered in the capture phase so that it wins over the element's own (link) menu.
+	const onContextmenu = (ev: MouseEvent) => {
+		if (!shouldShowHoverOnLongPress(ev)) return;
+		ev.preventDefault();
+		ev.stopImmediatePropagation();
+		suppressClickAfterLongPress();
 		window.clearTimeout(timeoutId);
-		if (autoHidingTimer != null) window.clearInterval(autoHidingTimer);
-		close();
+		isHovering = true;
+		open();
+		if (changeShowingState != null) touchDismissCleanup = closeOnNextOutsidePointerdown(hide);
 	};
 
 	const addListeners = (el: HTMLElement) => {
-		el.addEventListener('mouseover', onMouseover, { passive: true });
-		el.addEventListener('mouseleave', onMouseleave, { passive: true });
-		el.addEventListener('touchstart', onTouchstart, { passive: true });
-		el.addEventListener('touchend', onTouchend, { passive: true });
-		el.addEventListener('touchcancel', onTouchend, { passive: true });
-		el.addEventListener('pointercancel', onTouchend, { passive: true });
+		el.addEventListener('pointerenter', onPointerenter, { passive: true });
+		el.addEventListener('pointerleave', onPointerleave, { passive: true });
 		el.addEventListener('click', close, { passive: true });
-		el.addEventListener('contextmenu', onTouchend, { passive: true });
+		if (longPress) {
+			el.addEventListener('contextmenu', onContextmenu, { capture: true });
+			el.setAttribute(LONG_PRESS_ATTR, '');
+		}
 	};
 
 	const removeListeners = (el: HTMLElement) => {
-		el.removeEventListener('mouseover', onMouseover);
-		el.removeEventListener('mouseleave', onMouseleave);
-		el.removeEventListener('touchstart', onTouchstart);
-		el.removeEventListener('touchend', onTouchend);
-		el.removeEventListener('touchcancel', onTouchend);
-		el.removeEventListener('pointercancel', onTouchend);
+		el.removeEventListener('pointerenter', onPointerenter);
+		el.removeEventListener('pointerleave', onPointerleave);
 		el.removeEventListener('click', close);
-		el.removeEventListener('contextmenu', onTouchend);
+		if (longPress) {
+			el.removeEventListener('contextmenu', onContextmenu, { capture: true });
+			el.removeAttribute(LONG_PRESS_ATTR);
+		}
 	};
 
 	let boundEl: HTMLElement | null = null;
@@ -138,7 +148,7 @@ export function useTooltip(
 		if (el === boundEl) return;
 		if (boundEl != null) {
 			removeListeners(boundEl);
-			onMouseleave();
+			hide();
 		}
 		boundEl = el;
 		if (boundEl != null) addListeners(boundEl);

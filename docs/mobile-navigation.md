@@ -47,10 +47,14 @@ Android `NativeWebViewActivity.kt` 的 onCreateWindow 将站内 `window.open` �
 
 ## 触屏长按与悬浮
 
-- 触屏长按触发的 `contextmenu` 由 `utility/touch.ts` 的 `isTouchContextmenu(ev)` 识别（优先 `pointerType`，缺失时用最近一次 pointerdown 类型）。
-- 页面级右键菜单（空白处的「在新窗口中打开」、列库刷新、deck 添加列、列/窗口/小工具/设置项菜单）是电脑快捷方式：调用 `os.contextMenu(items, ev, { ignoreTouch: true })`，触屏长按不弹出。对象级菜单（帖子、聊天消息、文件、反应、链接）保持长按打开。新增页面级菜单必须带该选项。
-- 链接菜单在触屏长按时不含「在新窗口中打开」（电脑浮窗）。长按同时会让 tooltip / useTooltip 立即收起，避免与菜单叠加。
-- 依赖 `:hover` 才显示的操作必须有触屏替代：`showNoteActionsOnlyHover` 仅在 `(hover: hover)` 设备生效，不能悬浮的设备始终显示帖子操作栏；世界书命中提示只有鼠标 pointerenter/leave 控制悬浮，触屏点击切换。新增仅悬浮显示的控件须用 `@media (hover: hover)` 包裹隐藏规则，或提供点击入口。
+触屏没有悬浮，一律用长按替代；所有逻辑集中在 `utility/touch.ts`，新代码复用不要另写。
+
+- **判定**：`isTouchContextmenu(ev)` 识别触屏长按（优先 `pointerType`，缺失时取最近一次 pointerdown 类型）。iOS Safari 不触发 `contextmenu`，`installLongPressPolyfill` 在 iOS 上 500ms 后补发。长按处理后调用 `suppressClickAfterLongPress()`，取消该手势的 touchend 并吞掉后续 mouse/click，否则松手会立刻关闭刚弹出的菜单或误触元素。
+- **页面级菜单不响应触屏**：空白处的「在新窗口中打开」、列表刷新、deck 添加列、列/窗口/小工具/设置项菜单是电脑右键快捷方式，调用 `os.contextMenu(items, ev, { ignoreTouch: true })`。对象级菜单（帖子、聊天消息、文件、反应、链接）保留。触屏长按的对象菜单走 `popupMenu`（手机为底部抽屉），首行显示被按元素的 `title`。链接菜单在触屏下不含「在新窗口中打开」。
+- **悬浮提示的触屏替代**：`v-tooltip`、`useTooltip`、`v-user-preview` 的鼠标悬浮改用 `pointerenter/leave` 并忽略 touch 指针；触屏长按显示同一内容并保持，点外部/滚动/缩放关闭（`closeOnNextOutsidePointerdown`）。这些元素带 `data-long-press-hover` 标记。用户资料卡内部点击不关闭。
+- **回应人列表**：帖子回应的悬浮提示在触屏改为长按菜单顶部列出回应人（`utility/reaction-users-menu.ts`，点击进入主页），其后仍是屏蔽表情等原菜单；电脑悬浮提示、右键菜单不变。聊天消息回应同理，且用 `aria-disabled` 代替 `disabled`（禁用按钮收不到指针事件，提示与长按都会失效）。
+- **title 兜底**：`installTitleLongPress` 在 window 冒泡阶段处理未被任何组件接管的长按，显示最近祖先的 `title`（输入框、链接、已标记元素除外）。
+- **仅悬浮可见的控件**：`showNoteActionsOnlyHover` 只在 `(hover: hover)` 设备生效；网盘文件详情的编辑铅笔、设置项「...」按钮在 `(hover: none)` 下常显；画廊敏感缩略图触屏长按显示；世界书命中提示触屏点击切换。新增仅悬浮显示的控件须用 `@media (hover: hover)` 包裹隐藏规则或提供点击入口。
 
 ## 验证
 
