@@ -457,6 +457,8 @@ function knownDrawErrorText(code: string | null): string | null {
 			return '图片文件类型不允许上传';
 		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
 			return '智能体额度不足';
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
+			return '当前有多个请求正在处理，请稍后重新生成';
 		case 'AGENT_IMAGE_UPSTREAM_FAILED':
 		case 'AGENT_IMAGE_FAILED':
 			return '生图服务暂时不可用，请稍后重试';
