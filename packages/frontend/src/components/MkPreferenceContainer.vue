@@ -38,7 +38,7 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 		isSyncEnabled.value = prefer.isSyncEnabled(props.k);
 	}, 100);
 	if (contextmenu) {
-		os.contextMenu(prefer.getPerPrefMenu(props.k), ev).then(() => {
+		os.contextMenu(prefer.getPerPrefMenu(props.k), ev, { ignoreTouch: true }).then(() => {
 			window.clearInterval(i);
 		});
 	} else {

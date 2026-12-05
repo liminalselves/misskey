@@ -139,6 +139,8 @@ export const tooltipDirective = {
 		el.addEventListener('touchcancel', onPressEnd, { passive: true, signal: state.abortController.signal });
 		el.addEventListener('pointercancel', onPressEnd, { passive: true, signal: state.abortController.signal });
 
+		el.addEventListener('contextmenu', onPressEnd, { passive: true, signal: state.abortController.signal });
+
 		el.addEventListener('click', () => {
 			if (state.showTimer) window.clearTimeout(state.showTimer);
 			state.close();

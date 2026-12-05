@@ -84,10 +84,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="0"
 			role="button"
 			:aria-expanded="worldbookHitPopoverOpen"
-			@mouseenter="openWorldbookHitPopover"
-			@mouseleave="closeWorldbookHitPopover"
-			@focus="openWorldbookHitPopover"
+			@pointerenter="onWorldbookHitPointer($event, true)"
+			@pointerleave="onWorldbookHitPointer($event, false)"
 			@blur="closeWorldbookHitPopover"
+			@keydown.enter.prevent="toggleWorldbookHitPopover"
 			@click="toggleWorldbookHitPopover"
 		>
 			<i class="ti ti-book"></i>
@@ -1352,8 +1352,10 @@ function worldbookMatchedByLabel(matchedBy: string): string {
 	return matchedBy;
 }
 
-function openWorldbookHitPopover() {
-	worldbookHitPopoverOpen.value = true;
+// Only a real mouse hovers. Touch pointers fire enter/leave around a tap, which would fight the click toggle.
+function onWorldbookHitPointer(ev: PointerEvent, entering: boolean) {
+	if (ev.pointerType !== 'mouse') return;
+	worldbookHitPopoverOpen.value = entering;
 }
 
 function closeWorldbookHitPopover() {
@@ -5736,7 +5738,6 @@ async function onAbortRequest() {
 	transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.worldbookHitHint:hover .worldbookHitTooltip,
 .worldbookHitHint:focus-visible .worldbookHitTooltip,
 .worldbookHitHintActive .worldbookHitTooltip {
 	opacity: 1;

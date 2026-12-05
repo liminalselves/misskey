@@ -208,7 +208,7 @@ function onContextmenu(ev: PointerEvent) {
 	os.contextMenu([{
 		text: i18n.ts._deck.addColumn,
 		action: addColumn,
-	}], ev);
+	}], ev, { ignoreTouch: true });
 }
 
 // タッチでスクロールしてるときはスナップスクロールを有効にする

@@ -45,6 +45,13 @@ Android `NativeWebViewActivity.kt` 的 onCreateWindow 将站内 `window.open` �
 - 智能体广场的角色/风格追加加载保留卡片，末尾预留 64px 状态区；搜索时不加载被隐藏的广场列表。治理消息检索只在初次空列表加载时显示整块加载指示。
 - 智能体聊天的 `agent-opt:` 临时消息仅供本地显示，不作两向分页游标；没有正式消息时暂不分页。发送、分段播放或通知同步期间到达的同会话通知合并为待同步通知，发送状态复位或当前同步结束后补拉，不依赖下一条通知；延后的通知不提前清未读，后台同步仍不清未读，卸载后不补拉。发送失败仍沿用原有时间线重载与草稿恢复。回归：`pnpm --filter frontend exec vitest run test/agent-session-message-sync.test.ts`。
 
+## 触屏长按与悬浮
+
+- 触屏长按触发的 `contextmenu` 由 `utility/touch.ts` 的 `isTouchContextmenu(ev)` 识别（优先 `pointerType`，缺失时用最近一次 pointerdown 类型）。
+- 页面级右键菜单（空白处的「在新窗口中打开」、列库刷新、deck 添加列、列/窗口/小工具/设置项菜单）是电脑快捷方式：调用 `os.contextMenu(items, ev, { ignoreTouch: true })`，触屏长按不弹出。对象级菜单（帖子、聊天消息、文件、反应、链接）保持长按打开。新增页面级菜单必须带该选项。
+- 链接菜单在触屏长按时不含「在新窗口中打开」（电脑浮窗）。长按同时会让 tooltip / useTooltip 立即收起，避免与菜单叠加。
+- 依赖 `:hover` 才显示的操作必须有触屏替代：`showNoteActionsOnlyHover` 仅在 `(hover: hover)` 设备生效，不能悬浮的设备始终显示帖子操作栏；世界书命中提示只有鼠标 pointerenter/leave 控制悬浮，触屏点击切换。新增仅悬浮显示的控件须用 `@media (hover: hover)` 包裹隐藏规则，或提供点击入口。
+
 ## 验证
 
 `pnpm --filter frontend test drive-navigation.test.ts navigation-state.test.ts scroll.test.ts pagination.test.ts`，再加 frontend typecheck 与改动文件的 ESLint。回归覆盖站内历史/独立窗口、移动判定、父容器复用、子页缓存隔离、标签更新、管理菜单往返、无锚点/反向滚动、锚点偏移、离开时取消恢复及首次深链位置；网盘另覆盖目录逐级返回/前进、文件详情返回、目录直达、面包屑、迟到响应、删除目录 replace 和两类选择器隔离。测试用模拟接口，不操作开发库或生产库。

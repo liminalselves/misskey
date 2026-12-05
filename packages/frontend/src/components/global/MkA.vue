@@ -17,6 +17,7 @@ export type MkABehavior = 'window' | 'browser' | null;
 import { computed, inject, useTemplateRef } from 'vue';
 import { url } from '@@/js/config.js';
 import * as os from '@/os.js';
+import { isTouchContextmenu } from '@/utility/touch.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
@@ -56,13 +57,13 @@ function onContextmenu(ev: PointerEvent) {
 	os.contextMenu([{
 		type: 'label',
 		text: props.to,
-	}, {
+	}, ...(isTouchContextmenu(ev) ? [] : [{
 		icon: 'ti ti-app-window',
 		text: i18n.ts.openInWindow,
 		action: () => {
 			os.pageWindow(props.to);
 		},
-	}, {
+	}]), {
 		icon: 'ti ti-player-eject',
 		text: i18n.ts.showInPage,
 		action: () => {

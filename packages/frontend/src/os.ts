@@ -21,6 +21,7 @@ import type MkRoleSelectDialog_TypeReferenceOnly from '@/components/MkRoleSelect
 import type MkEmojiPickerDialog_TypeReferenceOnly from '@/components/MkEmojiPickerDialog.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
+import { isTouchContextmenu } from '@/utility/touch.js';
 import { i18n } from '@/i18n.js';
 import MkPostFormDialog from '@/components/MkPostFormDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
@@ -655,7 +656,12 @@ export function popupMenu(items: (MenuItem | null)[], anchorElement?: HTMLElemen
 	}));
 }
 
-export function contextMenu(items: MenuItem[], ev: PointerEvent): Promise<void> {
+/**
+ * @param options.ignoreTouch Page-level menus (blank area, column, widget...) are desktop-only shortcuts:
+ * a touch long-press must not open them. Per-object menus keep working on long-press.
+ */
+export function contextMenu(items: MenuItem[], ev: PointerEvent, options?: { ignoreTouch?: boolean }): Promise<void> {
+	if (options?.ignoreTouch && isTouchContextmenu(ev)) return Promise.resolve();
 	if (
 		prefer.s.contextMenu === 'native' ||
 		(prefer.s.contextMenu === 'appWithShift' && !ev.shiftKey)

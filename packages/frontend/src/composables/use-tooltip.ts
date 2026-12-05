@@ -117,6 +117,7 @@ export function useTooltip(
 		el.addEventListener('touchcancel', onTouchend, { passive: true });
 		el.addEventListener('pointercancel', onTouchend, { passive: true });
 		el.addEventListener('click', close, { passive: true });
+		el.addEventListener('contextmenu', onTouchend, { passive: true });
 	};
 
 	const removeListeners = (el: HTMLElement) => {
@@ -127,6 +128,7 @@ export function useTooltip(
 		el.removeEventListener('touchcancel', onTouchend);
 		el.removeEventListener('pointercancel', onTouchend);
 		el.removeEventListener('click', close);
+		el.removeEventListener('contextmenu', onTouchend);
 	};
 
 	let boundEl: HTMLElement | null = null;

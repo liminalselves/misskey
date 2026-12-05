@@ -20,3 +20,19 @@ if (isTouchSupported && !isTouchUsing) {
 
 /** (MkSwiper) 横スワイプ中か？ */
 export const isHorizontalSwipeSwiping = ref(false);
+
+let lastPointerType: string | null = null;
+
+window.addEventListener('pointerdown', (ev) => {
+	lastPointerType = ev.pointerType;
+}, { passive: true, capture: true });
+
+/**
+ * Whether a contextmenu event came from a touch long-press (not a right click).
+ * Falls back to the last pointerdown type for browsers whose contextmenu event carries no pointerType.
+ */
+export function isTouchContextmenu(ev: MouseEvent): boolean {
+	const pointerType = (ev as PointerEvent).pointerType;
+	if (pointerType != null && pointerType !== '') return pointerType === 'touch';
+	return lastPointerType === 'touch';
+}
