@@ -23,9 +23,27 @@ import { AgentService } from '@/core/AgentService.js';
 import { AgentAchievementService } from '@/core/AgentAchievementService.js';
 import { isAgentUserModelId } from '@/core/AgentUserModelService.js';
 import { getEffectiveLlmModels, isAgentLlmPeakTimeBeijing } from '@/misc/agent-llm-models.js';
+import { ApiError } from '@/server/api/error.js';
 
 /** Non-model credits must be excluded from model-call reports and cost totals. */
 export const nonModelUsageKinds: AgentModelUsageKind[] = ['checkin', 'admin_reward', 'admin_compensation', 'credit_migration'];
+
+/**
+ * 用户发起的付费调用在途上限。余额/免费额度预检是快照读、扣费在结算时才发生，
+ * 并发请求会共用同一份预检快照；限制在途数把单次透支窗口限定在 N 笔调用内。
+ */
+const USER_INFLIGHT_KINDS: AgentModelUsageKind[] = ['chat', 'vision', 'image_generation'];
+const USER_INFLIGHT_MAX = 5;
+/** 在途登记的兜底过期时间（进程崩溃后未结算的占位自动失效） */
+const USER_INFLIGHT_TTL_MS = 15 * 60 * 1000;
+
+const tooManyInflightCalls = {
+	message: 'Too many agent model calls are in progress. Please wait for them to finish.',
+	code: 'AGENT_TOO_MANY_INFLIGHT_CALLS',
+	id: '6f1d5b7c-2a43-4c1e-9b0e-3f6a8d2c4e91',
+	kind: 'client',
+	httpStatusCode: 429,
+} as const;
 
 export type StartLogParams = {
 	userId: MiUser['id'];
@@ -88,8 +106,31 @@ export class AgentModelUsageService {
 
 	@bindThis
 	public async startLog(params: StartLogParams): Promise<MiAgentModelUsageLog> {
+		const id = this.idService.gen();
+		const tracked = USER_INFLIGHT_KINDS.includes(params.usageKind ?? 'chat');
+		if (tracked) {
+			// 清理过期占位、判断上限、登记本次调用，三步在 Lua 内原子完成
+			const now = Date.now();
+			const acquired = (await this.redisClient.eval(`
+				redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+				if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+				redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+				redis.call('PEXPIRE', KEYS[1], ARGV[5])
+				return 1
+			`, 1, this.inflightKey(params.userId), now, USER_INFLIGHT_MAX, now + USER_INFLIGHT_TTL_MS, id, USER_INFLIGHT_TTL_MS)) as number;
+			if (acquired !== 1) throw new ApiError(tooManyInflightCalls);
+		}
+		try {
+			return await this.insertPendingLog(id, params);
+		} catch (err) {
+			if (tracked) await this.releaseInflight(params.userId, id);
+			throw err;
+		}
+	}
+
+	private async insertPendingLog(id: string, params: StartLogParams): Promise<MiAgentModelUsageLog> {
 		const row = await this.agentModelUsageLogsRepository.insertOne({
-			id: this.idService.gen(),
+			id,
 			requestedAt: new Date(),
 			completedAt: null,
 			durationMs: null,
@@ -123,6 +164,23 @@ export class AgentModelUsageService {
 	 */
 	@bindThis
 	public async finishLog(log: MiAgentModelUsageLog, instance: MiMeta, params: FinishLogParams): Promise<void> {
+		try {
+			await this.settleLog(log, instance, params);
+		} finally {
+			// 无论结算成功、重复结算还是失败，都归还在途占位（ZREM 幂等）
+			await this.releaseInflight(log.userId, log.id);
+		}
+	}
+
+	private inflightKey(userId: string): string {
+		return `agent:inflight:${userId}`;
+	}
+
+	private async releaseInflight(userId: string, logId: string): Promise<void> {
+		await this.redisClient.zrem(this.inflightKey(userId), logId).catch(() => this.logger.error('Failed to release agent inflight slot'));
+	}
+
+	private async settleLog(log: MiAgentModelUsageLog, instance: MiMeta, params: FinishLogParams): Promise<void> {
 		const completedAt = new Date();
 		const durationMs = Math.max(0, completedAt.getTime() - log.requestedAt.getTime());
 		let cost = 0;

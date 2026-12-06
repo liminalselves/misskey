@@ -62,9 +62,10 @@ function createService(opts: ServiceOptions = {}) {
 		decr: vi.fn(async () => 0),
 		incr: vi.fn(async () => 1),
 		get: vi.fn(async () => null),
+		zrem: vi.fn(async () => 1),
 	};
 	const service = new AgentModelUsageService(
-		{} as never,
+		{ insertOne: vi.fn(async (row: Record<string, unknown>) => row) } as never,
 		{} as never,
 		redis as never,
 		db as never,
@@ -368,5 +369,28 @@ describe('AgentModelUsageService default model resolution in prechecks', () => {
 		await expect(service.canAffordModelCall(instance, 'u123456', 'user-1')).resolves.toBe(true);
 		expect(redis.get).not.toHaveBeenCalled();
 		expect(userProfilesRepository.findOneBy).not.toHaveBeenCalled();
+	});
+});
+
+describe('AgentModelUsageService inflight cap', () => {
+	const params = { userId: 'user-1', modelId: 'model-a', modelApiName: 'model-a', usageKind: 'chat' as const };
+
+	test('rejects startLog when the per-user inflight slots are full', async () => {
+		const { service, redis } = createService({ evalResult: 0 });
+		await expect(service.startLog(params)).rejects.toMatchObject({ code: 'AGENT_TOO_MANY_INFLIGHT_CALLS' });
+		expect(redis.eval).toHaveBeenCalledTimes(1);
+	});
+
+	test('does not track non-user-initiated kinds', async () => {
+		const { service, redis } = createService({ evalResult: 0 });
+		await expect(service.startLog({ ...params, usageKind: 'compression' })).resolves.toBeDefined();
+		expect(redis.eval).not.toHaveBeenCalled();
+	});
+
+	test('finishLog releases the inflight slot', async () => {
+		const { service, redis } = createService();
+		const log = createLog();
+		await service.finishLog(log, {} as MiMeta, { status: 'failed' });
+		expect(redis.zrem).toHaveBeenCalledWith('agent:inflight:user-1', 'log-1');
 	});
 });

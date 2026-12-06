@@ -329,6 +329,11 @@ onMounted(async () => {
 		color: transparent;
 		visibility: hidden;
 		padding-left: .5rem;
+
+		@media (hover: none) {
+			visibility: visible;
+			color: var(--MI_THEME-accent);
+		}
 	}
 
 	>.fileName {
@@ -366,6 +371,11 @@ onMounted(async () => {
 		color: transparent;
 		visibility: hidden;
 		padding-left: .5rem;
+
+		@media (hover: none) {
+			visibility: visible;
+			color: var(--MI_THEME-accent);
+		}
 	}
 
 	&:hover {

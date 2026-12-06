@@ -2,11 +2,22 @@
 name: Dockle
 
 on:
-  push:
-    branches:
-      - master
-      - develop
   pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .dockleignore
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .node-version
+      - scripts/**
+      - .github/workflows/dockle.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -4,16 +4,14 @@
 name: Test (misskey.js)
 
 on:
-  push:
-    branches: [ develop ]
-    paths:
-      - packages/misskey-js/**
-      - .github/workflows/test-misskey-js.yml
   pull_request:
-    branches: [ develop ]
+    branches: [ master, develop ]
     paths:
       - packages/misskey-js/**
       - .github/workflows/test-misskey-js.yml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

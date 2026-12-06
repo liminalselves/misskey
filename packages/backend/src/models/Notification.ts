@@ -125,6 +125,14 @@ export type MiNotification = {
 	chatRoomId: string;
 	messageId: string;
 } | {
+	type: 'chatRoomReaction';
+	id: string;
+	createdAt: string;
+	notifierId: MiUser['id'];
+	chatRoomId: string;
+	messageId: string;
+	reaction: string;
+} | {
 	type: 'achievementEarned';
 	id: string;
 	createdAt: string;

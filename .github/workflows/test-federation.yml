@@ -1,20 +1,16 @@
 name: Test (federation)
 
 on:
-  push:
-    branches:
-      - master
-      - develop
-    paths:
-      - packages/backend/**
-      - packages/misskey-js/**
-      - .github/workflows/test-federation.yml
   pull_request:
     paths:
       - packages/backend/**
       - packages/misskey-js/**
       - .github/workflows/test-federation.yml
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

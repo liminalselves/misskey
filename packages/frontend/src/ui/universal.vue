@@ -135,7 +135,7 @@ function onContextmenu(ev: PointerEvent) {
 		action: () => {
 			os.pageWindow(path);
 		},
-	}], ev);
+	}], ev, { ignoreTouch: true });
 }
 </script>
 

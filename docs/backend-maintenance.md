@@ -95,6 +95,8 @@ Redis 在线状态、连接计数、离线推送判断和用户休眠唤醒逻�
 
 兑换码认领与余额入账、模型 pending 流水终结与扣费分别在同一数据库事务。模型流水只在事务提交后修改调用方对象；事务失败或重复结算补偿本次免费额度，Redis INCR 与 TTL 经 Lua 原子执行。保留允许负余额的既有规则；Redis 与 PostgreSQL 之间仍不是分布式事务，进程崩溃窗口不能由离线单测消除。
 
+余额与免费额度预检是快照读，扣费发生在结算时。为避免并发请求共用同一份快照，用户发起的 `chat`/`vision`/`image_generation` 在 `startLog` 时经 Lua 原子登记到 Redis ZSET `agent:inflight:<userId>`，每用户在途上限 5（超出抛 `AGENT_TOO_MANY_INFLIGHT_CALLS` 429），`finishLog` 无论结算成败都归还（ZREM 幂等），占位 15 分钟兜底过期。这把单次透支窗口限制在 5 笔调用内，不是严格的原子预留；压缩、主动消息等系统触发的 kind 不受此限。
+
 批量奖励/补偿 `admin/agents/credits/issue-batch` 逐条独立事务入账并在提交后通知，补偿记录为 `admin_compensation`，模型调用统计须排除该类型。参数、部分成功与重试边界、旧奖励入口及原因扩容迁移见 [额度签发接口](agent-credit-grants.md)。
 
 普通签到、补签与对应流水同事务；同一用户补签通过 user_profile 行锁序列化月度次数检查。管理员撤销先用 DELETE RETURNING 取得实际撤销的签到，再在同事务撤销奖励与原流水，避免按旧查询结果重复扣减。日期必须能往返为同一个有效公历日期，不能让 `2026-02-30` 自动归一为三月。

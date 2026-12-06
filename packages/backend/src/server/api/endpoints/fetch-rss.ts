@@ -3,10 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import dns from 'node:dns/promises';
 import Parser from 'rss-parser';
-import { Injectable } from '@nestjs/common';
+import ipaddr from 'ipaddr.js';
+import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { DI } from '@/di-symbols.js';
+import type { Config } from '@/config.js';
+import { HttpRequestService, isBlockedOutboundAddress } from '@/core/HttpRequestService.js';
 import { ApiError } from '../error.js';
 
 const MAX_URL_LENGTH = 8192;
@@ -251,6 +255,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 	constructor(
 		private httpRequestService: HttpRequestService,
+
+		@Inject(DI.config)
+		private config: Config,
 	) {
 		super(meta, paramDef, async (ps) => {
 			const url = this.normalizeUrl(ps.url);
@@ -302,7 +309,25 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		return url.href;
 	}
 
+	/**
+	 * The connection-time guard in HttpRequestService is skipped when requests go through a proxy,
+	 * so refuse private targets up front as well (production only, same as the guard).
+	 */
+	private async assertPublicHost(url: string): Promise<void> {
+		const host = new URL(url).hostname.replace(/^\[(.*)\]$/, '$1');
+		const addresses = ipaddr.isValid(host)
+			? [host]
+			: (await dns.lookup(host, { all: true })).map(a => a.address);
+		if (addresses.some(address => isBlockedOutboundAddress(this.config, address))) {
+			throw new Error('Blocked address');
+		}
+	}
+
 	private async fetchRss(url: string): Promise<Awaited<ReturnType<Parser['parseString']>>> {
+		if (process.env.NODE_ENV === 'production') {
+			await this.assertPublicHost(url);
+		}
+
 		const res = await this.httpRequestService.send(url, {
 			method: 'GET',
 			headers: {

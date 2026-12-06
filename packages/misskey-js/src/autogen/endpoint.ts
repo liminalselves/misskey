@@ -53,6 +53,7 @@ import type {
 	AdminAgentsGovernanceExternalAuditReviewPendingExistsResponse,
 	AdminAgentsGovernanceImagesListRequest,
 	AdminAgentsGovernanceImagesListResponse,
+	AdminAgentsGovernanceImagesModelsResponse,
 	AdminAgentsGovernanceImagesSetBlockedRequest,
 	AdminAgentsGovernanceImagesSetBlockedResponse,
 	AdminAgentsGovernanceLogsListRequest,
@@ -1062,6 +1063,7 @@ export type Endpoints = {
 	'admin/agents/governance/external-audit/review-list': { req: AdminAgentsGovernanceExternalAuditReviewListRequest; res: AdminAgentsGovernanceExternalAuditReviewListResponse };
 	'admin/agents/governance/external-audit/review-pending-exists': { req: EmptyRequest; res: AdminAgentsGovernanceExternalAuditReviewPendingExistsResponse };
 	'admin/agents/governance/images/list': { req: AdminAgentsGovernanceImagesListRequest; res: AdminAgentsGovernanceImagesListResponse };
+	'admin/agents/governance/images/models': { req: EmptyRequest; res: AdminAgentsGovernanceImagesModelsResponse };
 	'admin/agents/governance/images/set-blocked': { req: AdminAgentsGovernanceImagesSetBlockedRequest; res: AdminAgentsGovernanceImagesSetBlockedResponse };
 	'admin/agents/governance/logs/list': { req: AdminAgentsGovernanceLogsListRequest; res: AdminAgentsGovernanceLogsListResponse };
 	'admin/agents/governance/messages/list': { req: AdminAgentsGovernanceMessagesListRequest; res: AdminAgentsGovernanceMessagesListResponse };

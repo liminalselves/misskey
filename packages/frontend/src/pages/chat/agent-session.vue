@@ -84,10 +84,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="0"
 			role="button"
 			:aria-expanded="worldbookHitPopoverOpen"
-			@mouseenter="openWorldbookHitPopover"
-			@mouseleave="closeWorldbookHitPopover"
-			@focus="openWorldbookHitPopover"
+			@pointerenter="onWorldbookHitPointer($event, true)"
+			@pointerleave="onWorldbookHitPointer($event, false)"
 			@blur="closeWorldbookHitPopover"
+			@keydown.enter.prevent="toggleWorldbookHitPopover"
 			@click="toggleWorldbookHitPopover"
 		>
 			<i class="ti ti-book"></i>
@@ -1025,6 +1025,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { provideMediaGalleryScope } from '@/utility/media-gallery-scope.js';
 import MkAgentAuditFeedbackDialog from '@/components/MkAgentAuditFeedbackDialog.vue';
 import MkAgentModelFailureDialog from '@/components/MkAgentModelFailureDialog.vue';
 import FormSplit from '@/components/form/split.vue';
@@ -1335,6 +1336,9 @@ watch(showAliyaBanner, (visible) => {
 }, { immediate: true });
 // ---- Aliya Web 推荐 END ----
 
+// 时间线内各消息的图片合并进同一个灯箱，可左右切换前后图片
+provideMediaGalleryScope();
+
 const timelineEl = useTemplateRef('timelineEl');
 const formRef = useTemplateRef<InstanceType<typeof XForm>>('formRef');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
@@ -1352,8 +1356,10 @@ function worldbookMatchedByLabel(matchedBy: string): string {
 	return matchedBy;
 }
 
-function openWorldbookHitPopover() {
-	worldbookHitPopoverOpen.value = true;
+// Only a real mouse hovers. Touch pointers fire enter/leave around a tap, which would fight the click toggle.
+function onWorldbookHitPointer(ev: PointerEvent, entering: boolean) {
+	if (ev.pointerType !== 'mouse') return;
+	worldbookHitPopoverOpen.value = entering;
 }
 
 function closeWorldbookHitPopover() {
@@ -5423,6 +5429,9 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_INSUFFICIENT_CREDIT') {
 				// 识图费用不足与对话费用不足同一口径，直接提示余额不足
 				os.alert({ type: 'error', text: i18n.ts._agents.insufficientAgentCredit });
+			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_TOO_MANY_INFLIGHT_CALLS') {
+				// 并发在途调用达到上限：并非模型故障，不走模型失败反馈，提示稍后再发
+				os.alert({ type: 'warning', text: AGENT_TOO_MANY_INFLIGHT_TEXT });
 			} else if (e != null && typeof e === 'object' && (e as { code?: string }).code === 'AGENT_VISION_NOT_CONFIGURED') {
 				// 会话未选择识图模型且全站无任何可用识图模型（或选中的已下架且无默认可回退）。
 				// 后端已对下架/失效的选择自动回退默认模型，走到这里说明无可回退对象，
@@ -5496,6 +5505,8 @@ function nullableNumberInput(v: string): number | null {
 	return Number.isFinite(n) ? n : null;
 }
 
+const AGENT_TOO_MANY_INFLIGHT_TEXT = '当前有多个请求正在处理，请等待其完成后再试。';
+
 function formatAgentImageError(err: unknown): string {
 	const code = err != null && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
 	const diagnostic = err != null && typeof err === 'object' && typeof (err as { info?: { diagnostic?: unknown } }).info?.diagnostic === 'string'
@@ -5524,6 +5535,9 @@ function formatAgentImageError(err: unknown): string {
 			break;
 		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
 			message = i18n.ts._agents.agentImageErrorInsufficientCredit;
+			break;
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
+			message = AGENT_TOO_MANY_INFLIGHT_TEXT;
 			break;
 		default:
 			message = formatApiError(err);
@@ -5728,7 +5742,6 @@ async function onAbortRequest() {
 	transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.worldbookHitHint:hover .worldbookHitTooltip,
 .worldbookHitHint:focus-visible .worldbookHitTooltip,
 .worldbookHitHintActive .worldbookHitTooltip {
 	opacity: 1;

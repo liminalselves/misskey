@@ -1,16 +1,14 @@
 name: Locale
 
 on:
-  push:
-    paths:
-      - packages/i18n/**
-      - locales/**
-      - .github/workflows/locale.yml
   pull_request:
     paths:
       - packages/i18n/**
       - locales/**
       - .github/workflows/locale.yml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

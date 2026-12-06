@@ -356,6 +356,7 @@ import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
+import { provideMediaGalleryScope } from '@/utility/media-gallery-scope.js';
 import MkButton from '@/components/MkButton.vue';
 import { useRouter } from '@/router.js';
 import { useMutationObserver } from '@/composables/use-mutation-observer.js';
@@ -389,10 +390,39 @@ const mySuspendedUntil = ref<string | null>(null);
 /** 群组成员禁言截止时间（userId → ISO），用于在消息旁标注 */
 const memberSuspendedUntil = ref<Record<string, string>>({});
 const nowMs = ref(Date.now());
-const bannerExpanded = ref(true);
+// 群公告/置顶条折叠状态按群持久化（localStorage 存已折叠的群 id），默认展开
+const BANNER_COLLAPSED_STORAGE_KEY = 'chat.roomBannerCollapsed';
+const BANNER_COLLAPSED_MAX = 200;
+
+function readCollapsedRoomIds(): string[] {
+	try {
+		const parsed = JSON.parse(window.localStorage.getItem(BANNER_COLLAPSED_STORAGE_KEY) ?? '[]');
+		return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+const collapsedRoomIds = ref<string[]>(readCollapsedRoomIds());
+const bannerExpanded = computed({
+	get: () => props.roomId == null || !collapsedRoomIds.value.includes(props.roomId),
+	set: (expanded: boolean) => {
+		if (props.roomId == null) return;
+		const rest = collapsedRoomIds.value.filter(id => id !== props.roomId);
+		collapsedRoomIds.value = expanded ? rest : [...rest, props.roomId].slice(-BANNER_COLLAPSED_MAX);
+		try {
+			window.localStorage.setItem(BANNER_COLLAPSED_STORAGE_KEY, JSON.stringify(collapsedRoomIds.value));
+		} catch {
+			// 存储不可用时仅本次生效
+		}
+	},
+});
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
 const showIndicator = ref(false);
 const showScrollToBottom = ref(false);
+// 时间线内各消息的图片合并进同一个灯箱，可左右切换前后图片
+provideMediaGalleryScope();
+
 const timelineEl = useTemplateRef('timelineEl');
 const formRef = useTemplateRef('formRef');
 const membersComponentRef = useTemplateRef('membersComponentRef');

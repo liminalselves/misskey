@@ -27,7 +27,7 @@ origin=liminalselves/misskey，upstream=misskey-dev/misskey，默认分支 maste
 
 ## 版本号（<上游基线>-liminalselves.<N>）
 
-- 主版本 = 当前实际合并进 develop 的最新上游**正式 release** 号。当前基线 **2026.11.1**（正式 Release 提交 `f14aeee1bd`，同步合入提交 `0145429d36`）。核对命令：`git log -1 --no-merges --format='%h %s' develop --grep='^Release:'`。两处 package.json 当前为 `2026.11.1-liminalselves.1`（该基线第 1 次发布，下次发布为 `2026.11.1-liminalselves.2`）。
+- 主版本 = 当前实际合并进 develop 的最新上游**正式 release** 号。当前基线 **2026.11.1**（正式 Release 提交 `f14aeee1bd`，同步合入提交 `0145429d36`）。核对命令：`git log -1 --no-merges --format='%h %s' develop --grep='^Release:'`。两处 package.json 当前为 `2026.11.1-liminalselves.2`（该基线第 2 次发布，下次发布为 `2026.11.1-liminalselves.3`）。
 - N = 该基线上第 N 次生产发布，每次发布 +1；同步新的上游正式 release 后基线换代、N 重置为 1。例：`2025.12.2-liminalselves.3` = 基于上游 2025.12.2 的第 3 次生产发布。
 - 版本号存在于两处，必须一起改（CI `check-misskey-js-version` 强制一致）：根 `package.json`、`packages/misskey-js/package.json`。
 - 不用 semver 语义理解该号，它不表达兼容性；与上游的亲缘只记 CHANGELOG（「合并上游至 X.Y.Z」），不进版本号。

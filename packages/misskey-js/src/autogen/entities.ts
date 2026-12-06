@@ -56,6 +56,7 @@ export type AdminAgentsGovernanceExternalAuditReviewListResponse = operations['a
 export type AdminAgentsGovernanceExternalAuditReviewPendingExistsResponse = operations['admin___agents___governance___external-audit___review-pending-exists']['responses']['200']['content']['application/json'];
 export type AdminAgentsGovernanceImagesListRequest = operations['admin___agents___governance___images___list']['requestBody']['content']['application/json'];
 export type AdminAgentsGovernanceImagesListResponse = operations['admin___agents___governance___images___list']['responses']['200']['content']['application/json'];
+export type AdminAgentsGovernanceImagesModelsResponse = operations['admin___agents___governance___images___models']['responses']['200']['content']['application/json'];
 export type AdminAgentsGovernanceImagesSetBlockedRequest = operations['admin___agents___governance___images___set-blocked']['requestBody']['content']['application/json'];
 export type AdminAgentsGovernanceImagesSetBlockedResponse = operations['admin___agents___governance___images___set-blocked']['responses']['200']['content']['application/json'];
 export type AdminAgentsGovernanceLogsListRequest = operations['admin___agents___governance___logs___list']['requestBody']['content']['application/json'];

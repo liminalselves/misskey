@@ -123,7 +123,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<time>{{ formatTime(row.createdAt) }}</time>
 								</div>
 								<div :class="$style.metaGrid">
-									<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId"/></span>
+									<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId" adminLink/></span>
 									<span>会话：{{ row.sessionName }}</span>
 									<span>角色：{{ row.characterName || '—' }}</span>
 								</div>
@@ -166,7 +166,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div :class="$style.sessionFoot">
 									<div :class="$style.rowMeta">
 										<span :class="$style.metaItem" title="角色"><i class="ti ti-robot"></i>{{ row.characterName || '—' }}</span>
-										<MkUserAcctInline :user="row.user" :fallback="row.userId"/>
+										<MkUserAcctInline :user="row.user" :fallback="row.userId" adminLink/>
 										<span v-if="row.messageCount != null" :class="$style.metaItem" :title="`共 ${row.messageCount} 条消息`"><i class="ti ti-messages"></i>{{ row.messageCount.toLocaleString() }}</span>
 										<time :class="$style.metaItem"><i class="ti ti-clock"></i>{{ formatTime(row.lastMessageAt || row.updatedAt) }}</time>
 									</div>
@@ -209,7 +209,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<time>{{ formatTime(row.createdAt) }}</time>
 							</div>
 							<div :class="$style.metaGrid">
-								<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId || '—'"/></span>
+								<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId || '—'" adminLink/></span>
 								<span>会话：{{ row.sessionName || row.sessionId || '—' }}</span>
 								<span>角色：{{ row.characterName || '—' }}</span>
 								<span>模型：{{ row.modelName || row.modelId || '—' }}</span>
@@ -254,7 +254,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="$style.reviewUserHead">
 								<div :class="$style.reviewUserInfo">
 									<div :class="$style.reviewUserName">
-										<MkUserAcctInline :user="card.user" :fallback="card.userId"/>
+										<MkUserAcctInline :user="card.user" :fallback="card.userId" adminLink/>
 										<span v-if="card.isSuspended" :class="$style.warnBadge">已封禁</span>
 										<span v-if="card.sessionModerationBanned" :class="$style.warnBadge">会话已封禁</span>
 										<span :class="$style.reviewBadge">{{ card.blockCount }} 次拦截</span>
@@ -323,67 +323,67 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<template v-else-if="activeView === 'images'">
 					<MkFilterBand :activeCount="imageFilterActiveCount" :loading="imagesLoading" @reset="resetImageFilters">
 						<FormSplit :minWidth="220">
+							<MkSelect v-model="imageFilters.imageModelId" :items="imageModelItems"><template #label>绘图模型</template></MkSelect>
+							<MkSelect v-model="imageFilters.status" :items="imageStatusItems"><template #label>状态</template></MkSelect>
+							<MkSelect v-model="imageFilters.blocked" :items="blockedItems"><template #label>封禁状态</template></MkSelect>
+						</FormSplit>
+						<FormSplit :minWidth="220">
 							<MkInput v-model="imageFilters.userId" type="text"><template #label>用户名 / acct</template></MkInput>
 							<MkInput v-model="imageFilters.sessionId" type="text"><template #label>会话 ID</template></MkInput>
 							<MkInput v-model="imageFilters.messageId" type="text"><template #label>消息 ID</template></MkInput>
 						</FormSplit>
-						<FormSplit :minWidth="220">
-							<MkSelect v-model="imageFilters.status" :items="imageStatusItems"><template #label>状态</template></MkSelect>
-							<MkSelect v-model="imageFilters.blocked" :items="blockedItems"><template #label>封禁状态</template></MkSelect>
-							<MkInput v-model="imageFilters.query" type="text"><template #label>Prompt 关键词</template></MkInput>
-						</FormSplit>
+						<MkInput v-model="imageFilters.query" type="text"><template #label>提示词关键词</template></MkInput>
 					</MkFilterBand>
 					<MkLoading v-if="imagesLoading && images.length === 0" :class="$style.listStatus"/>
 					<MkInfo v-else-if="images.length === 0" :class="$style.listStatus">没有匹配的 AI 生图记录。</MkInfo>
 					<div v-else :class="$style.imageGrid">
 						<article v-for="row in images" :key="row.id" v-panel :class="$style.imageCard">
-							<div :class="[$style.imageBox, canPreviewImage(row) ? $style.imageBoxClickable : null]" :title="canPreviewImage(row) ? '点击查看原图' : undefined" @click="openImagePreview(row)">
-								<MkDriveFileThumbnail v-if="canPreviewImage(row)" :file="row.file!" fit="cover" :class="$style.imageThumb"/>
-								<div v-else :class="$style.imageEmpty">
-									<i :class="row.file?.isDeleted || row.status === 'auto_cleaned' ? 'ti ti-trash' : isImageBlocked(row) ? 'ti ti-ban' : row.status === 'failed' ? 'ti ti-alert-triangle' : 'ti ti-loader-2'"></i>
-									<span>{{ imageStateLabel(row) }}</span>
-								</div>
-								<span v-if="isImageBlocked(row)" :class="[$style.imageStateChip, $style.imageStateChipDanger]"><i class="ti ti-ban"></i>已封禁</span>
-								<span v-else-if="row.status === 'failed'" :class="[$style.imageStateChip, $style.imageStateChipDanger]"><i class="ti ti-alert-triangle"></i>失败</span>
-								<span v-else-if="row.status === 'generating' || row.status === 'pending'" :class="$style.imageStateChip"><i class="ti ti-loader-2"></i>{{ imageStateLabel(row) }}</span>
-							</div>
-							<div :class="$style.imageBody">
-								<div :class="$style.imageOwner">
-									<MkUserAcctInline :user="row.user" :fallback="row.userId"/>
-								</div>
-								<div :class="$style.imageSub">
-									<span :class="$style.imageModel" :title="row.imageModelName ?? row.imageModelId">{{ row.imageModelName ?? row.imageModelId }}</span>
-									<time :title="formatTime(row.createdAt)">{{ formatShortTime(row.createdAt) }}</time>
-								</div>
-								<div v-if="isImageBlocked(row) && row.blockedReason" :class="$style.imageError">封禁原因：{{ row.blockedReason }}</div>
-								<div v-else-if="row.status === 'failed' && row.errorMessage" :class="$style.imageError">{{ row.errorMessage }}</div>
-								<button type="button" class="_button" :class="$style.imageDetailToggle" :aria-expanded="expandedImages.has(row.id)" @click="toggleImageDetail(row.id)">
-									<i class="ti ti-adjustments-horizontal"></i>
-									<span>提示词与参数</span>
-									<i :class="expandedImages.has(row.id) ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
-								</button>
-								<div v-if="expandedImages.has(row.id)" :class="$style.imageDetail">
-									<div :class="$style.imagePromptHead">
-										<span>提示词</span>
-										<button v-if="row.tag" type="button" class="_button" :class="$style.imageCopyBtn" title="复制提示词" @click="copyText(row.tag)"><i class="ti ti-copy"></i></button>
+							<div :class="$style.imageMain">
+								<div :class="[$style.imageBox, canPreviewImage(row) ? $style.imageBoxClickable : null]" :title="canPreviewImage(row) ? '点击查看原图' : undefined" @click="openImagePreview(row)">
+									<MkDriveFileThumbnail v-if="canPreviewImage(row)" :file="row.file!" fit="cover" :class="$style.imageThumb"/>
+									<div v-else :class="$style.imageEmpty">
+										<i :class="row.file?.isDeleted || row.status === 'auto_cleaned' ? 'ti ti-trash' : isImageBlocked(row) ? 'ti ti-ban' : row.status === 'failed' ? 'ti ti-alert-triangle' : 'ti ti-loader-2'"></i>
+										<span>{{ imageStateLabel(row) }}</span>
 									</div>
-									<p :class="$style.imagePrompt">{{ row.tag || '（空）' }}</p>
-									<dl :class="$style.imageParams">
-										<dt>模型</dt><dd>{{ row.imageModelName ?? row.imageModelId }}</dd>
-										<dt>提供商</dt><dd>{{ row.provider }}</dd>
-										<dt>尺寸</dt><dd>{{ imageSizeLabel(row.size) }}</dd>
-										<dt>费用</dt><dd>{{ row.cost }}</dd>
-										<dt>状态</dt><dd>{{ imageStateLabel(row) }}</dd>
-										<dt>时间</dt><dd>{{ formatTime(row.createdAt) }}</dd>
-										<template v-if="row.errorCode"><dt>错误码</dt><dd>{{ row.errorCode }}</dd></template>
-										<dt>会话</dt><dd><button type="button" class="_button" :class="$style.imageIdBtn" title="复制会话 ID" @click="copyText(row.sessionId)">{{ row.sessionId }}</button></dd>
-										<template v-if="row.messageId"><dt>消息</dt><dd><button type="button" class="_button" :class="$style.imageIdBtn" title="复制消息 ID" @click="copyText(row.messageId)">{{ row.messageId }}</button></dd></template>
-									</dl>
 								</div>
-								<div :class="$style.imageActions">
-									<button type="button" class="_button" :class="$style.imageActionBtn" @click="jumpSession(row.sessionId)"><i class="ti ti-messages"></i><span>会话</span></button>
-									<button v-if="iAmModerator && row.status !== 'auto_cleaned' && !row.file?.isDeleted" type="button" class="_button" :class="[$style.imageActionBtn, row.isBlocked ? null : $style.imageActionBtnDanger]" @click="toggleImageBlocked(row)"><i :class="row.isBlocked ? 'ti ti-lock-open' : 'ti ti-ban'"></i><span>{{ row.isBlocked ? '解封' : '封禁' }}</span></button>
+								<div :class="$style.imageInfo">
+									<div :class="$style.imageHead">
+										<b :class="$style.imageModel" :title="row.imageModelName ?? row.imageModelId">{{ row.imageModelName ?? row.imageModelId }}</b>
+										<span v-if="isImageBlocked(row)" :class="$style.warnBadge">已封禁</span>
+										<span v-else-if="row.status === 'failed'" :class="$style.warnBadge">失败</span>
+										<span v-else-if="row.status !== 'succeeded'" :class="$style.typeBadge">{{ imageStateLabel(row) }}</span>
+									</div>
+									<div :class="$style.imageMeta">
+										<span :class="$style.metaItem" title="用户"><i class="ti ti-user"></i><MkUserAcctInline :user="row.user" :fallback="row.userId" adminLink/></span>
+										<button type="button" class="_button" :class="[$style.metaItem, $style.imageSessionLink]" :title="row.messageId ? '定位到该会话中的这条消息' : '打开会话'" @click="openSessionReview(row.sessionId, row.messageId ?? undefined)"><i class="ti ti-messages"></i><span>{{ row.sessionName || row.sessionId }}</span></button>
+										<time :class="$style.metaItem" :title="formatTime(row.createdAt)"><i class="ti ti-clock"></i>{{ formatShortTime(row.createdAt) }}</time>
+									</div>
+									<div v-if="isImageBlocked(row) && row.blockedReason" :class="$style.imageError">封禁原因：{{ row.blockedReason }}</div>
+									<div v-else-if="row.status === 'failed' && row.errorMessage" :class="$style.imageError">{{ row.errorMessage }}</div>
 								</div>
+								<button v-if="iAmModerator && row.status !== 'auto_cleaned' && !row.file?.isDeleted" type="button" class="_button" :class="[$style.imageBlockBtn, row.isBlocked ? null : $style.imageBlockBtnDanger]" :title="row.isBlocked ? '解封图片' : '封禁图片'" @click="toggleImageBlocked(row)"><i :class="row.isBlocked ? 'ti ti-lock-open' : 'ti ti-ban'"></i></button>
+							</div>
+							<button type="button" class="_button" :class="$style.imageDetailToggle" :aria-expanded="expandedImages.has(row.id)" @click="toggleImageDetail(row.id)">
+								<i class="ti ti-quote"></i>
+								<span>{{ row.tag || '（无提示词）' }}</span>
+								<i :class="expandedImages.has(row.id) ? 'ti ti-chevron-up' : 'ti ti-chevron-down'"></i>
+							</button>
+							<div v-if="expandedImages.has(row.id)" :class="$style.imageDetail">
+								<div :class="$style.imagePromptHead">
+									<span>提示词</span>
+									<button v-if="row.tag" type="button" class="_button" :class="$style.imageCopyBtn" title="复制提示词" @click="copyText(row.tag)"><i class="ti ti-copy"></i></button>
+								</div>
+								<p :class="$style.imagePrompt">{{ row.tag || '（空）' }}</p>
+								<dl :class="$style.imageParams">
+									<dt>提供商</dt><dd>{{ row.provider }}</dd>
+									<dt>尺寸</dt><dd>{{ imageSizeLabel(row.size) }}</dd>
+									<dt>费用</dt><dd>{{ row.cost }}</dd>
+									<dt>状态</dt><dd>{{ imageStateLabel(row) }}</dd>
+									<dt>时间</dt><dd>{{ formatTime(row.createdAt) }}</dd>
+									<template v-if="row.errorCode"><dt>错误码</dt><dd>{{ row.errorCode }}</dd></template>
+									<dt>会话</dt><dd><button type="button" class="_button" :class="$style.imageIdBtn" title="复制会话 ID" @click="copyText(row.sessionId)">{{ row.sessionId }}</button></dd>
+									<template v-if="row.messageId"><dt>消息</dt><dd><button type="button" class="_button" :class="$style.imageIdBtn" title="复制消息 ID" @click="copyText(row.messageId)">{{ row.messageId }}</button></dd></template>
+								</dl>
 							</div>
 						</article>
 						<div v-if="imagesHasMore" :class="$style.loadMore">
@@ -418,7 +418,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<time>{{ formatTime(row.createdAt) }}</time>
 							</div>
 							<div :class="$style.metaGrid">
-								<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId"/></span>
+								<span>用户：<MkUserAcctInline :user="row.user" :fallback="row.userId" adminLink/></span>
 								<span>模型：{{ row.modelName }}</span>
 								<span>模型 ID：<code>{{ row.modelId }}</code></span>
 							</div>
@@ -536,7 +536,7 @@ type TimelineMsg = { id: string; role: 'user' | 'assistant' | 'system'; content:
 type MessageRow = TimelineMsg & { sessionId: string; sessionName: string; sessionKind: 'draft_test' | 'community'; userId: string; user: any | null; characterId: string; characterName: string; dialogueStyleId: string | null; sessionModerationBanned: boolean; characterModerationBanned: boolean };
 type ExternalStatus = 'allow' | 'block' | 'failed' | 'all_failed';
 type ExternalAuditRow = { id: string; createdAt: string; completedAt: string | null; durationMs: number | null; userId: string | null; user: any | null; sessionId: string | null; sessionName: string | null; sessionModerationBanned?: boolean; characterId: string | null; characterName: string; dialogueStyleId: string | null; modelId: string | null; modelName: string | null; apiModelName: string | null; baseUrl: string | null; priority: number; attemptIndex: number; status: ExternalStatus; blockCode: string | null; category: string | null; reason: string | null; confidence: number | null; userText: string | null; assistantText: string | null; responseText: string | null; errorCode: string | null; errorMessage: string | null; userRecentBlockCount?: number; triggeredRules?: { id: string; timeWindowMinutes: number; blockThreshold: number }[] };
-type ImageRow = { id: string; createdAt: string; updatedAt: string; userId: string; user: any | null; sessionId: string; messageId: string | null; placeholderIndex: number; tag: string; size: string; provider: string; imageModelId: string; imageModelName: string | null; status: string; fileId: string | null; file: Misskey.entities.DriveFile | null; errorCode: string | null; errorMessage: string | null; cost: number; isBlocked: boolean; blockedReason: string | null; autoCleanedAt: string | null; autoCleanedReason: string | null };
+type ImageRow = { id: string; createdAt: string; updatedAt: string; userId: string; user: any | null; sessionId: string; sessionName: string | null; messageId: string | null; placeholderIndex: number; tag: string; size: string; provider: string; imageModelId: string; imageModelName: string | null; status: string; fileId: string | null; file: Misskey.entities.DriveFile | null; errorCode: string | null; errorMessage: string | null; cost: number; isBlocked: boolean; blockedReason: string | null; autoCleanedAt: string | null; autoCleanedReason: string | null };
 type AgentLog = { id: string; createdAt: string; type: string; info: Record<string, unknown>; userId: string; user: any };
 type ModelReportRow = { id: string; createdAt: string; userId: string; user: any | null; modelKind: 'chat' | 'image'; modelId: string; modelName: string; reasonType: 'unavailable' | 'degraded' | 'slow' | 'errors' | 'other'; comment: string | null; resolvedAt: string | null; resolvedByUserId: string | null; resolutionMessage: string | null };
 
@@ -657,7 +657,29 @@ const externalAudits = externalPagination.items;
 const externalLoading = externalPagination.loading;
 const externalHasMore = externalPagination.hasMore;
 
-const imageFilters = reactive({ userId: '', sessionId: '', messageId: '', status: '', blocked: '', query: '' });
+const imageFilters = reactive({ userId: '', sessionId: '', messageId: '', imageModelId: '', status: '', blocked: '', query: '' });
+
+// 绘图模型筛选项来自站点配置；首次载入生图列表时拉取一次
+const imageModels = ref<{ id: string; name: string }[]>([]);
+let imageModelsLoaded = false;
+const imageModelItems = computed(() => {
+	const items = [{ value: '', label: '全部' }, ...imageModels.value.map(m => ({ value: m.id, label: m.name }))];
+	// 已持久化的筛选值若不在当前配置中（模型已下架），仍须能显示并清除
+	if (imageFilters.imageModelId !== '' && !items.some(i => i.value === imageFilters.imageModelId)) {
+		items.push({ value: imageFilters.imageModelId, label: imageFilters.imageModelId });
+	}
+	return items;
+});
+
+async function ensureImageModels() {
+	if (imageModelsLoaded) return;
+	imageModelsLoaded = true;
+	try {
+		imageModels.value = await api<{ id: string; name: string }[]>('admin/agents/governance/images/models', {});
+	} catch {
+		imageModelsLoaded = false;
+	}
+}
 
 // 图片列表分页
 const imagesPagination = useGovernancePagination<ImageRow>(async (untilId) => {
@@ -665,6 +687,7 @@ const imagesPagination = useGovernancePagination<ImageRow>(async (untilId) => {
 		userId: imageFilters.userId.trim() || null,
 		sessionId: imageFilters.sessionId.trim() || null,
 		messageId: imageFilters.messageId.trim() || null,
+		imageModelId: imageFilters.imageModelId || null,
 		status: imageFilters.status || null,
 		blocked: imageFilters.blocked === '' ? null : imageFilters.blocked === 'true',
 		query: imageFilters.query.trim() || null,
@@ -913,7 +936,7 @@ const summaryCards = computed(() => [
 	{ key: 'bannedCharacters', label: '封禁角色', value: summary.value?.bannedCharacters ?? '—', icon: 'ti ti-user-off', go: () => openFiltered('library', () => { Object.assign(reviewFilters, { kind: 'character', status: 'all', query: '', userId: '' }); }) },
 	{ key: 'review', label: '待复审会话', value: summary.value?.pendingReviewSessions ?? '—', icon: 'ti ti-shield-exclamation', go: () => openFiltered('review', () => { reviewUserFilter.value = ''; }) },
 	{ key: 'external', label: '外审拦截', value: summary.value?.blockedExternalAudits ?? '—', icon: 'ti ti-shield-check', go: () => openFiltered('externalAudit', () => { Object.assign(externalFilters, { status: 'block', blockCode: '', userId: '', sessionId: '', modelId: '', query: '' }); }) },
-	{ key: 'images', label: '封禁图片', value: summary.value?.blockedImages ?? '—', icon: 'ti ti-photo-shield', go: () => openFiltered('images', () => { Object.assign(imageFilters, { userId: '', sessionId: '', messageId: '', status: '', blocked: 'true', query: '' }); }) },
+	{ key: 'images', label: '封禁图片', value: summary.value?.blockedImages ?? '—', icon: 'ti ti-photo-shield', go: () => openFiltered('images', () => { Object.assign(imageFilters, { userId: '', sessionId: '', messageId: '', imageModelId: '', status: '', blocked: 'true', query: '' }); }) },
 	{ key: 'sessions', label: '封禁会话', value: summary.value?.bannedSessions ?? '—', icon: 'ti ti-messages', go: () => openFiltered('sessions', () => { Object.assign(sessionFilters, { userId: '', sessionId: '' }); }) },
 	{ key: 'logs', label: '治理操作', value: summary.value?.recentOperations ?? '—', icon: 'ti ti-history', go: () => openFiltered('logs', () => { logType.value = 'all'; }) },
 ]);
@@ -987,7 +1010,7 @@ function saveFilters() {
 			session: { userId: sessionFilters.userId, sessionId: sessionFilters.sessionId },
 			message: { userId: messageFilters.userId, sessionId: messageFilters.sessionId, characterId: messageFilters.characterId, role: messageFilters.role, query: messageFilters.query },
 			external: { status: externalFilters.status, blockCode: externalFilters.blockCode, userId: externalFilters.userId, sessionId: externalFilters.sessionId, modelId: externalFilters.modelId, query: externalFilters.query },
-			image: { userId: imageFilters.userId, sessionId: imageFilters.sessionId, messageId: imageFilters.messageId, status: imageFilters.status, blocked: imageFilters.blocked, query: imageFilters.query },
+			image: { userId: imageFilters.userId, sessionId: imageFilters.sessionId, messageId: imageFilters.messageId, imageModelId: imageFilters.imageModelId, status: imageFilters.status, blocked: imageFilters.blocked, query: imageFilters.query },
 			modelReport: { status: modelReportFilters.status, modelKind: modelReportFilters.modelKind, reasonType: modelReportFilters.reasonType, userId: modelReportFilters.userId, modelId: modelReportFilters.modelId, query: modelReportFilters.query },
 			reviewUser: reviewUserFilter.value,
 			logType: logType.value,
@@ -1048,6 +1071,7 @@ const imageFilterActiveCount = computed(() => countActiveFilters([
 	imageFilters.userId.trim() !== '',
 	imageFilters.sessionId.trim() !== '',
 	imageFilters.messageId.trim() !== '',
+	imageFilters.imageModelId !== '',
 	imageFilters.status !== '',
 	imageFilters.blocked !== '',
 	imageFilters.query.trim() !== '',
@@ -1333,6 +1357,7 @@ function resetExternalFilters() {
 }
 
 async function loadImages(reset: boolean) {
+	void ensureImageModels();
 	await imagesPagination.load(reset);
 	if (imagesPagination.error.value) {
 		os.alert({ type: 'error', text: formatApiError(imagesPagination.error.value) });
@@ -1345,7 +1370,7 @@ function loadMoreImages() {
 }
 
 function resetImageFilters() {
-	Object.assign(imageFilters, { userId: '', sessionId: '', messageId: '', status: '', blocked: '', query: '' });
+	Object.assign(imageFilters, { userId: '', sessionId: '', messageId: '', imageModelId: '', status: '', blocked: '', query: '' });
 	saveFilters();
 }
 
@@ -2162,28 +2187,38 @@ onMounted(() => {
 }
 .imageGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
 	align-items: start;
-	gap: 14px;
+	gap: 12px;
 	margin-top: 12px;
 }
 .imageCard {
-	overflow: hidden;
-	border-radius: 12px;
 	display: flex;
 	flex-direction: column;
+	gap: 8px;
 	min-width: 0;
-	transition: border-color 0.15s, box-shadow 0.15s;
+	padding: 10px;
+	border-radius: 12px;
+	transition: border-color 0.15s;
 }
 .imageCard:hover {
 	border-color: var(--MI_THEME-accent);
-	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+.imageMain {
+	position: relative;
+	display: flex;
+	gap: 12px;
+	min-width: 0;
 }
 .imageBox {
 	position: relative;
+	flex: 0 0 auto;
 	display: grid;
 	place-items: center;
+	width: 96px;
 	aspect-ratio: 3 / 4;
+	overflow: hidden;
+	border-radius: 8px;
 	background: var(--MI_THEME-bg);
 }
 .imageBoxClickable {
@@ -2198,56 +2233,29 @@ onMounted(() => {
 	display: grid;
 	place-items: center;
 	justify-items: center;
-	gap: 8px;
-	padding: 12px;
+	gap: 6px;
+	padding: 6px;
 	text-align: center;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.85em;
+	font-size: 0.75em;
 }
 .imageEmpty i {
-	font-size: 2em;
+	font-size: 1.8em;
 }
-.imageStateChip {
-	position: absolute;
-	top: 8px;
-	left: 8px;
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 8px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.6);
-	color: #fff;
-	font-size: 0.75em;
-	line-height: 1.6;
-	pointer-events: none;
-}
-.imageStateChipDanger {
-	background: var(--MI_THEME-error);
-}
-.imageBody {
+.imageInfo {
+	flex: 1;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 10px 12px 12px;
 	min-width: 0;
+	padding-right: 34px;
 }
-.imageOwner {
-	min-width: 0;
-	font-weight: bold;
-	font-size: 0.92em;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-.imageSub {
+.imageHead {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	flex-wrap: wrap;
+	gap: 4px 8px;
 	min-width: 0;
-	font-size: 0.8em;
-	color: var(--MI_THEME-fgTransparentWeak);
 }
 .imageModel {
 	min-width: 0;
@@ -2255,9 +2263,32 @@ onMounted(() => {
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
-.imageSub time {
-	flex-shrink: 0;
-	font-variant-numeric: tabular-nums;
+.imageMeta {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	min-width: 0;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 0.86em;
+}
+.imageMeta .metaItem {
+	min-width: 0;
+	max-width: 100%;
+}
+.imageSessionLink {
+	justify-content: flex-start;
+	text-align: left;
+	cursor: pointer;
+}
+.imageSessionLink > span {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.imageSessionLink:hover {
+	color: var(--MI_THEME-accent);
 }
 .imageError {
 	padding: 6px 8px;
@@ -2273,14 +2304,33 @@ onMounted(() => {
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 }
+.imageBlockBtn {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: inline-grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 8px;
+	background: var(--MI_THEME-buttonBg);
+}
+.imageBlockBtn:hover {
+	background: var(--MI_THEME-buttonHoverBg);
+}
+.imageBlockBtnDanger {
+	color: var(--MI_THEME-error);
+}
 .imageDetailToggle {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	width: 100%;
 	box-sizing: border-box;
-	padding: 4px 0;
-	font-size: 0.8em;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: var(--MI_THEME-bg);
+	font-size: 0.82em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 .imageDetailToggle:hover {
@@ -2288,6 +2338,10 @@ onMounted(() => {
 }
 .imageDetailToggle > span {
 	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	text-align: left;
 }
 .imageDetail {
@@ -2297,7 +2351,7 @@ onMounted(() => {
 	padding: 8px 10px;
 	border-radius: 8px;
 	background: var(--MI_THEME-bg);
-	font-size: 0.8em;
+	font-size: 0.82em;
 	min-width: 0;
 }
 .imagePromptHead {
@@ -2316,7 +2370,7 @@ onMounted(() => {
 }
 .imagePrompt {
 	margin: 0;
-	max-height: 160px;
+	max-height: 200px;
 	overflow-y: auto;
 	line-height: 1.5;
 	white-space: pre-wrap;
@@ -2350,30 +2404,6 @@ onMounted(() => {
 	font-size: 0.95em;
 	color: var(--MI_THEME-accent);
 }
-.imageActions {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-	gap: 6px;
-	margin-top: 2px;
-}
-.imageActionBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	min-width: 0;
-	height: 30px;
-	border-radius: 8px;
-	background: var(--MI_THEME-buttonBg);
-	font-size: 0.82em;
-	white-space: nowrap;
-}
-.imageActionBtn:hover {
-	background: var(--MI_THEME-buttonHoverBg);
-}
-.imageActionBtnDanger {
-	color: var(--MI_THEME-error);
-}
 @media (max-width: 900px) {
 	.twoCol {
 		grid-template-columns: 1fr;
@@ -2397,14 +2427,15 @@ onMounted(() => {
 		padding: 12px;
 	}
 	.imageGrid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 	}
-	.imageBody {
-		padding: 8px 8px 10px;
-	}
 	.imageCard {
+		padding: 8px;
 		border-radius: 10px;
+	}
+	.imageBox {
+		width: 84px;
 	}
 	.sectionHead,
 	.rowMeta {

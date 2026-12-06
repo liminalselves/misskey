@@ -6,9 +6,13 @@ on:
     branches:
       - master
       - develop
-      - improve-misskey-js-autogen-check
     paths:
       - packages/backend/**
+      - .github/workflows/check-misskey-js-autogen.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   generate-misskey-js:

@@ -565,6 +565,43 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 		await expect(service.react('msg1', 'outsider', '👍')).rejects.toBeInstanceOf(ChatMessageAccessError);
 	});
 
+	test('react in a room notifies the message author unless muted, left or blocked', async () => {
+		const room = { id: 'r1', ownerId: 'owner1', isArchived: false };
+		const memberships = [
+			{ id: 'm2', roomId: 'r1', userId: 'u2', isMuted: false, suspendedUntil: null, role: 'member' },
+			{ id: 'm3', roomId: 'r1', userId: 'u3', isMuted: false, suspendedUntil: null, role: 'member' },
+			{ id: 'm4', roomId: 'r1', userId: 'u4', isMuted: true, suspendedUntil: null, role: 'member' },
+			{ id: 'm5', roomId: 'r1', userId: 'u5', isMuted: false, suspendedUntil: null, role: 'member' },
+		];
+		const messages = [
+			{ id: 'by_u2', fromUserId: 'u2', toRoomId: 'r1', toUserId: null, reactions: [] },
+			{ id: 'by_u4', fromUserId: 'u4', toRoomId: 'r1', toUserId: null, reactions: [] },
+			{ id: 'by_left', fromUserId: 'gone', toRoomId: 'r1', toUserId: null, reactions: [] },
+			{ id: 'by_owner', fromUserId: 'owner1', toRoomId: 'r1', toUserId: null, reactions: [] },
+		];
+		const { service, notificationService } = createChatServiceHarness({ rooms: [room], memberships, messages });
+		const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+		await service.react('by_u2', 'u3', '👍');
+		await flush();
+		expect(notificationService.createNotification).toHaveBeenCalledTimes(1);
+		expect(notificationService.createNotification).toHaveBeenCalledWith('u2', 'chatRoomReaction', {
+			chatRoomId: 'r1',
+			messageId: 'by_u2',
+			reaction: '👍',
+		}, 'u3');
+
+		await service.react('by_u4', 'u3', '👍');
+		await service.react('by_left', 'u3', '👍');
+		await flush();
+		expect(notificationService.createNotification).toHaveBeenCalledTimes(1);
+
+		await service.react('by_owner', 'u3', '❤️');
+		await flush();
+		expect(notificationService.createNotification).toHaveBeenCalledTimes(2);
+		expect(notificationService.createNotification).toHaveBeenLastCalledWith('owner1', 'chatRoomReaction', expect.objectContaining({ messageId: 'by_owner' }), 'u3');
+	});
+
 	test('kick with ban blacklists user from joinToRoom and createRoomInvitation', async () => {
 		const room = { id: 'r1', ownerId: 'owner1', isPublic: true, isArchived: false, allowMemberInvite: false };
 		const { service, memberships, bans, globalEventService } = createChatServiceHarness({

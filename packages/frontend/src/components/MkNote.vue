@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="!hardMuted && !hideByPlugin && muted === false"
 	ref="rootEl"
 	v-hotkey="keymap"
-	:class="[$style.root, { [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover, [$style.skipRender]: prefer.s.skipNoteRender }]"
+	:class="[$style.root, { [$style.showActionsOnlyHover]: prefer.s.showNoteActionsOnlyHover && canHover, [$style.skipRender]: prefer.s.skipNoteRender }]"
 	tabindex="0"
 >
 	<MkNoteSub v-if="appearNote.replyId && !renoteCollapsed" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
@@ -226,6 +226,9 @@ import MkNoteAgentsPlazaReview from '@/components/MkNoteAgentsPlazaReview.vue';
 import { getAgentsPlazaReviewMeta } from '@/utility/get-agents-plaza-review-meta.js';
 import { notePage } from '@@/js/note.js';
 import { useRouter } from '@/router.js';
+
+// the footer is only revealed by :hover in this mode, so it must stay visible on devices that cannot hover
+const canHover = window.matchMedia('(hover: hover)').matches;
 
 const props = withDefaults(defineProps<{
 	note: Misskey.entities.Note;

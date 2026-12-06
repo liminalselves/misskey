@@ -99,7 +99,7 @@ function onContextmenu(ev: PointerEvent) {
 		action: () => {
 			props.paginator.reload();
 		},
-	}], ev);
+	}], ev, { ignoreTouch: true });
 }
 
 function getValue(v: IPaginator['items']) {

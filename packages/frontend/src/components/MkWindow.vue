@@ -163,7 +163,7 @@ function onKeydown(evt: KeyboardEvent) {
 
 function onContextmenu(ev: PointerEvent) {
 	if (props.contextmenu) {
-		os.contextMenu(props.contextmenu, ev);
+		os.contextMenu(props.contextmenu, ev, { ignoreTouch: true });
 	}
 }
 

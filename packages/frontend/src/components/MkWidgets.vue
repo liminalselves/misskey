@@ -131,7 +131,7 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 		action: () => {
 			configWidget(widget.id);
 		},
-	}], ev);
+	}], ev, { ignoreTouch: true });
 }
 </script>
 

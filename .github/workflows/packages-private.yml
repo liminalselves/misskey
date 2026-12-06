@@ -1,17 +1,6 @@
 name: Lint and test packages-private
 
 on:
-  push:
-    branches:
-      - master
-      - develop
-    paths:
-      - packages-private/**
-      - packages/shared/eslint.config.js
-      - package.json
-      - pnpm-workspace.yaml
-      - pnpm-lock.yaml
-      - .github/workflows/packages-private.yml
   pull_request:
     paths:
       - packages-private/**
@@ -20,6 +9,10 @@ on:
       - pnpm-workspace.yaml
       - pnpm-lock.yaml
       - .github/workflows/packages-private.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
