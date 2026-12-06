@@ -200,6 +200,9 @@ type AdminAgentsGovernanceImagesListRequest = operations['admin___agents___gover
 type AdminAgentsGovernanceImagesListResponse = operations['admin___agents___governance___images___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminAgentsGovernanceImagesModelsResponse = operations['admin___agents___governance___images___models']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminAgentsGovernanceImagesSetBlockedRequest = operations['admin___agents___governance___images___set-blocked']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -2748,6 +2751,7 @@ declare namespace entities {
         AdminAgentsGovernanceExternalAuditReviewPendingExistsResponse,
         AdminAgentsGovernanceImagesListRequest,
         AdminAgentsGovernanceImagesListResponse,
+        AdminAgentsGovernanceImagesModelsResponse,
         AdminAgentsGovernanceImagesSetBlockedRequest,
         AdminAgentsGovernanceImagesSetBlockedResponse,
         AdminAgentsGovernanceLogsListRequest,
@@ -4677,7 +4681,7 @@ type Notification_2 = components['schemas']['Notification'];
 type NotificationsCreateRequest = operations['notifications___create']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-export const notificationTypes: readonly ["note", "follow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "app", "roleAssigned", "chatRoomInvitationReceived", "chatRoomMemberJoined", "chatRoomKicked", "chatRoomSuspended", "chatRoomUnsuspended", "chatRoomMention", "achievementEarned", "exportCompleted", "test", "login", "createToken", "agentReviewApproved", "agentReviewRejected", "agentModelReportResolved", "agentCharacterBanned", "agentSessionBanned", "agentProactiveMessage"];
+export const notificationTypes: readonly ["note", "follow", "mention", "reply", "renote", "quote", "reaction", "pollEnded", "scheduledNotePosted", "scheduledNotePostFailed", "receiveFollowRequest", "followRequestAccepted", "app", "roleAssigned", "chatRoomInvitationReceived", "chatRoomMemberJoined", "chatRoomKicked", "chatRoomSuspended", "chatRoomUnsuspended", "chatRoomMention", "chatRoomReaction", "achievementEarned", "exportCompleted", "test", "login", "createToken", "agentReviewApproved", "agentReviewRejected", "agentModelReportResolved", "agentCharacterBanned", "agentSessionBanned", "agentProactiveMessage"];
 
 // @public (undocumented)
 export function nyaize(text: string): string;
