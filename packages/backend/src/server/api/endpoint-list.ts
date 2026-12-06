@@ -38,6 +38,7 @@ export * as 'admin/agents/governance/external-audit/review-ignore' from './endpo
 export * as 'admin/agents/governance/external-audit/review-pending-exists' from './endpoints/admin/agents/governance/external-audit/review-pending-exists.js';
 export * as 'admin/agents/governance/quick-action' from './endpoints/admin/agents/governance/quick-action.js';
 export * as 'admin/agents/governance/images/list' from './endpoints/admin/agents/governance/images/list.js';
+export * as 'admin/agents/governance/images/models' from './endpoints/admin/agents/governance/images/models.js';
 export * as 'admin/agents/governance/images/set-blocked' from './endpoints/admin/agents/governance/images/set-blocked.js';
 export * as 'admin/agents/governance/logs/list' from './endpoints/admin/agents/governance/logs/list.js';
 export * as 'admin/agents/governance/messages/list' from './endpoints/admin/agents/governance/messages/list.js';
