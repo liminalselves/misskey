@@ -1,18 +1,6 @@
 name: Test (frontend)
 
 on:
-  push:
-    branches:
-      - master
-      - develop
-    paths:
-      - packages/frontend/**
-      # for permissions
-      - packages/misskey-js/**
-      # for e2e
-      - packages/backend/**
-      - .github/workflows/test-frontend.yml
-      - .github/misskey/test.yml
   pull_request:
     paths:
       - packages/frontend/**
@@ -22,6 +10,12 @@ on:
       - packages/backend/**
       - .github/workflows/test-frontend.yml
       - .github/misskey/test.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

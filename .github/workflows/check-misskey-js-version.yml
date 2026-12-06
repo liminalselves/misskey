@@ -1,18 +1,15 @@
 name: Check Misskey JS version
 
 on:
-  push:
-    branches: [ develop ]
-    paths:
-      - packages/misskey-js/package.json
-      - package.json
-      - .github/workflows/check-misskey-js-version.yml
   pull_request:
-    branches: [ develop ]
+    branches: [ master, develop ]
     paths:
       - packages/misskey-js/package.json
       - package.json
       - .github/workflows/check-misskey-js-version.yml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

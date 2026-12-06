@@ -1,26 +1,6 @@
 name: Lint
 
 on:
-  push:
-    branches:
-      - master
-      - develop
-    paths:
-      - packages/backend/**
-      - packages/frontend/**
-      - packages/frontend-shared/**
-      - packages/frontend-builder/**
-      - packages/frontend-embed/**
-      - packages/icons-subsetter/**
-      - packages/sw/**
-      - packages/misskey-js/**
-      - packages/misskey-bubble-game/**
-      - packages/misskey-reversi/**
-      - packages/shared/eslint.config.js
-      - scripts/check-dts*.mjs
-      - scripts/check-diagnostics-baseline*.mjs
-      - .github/workflows/lint.yml
-      - package.json
   pull_request:
     paths:
       - packages/backend/**
@@ -38,6 +18,9 @@ on:
       - scripts/check-diagnostics-baseline*.mjs
       - .github/workflows/lint.yml
       - package.json
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

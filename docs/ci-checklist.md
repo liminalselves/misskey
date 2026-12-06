@@ -9,6 +9,7 @@
 - 前端 E2E 使用 `start-server-and-test` 启动服务、等待就绪后运行 Playwright；完整命令与失败工件见 [`test-frontend.yml`](../.github/workflows/test-frontend.yml)。fork 登录后的 `/` 是发现页，发帖显示验证须进入 `/timeline` 并确认提交响应，不应在发现页等待新帖。
 - API JSON 生成是一次性 CLI：写完后必须退出，不能被端点导入时的缓存清理定时器保活。API base/head 各自构建并使用本版本的导出脚本，不跨版本覆盖；旧版 `src-js/` 与新版 Rolldown `built/` 布局不同。生命周期回归测试见 `packages/backend/test/unit/GenerateApiJson.ts`。
 - 推送后按最终提交 SHA 核对全部适用的检查；路径过滤未触发与 fork 主动跳过须单列，不能算作测试通过。仅准备发布时不合 master、不打 tag、不触发镜像发布。
+- 校验型 CI 仅在 `pull_request`（及按需 `workflow_dispatch`）触发并启用 `concurrency` 自动取消旧提交任务，不在 `master`/`develop` 推送时重复触发；仅 [`docker.yml`](../.github/workflows/docker.yml) 监听 `release-v*-liminalselves.*` tag。已删除对本 fork 无用/失效的上游协作工作流（`labeler`、`storybook`、`release-edit-with-push`、`check_copyright_year`、`backend-diagnostics.*`、`frontend-diagnostics.*`、`get-api-diff`、`report-api-diff`、`check-misskey-js-autogen.comment`），上游同步后须确认未被带回。
 
 ## 基础检查
 
