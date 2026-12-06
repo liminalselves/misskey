@@ -121,14 +121,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button
 				v-for="group in groupedReactions"
 				:key="group.reaction"
-				v-tooltip="reactionTooltip(group)"
+				v-tooltip.noLongPress="reactionTooltip(group)"
 				type="button"
 				class="_button"
 				:class="[$style.reaction, group.meReacted ? $style.reactionMy : null]"
 				:aria-label="reactionTooltip(group)"
 				:aria-pressed="group.meReacted"
-				:disabled="!canInteract || (isMe && !group.meReacted)"
+				:aria-disabled="!canToggleReaction(group)"
 				@click="onReactionClick(group)"
+				@contextmenu.prevent.stop="onReactionContextmenu(group, $event)"
 			>
 				<span v-if="group.users.length > 0" :class="$style.reactionAvatars">
 					<MkAvatar
@@ -136,6 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:key="reactor.id"
 						:user="reactor"
 						:link="false"
+						:preview="false"
 						:class="$style.reactionAvatar"
 					/>
 				</span>
@@ -297,6 +299,8 @@ import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import { isTouchContextmenu, suppressClickAfterLongPress } from '@/utility/touch.js';
+import { REACTION_USERS_PREVIEW, reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
 
 const $i = ensureSignin();
 
@@ -346,8 +350,24 @@ const urls = computed(() => props.message.text ? extractUrlFromMfm(mfm.parse(pro
 const groupedReactions = computed(() => groupMessageReactions(props.message.reactions, $i.id));
 
 function reactionTooltip(group: GroupedReaction): string {
-	const names = group.users.map(u => u.name || u.username).join(', ');
-	return names ? `${group.reaction} — ${names}` : group.reaction;
+	const shown = group.users.slice(0, REACTION_USERS_PREVIEW);
+	const names = shown.map(u => u.name || u.username).join(', ');
+	if (!names) return group.reaction;
+	const rest = group.users.length - shown.length;
+	return `${group.reaction} — ${names}${rest > 0 ? ` +${rest}` : ''}`;
+}
+
+// Not a real `disabled`: disabled buttons receive no pointer events, which would also kill the
+// "who reacted" tooltip and its long-press substitute.
+function canToggleReaction(group: GroupedReaction): boolean {
+	return canInteract.value && (!isMe.value || group.meReacted);
+}
+
+// Long-press (touch) / right click: list who reacted, the substitute of the hover tooltip.
+function onReactionContextmenu(group: GroupedReaction, ev: MouseEvent) {
+	if (group.users.length === 0) return;
+	if (isTouchContextmenu(ev)) suppressClickAfterLongPress();
+	os.popupMenu(reactionUsersMenuItems(group.reaction, group.users, group.count, { users: group.users, reaction: group.reaction }), ev.currentTarget);
 }
 
 // 点击搜索结果时触发导航
@@ -400,7 +420,7 @@ function react(ev: PointerEvent) {
 }
 
 function onReactionClick(group: GroupedReaction) {
-	if (!canInteract.value) return;
+	if (!canToggleReaction(group)) return;
 
 	if (group.meReacted) {
 		misskeyApi('chat/messages/unreact', {
@@ -806,8 +826,12 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	background: var(--MI_THEME-panel);
 	transition: border-color 0.15s ease, background-color 0.15s ease;
 
-	&:hover:not(:disabled) {
+	&:hover:not([aria-disabled="true"]) {
 		border-color: var(--MI_THEME-accent);
+	}
+
+	&[aria-disabled="true"] {
+		cursor: default;
 	}
 
 	&.reactionMy {

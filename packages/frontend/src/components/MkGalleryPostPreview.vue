@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<MkA :to="`/gallery/${post.id}`" class="ttasepnz _panel" tabindex="-1" @pointerenter="enterHover" @pointerleave="leaveHover">
+<MkA :to="`/gallery/${post.id}`" class="ttasepnz _panel" tabindex="-1" @pointerenter="enterHover" @pointerleave="leaveHover" @contextmenu="onLongPress">
 	<div class="thumbnail">
 		<div v-if="post.files?.[0]?.isDeleted" class="deletedThumb"><i class="ti ti-photo-off"></i></div>
 		<Transition v-else>
@@ -37,6 +37,7 @@ import * as Misskey from 'misskey-js';
 import { computed, ref } from 'vue';
 import MkImgWithBlurhash from '@/components/MkImgWithBlurhash.vue';
 import { prefer } from '@/preferences.js';
+import { closeOnNextOutsidePointerdown, shouldShowHoverOnLongPress, suppressClickAfterLongPress } from '@/utility/touch.js';
 
 const props = defineProps<{
 	post: Misskey.entities.GalleryPost;
@@ -46,12 +47,25 @@ const hover = ref(false);
 const safe = computed(() => prefer.s.nsfw === 'ignore' || prefer.s.nsfw === 'respect' && !props.post.isSensitive);
 const show = computed(() => safe.value || hover.value);
 
-function enterHover(): void {
+function enterHover(ev: PointerEvent): void {
+	if (ev.pointerType === 'touch') return;
 	hover.value = true;
 }
 
-function leaveHover(): void {
+function leaveHover(ev: PointerEvent): void {
+	if (ev.pointerType === 'touch') return;
 	hover.value = false;
+}
+
+function onLongPress(ev: MouseEvent): void {
+	if (safe.value || !shouldShowHoverOnLongPress(ev)) return;
+	ev.preventDefault();
+	ev.stopPropagation();
+	suppressClickAfterLongPress();
+	hover.value = true;
+	closeOnNextOutsidePointerdown(() => {
+		hover.value = false;
+	});
 }
 </script>
 

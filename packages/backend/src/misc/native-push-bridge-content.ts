@@ -34,6 +34,7 @@ const MSGS: Record<Lang, Record<string, string>> = {
 		chatRoomSuspended: 'グループチャットで発言が制限されました',
 		chatRoomUnsuspended: 'グループチャットでの発言制限が解除されました',
 		chatRoomMention: '{user} さんがあなたにメンションしました',
+		chatRoomReaction: '{user} さんがあなたのメッセージにリアクションしました',
 		exportOfXCompleted: '{x} のエクスポートが完了しました',
 		login: '新しいログインがあります',
 		createToken: 'アクセストークンが作成されました',
@@ -64,6 +65,7 @@ const MSGS: Record<Lang, Record<string, string>> = {
 		chatRoomSuspended: '您在该群组中已被禁言',
 		chatRoomUnsuspended: '您在该群组中的禁言已解除',
 		chatRoomMention: '{user} 在群组中提到了你',
+		chatRoomReaction: '{user} 回应了你的消息',
 		exportOfXCompleted: '已完成 {x} 的导出',
 		login: '有新的登录',
 		createToken: '访问令牌已创建',
@@ -94,6 +96,7 @@ const MSGS: Record<Lang, Record<string, string>> = {
 		chatRoomSuspended: 'You have been muted in this room',
 		chatRoomUnsuspended: 'Your mute in this room has been lifted',
 		chatRoomMention: '{user} mentioned you',
+		chatRoomReaction: '{user} reacted to your message',
 		exportOfXCompleted: 'Export of {x} completed',
 		login: 'New login',
 		createToken: 'Access token created',
@@ -266,6 +269,15 @@ export function buildNativePushFromNotification(
 			return {
 				title: roomLabel,
 				body: tpl(lang, 'chatRoomMention', { user: userName }),
+				openPath: openPathForChatRoom(room),
+			};
+		}
+		case 'chatRoomReaction': {
+			const room = raw.chatRoom as { id?: string; name?: string } | undefined;
+			const roomLabel = room?.name ?? userName;
+			return {
+				title: roomLabel,
+				body: tpl(lang, 'chatRoomReaction', { user: userName }),
 				openPath: openPathForChatRoom(room),
 			};
 		}

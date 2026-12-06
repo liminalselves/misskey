@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { watch, version as vueVersion } from 'vue';
+import { defineAsyncComponent, ref, watch, version as vueVersion } from 'vue';
 import { compareVersions } from 'compare-versions';
 import { version, lang, isSafeMode } from '@@/js/config.js';
 import defaultLightTheme from '@@/themes/l-light.json5';
@@ -34,6 +34,8 @@ import { launchPlugins } from '@/plugin.js';
 import { initTelemetry } from '@/telemetry.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { createMissingMediaReporter, getMediaElementUrl, shouldReportMediaUrl } from '@/utility/report-missing-media.js';
+import { installLongPressPolyfill, installTitleLongPress, needsLongPressPolyfill } from '@/utility/touch.js';
+import { popup } from '@/os.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
 	console.info(`Misskey v${version}`);
@@ -114,6 +116,22 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	// タッチデバイスでCSSの:hoverを機能させる
 	window.document.addEventListener('touchend', () => {}, { passive: true });
+
+	// Long-press is the touch substitute of hover everywhere (menus, tooltips, user cards, titles)
+	if (needsLongPressPolyfill) installLongPressPolyfill();
+	installTitleLongPress((text, anchor) => {
+		const showing = ref(true);
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), {
+			showing,
+			text,
+			anchorElement: anchor,
+		}, {
+			closed: () => dispose(),
+		});
+		return () => {
+			showing.value = false;
+		};
+	});
 
 	// URLに#pswpを含む場合は取り除く
 	if (window.location.hash === '#pswp') {

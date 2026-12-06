@@ -84,10 +84,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tabindex="0"
 			role="button"
 			:aria-expanded="worldbookHitPopoverOpen"
-			@mouseenter="openWorldbookHitPopover"
-			@mouseleave="closeWorldbookHitPopover"
-			@focus="openWorldbookHitPopover"
+			@pointerenter="onWorldbookHitPointer($event, true)"
+			@pointerleave="onWorldbookHitPointer($event, false)"
 			@blur="closeWorldbookHitPopover"
+			@keydown.enter.prevent="toggleWorldbookHitPopover"
 			@click="toggleWorldbookHitPopover"
 		>
 			<i class="ti ti-book"></i>
@@ -1025,6 +1025,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { provideMediaGalleryScope } from '@/utility/media-gallery-scope.js';
 import MkAgentAuditFeedbackDialog from '@/components/MkAgentAuditFeedbackDialog.vue';
 import MkAgentModelFailureDialog from '@/components/MkAgentModelFailureDialog.vue';
 import FormSplit from '@/components/form/split.vue';
@@ -1335,6 +1336,9 @@ watch(showAliyaBanner, (visible) => {
 }, { immediate: true });
 // ---- Aliya Web 推荐 END ----
 
+// 时间线内各消息的图片合并进同一个灯箱，可左右切换前后图片
+provideMediaGalleryScope();
+
 const timelineEl = useTemplateRef('timelineEl');
 const formRef = useTemplateRef<InstanceType<typeof XForm>>('formRef');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
@@ -1352,8 +1356,10 @@ function worldbookMatchedByLabel(matchedBy: string): string {
 	return matchedBy;
 }
 
-function openWorldbookHitPopover() {
-	worldbookHitPopoverOpen.value = true;
+// Only a real mouse hovers. Touch pointers fire enter/leave around a tap, which would fight the click toggle.
+function onWorldbookHitPointer(ev: PointerEvent, entering: boolean) {
+	if (ev.pointerType !== 'mouse') return;
+	worldbookHitPopoverOpen.value = entering;
 }
 
 function closeWorldbookHitPopover() {
@@ -5736,7 +5742,6 @@ async function onAbortRequest() {
 	transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.worldbookHitHint:hover .worldbookHitTooltip,
 .worldbookHitHint:focus-visible .worldbookHitTooltip,
 .worldbookHitHintActive .worldbookHitTooltip {
 	opacity: 1;

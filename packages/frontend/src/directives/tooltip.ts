@@ -8,11 +8,8 @@
 
 import { defineAsyncComponent, ref } from 'vue';
 import type { Directive } from 'vue';
-import { isTouchUsing } from '@/utility/touch.js';
+import { LONG_PRESS_ATTR, closeOnNextOutsidePointerdown, shouldShowHoverOnLongPress, suppressClickAfterLongPress } from '@/utility/touch.js';
 import { popup, alert } from '@/os.js';
-
-const start = isTouchUsing ? 'touchstart' : 'mouseenter';
-const end = isTouchUsing ? 'touchend' : 'mouseleave';
 
 type TooltipDirectiveState = {
 	text: string | null | undefined;
@@ -28,7 +25,8 @@ type TooltipDirectiveState = {
 
 const states = new WeakMap<HTMLElement, TooltipDirectiveState>();
 
-type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay';
+// noLongPress: the element has its own long-press menu, which must keep priority over the tooltip
+type TooltipDirectiveModifiers = 'left' | 'right' | 'top' | 'bottom' | 'mfm' | 'noDelay' | 'noLongPress';
 type TooltipDirectiveArg = 'dialog';
 
 export const tooltipDirective = {
@@ -111,7 +109,9 @@ export const tooltipDirective = {
 			ev.preventDefault();
 		}, { signal: state.abortController.signal });
 
-		const onPressStart = () => {
+		// Touch pointers also fire enter/leave around every tap; only a real hover may open the tooltip.
+		const onPointerenter = (ev: PointerEvent) => {
+			if (ev.pointerType === 'touch') return;
 			if (state.showTimer) window.clearTimeout(state.showTimer);
 			if (state.hideTimer) window.clearTimeout(state.hideTimer);
 			if (delay === 0) {
@@ -121,7 +121,8 @@ export const tooltipDirective = {
 			}
 		};
 
-		const onPressEnd = () => {
+		const onPointerleave = (ev: PointerEvent) => {
+			if (ev.pointerType === 'touch') return;
 			if (state.showTimer) window.clearTimeout(state.showTimer);
 			if (state.hideTimer) window.clearTimeout(state.hideTimer);
 			if (delay === 0) {
@@ -131,13 +132,28 @@ export const tooltipDirective = {
 			}
 		};
 
-		el.addEventListener(start, onPressStart, { passive: true, signal: state.abortController.signal });
+		el.addEventListener('pointerenter', onPointerenter, { passive: true, signal: state.abortController.signal });
+		el.addEventListener('pointerleave', onPointerleave, { passive: true, signal: state.abortController.signal });
 
-		el.addEventListener(end, onPressEnd, { passive: true, signal: state.abortController.signal });
-
-		// 縦スクロール開始時など、touchend が要素に届かず touchcancel のみになることがある
-		el.addEventListener('touchcancel', onPressEnd, { passive: true, signal: state.abortController.signal });
-		el.addEventListener('pointercancel', onPressEnd, { passive: true, signal: state.abortController.signal });
+		// Long-press is the touch substitute of hovering: the tooltip stays until the next tap elsewhere.
+		if (!binding.modifiers.noLongPress) el.addEventListener('contextmenu', (ev) => {
+			if (state.text == null || !shouldShowHoverOnLongPress(ev)) return;
+			ev.preventDefault();
+			ev.stopImmediatePropagation();
+			suppressClickAfterLongPress();
+			if (state.showTimer) window.clearTimeout(state.showTimer);
+			if (state.hideTimer) window.clearTimeout(state.hideTimer);
+			state.close();
+			state.show();
+			const cleanup = closeOnNextOutsidePointerdown(() => state.close());
+			const close = state.close;
+			state.close = () => {
+				cleanup();
+				state.close = close;
+				close();
+			};
+		}, { capture: true, signal: state.abortController.signal });
+		if (!binding.modifiers.noLongPress) el.setAttribute(LONG_PRESS_ATTR, '');
 
 		el.addEventListener('click', () => {
 			if (state.showTimer) window.clearTimeout(state.showTimer);
@@ -162,6 +178,7 @@ export const tooltipDirective = {
 
 		state.close();
 		state.abortController.abort();
+		el.removeAttribute(LONG_PRESS_ATTR);
 
 		states.delete(el);
 	},

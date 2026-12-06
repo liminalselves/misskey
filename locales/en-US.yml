@@ -3245,6 +3245,7 @@ _notification:
     chatRoomSuspended: "Suspended in a chat room"
     chatRoomUnsuspended: "Unsuspended in a chat room"
     chatRoomMention: "Mentioned you in a group"
+    chatRoomReaction: "Reacted to your message in a group"
     agentReviewApproved: "Agent review approved"
     agentReviewRejected: "Agent review rejected"
     agentModelReportResolved: "Agent model report resolved"

@@ -38,7 +38,7 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 		isSyncEnabled.value = prefer.isSyncEnabled(props.k);
 	}, 100);
 	if (contextmenu) {
-		os.contextMenu(prefer.getPerPrefMenu(props.k), ev).then(() => {
+		os.contextMenu(prefer.getPerPrefMenu(props.k), ev, { ignoreTouch: true }).then(() => {
 			window.clearInterval(i);
 		});
 	} else {
@@ -97,6 +97,10 @@ function showMenu(ev: PointerEvent, contextmenu?: boolean) {
 
 		.buttons {
 			opacity: 0.3;
+
+			@media (hover: none) {
+				opacity: 0.7;
+			}
 		}
 	}
 }

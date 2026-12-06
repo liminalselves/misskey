@@ -251,7 +251,7 @@ function showSettingsMenu(ev: PointerEvent) {
 }
 
 function onContextmenu(ev: PointerEvent) {
-	os.contextMenu(getMenu(), ev);
+	os.contextMenu(getMenu(), ev, { ignoreTouch: true });
 }
 
 function goTop(ev: PointerEvent) {

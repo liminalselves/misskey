@@ -31,6 +31,7 @@ export const paramDef = {
 	properties: {
 		userId: { type: 'string', minLength: 1, maxLength: 256, nullable: true },
 		sessionId: { type: 'string', format: 'misskey:id', nullable: true },
+		imageModelId: { type: 'string', minLength: 1, maxLength: 128, nullable: true },
 		messageId: { type: 'string', format: 'misskey:id', nullable: true },
 		status: { type: 'string', nullable: true },
 		blocked: { type: 'boolean', nullable: true },
@@ -62,9 +63,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
 			const userId = await resolveUserIdFromAcctOrId(this.usersRepository, ps.userId);
-			let q = this.agentImageGenerationsRepository.createQueryBuilder('g');
+			let q = this.agentImageGenerationsRepository.createQueryBuilder('g')
+				.leftJoin('g.session', 'session')
+				.addSelect(['session.id', 'session.name']);
 			if (userId) q = q.andWhere('g.userId = :userId', { userId });
 			if (ps.sessionId) q = q.andWhere('g.sessionId = :sessionId', { sessionId: ps.sessionId });
+			if (ps.imageModelId) q = q.andWhere('g.imageModelId = :imageModelId', { imageModelId: ps.imageModelId });
 			if (ps.messageId) q = q.andWhere('g.messageId = :messageId', { messageId: ps.messageId });
 			if (ps.status) q = q.andWhere('g.status = :status', { status: ps.status });
 			if (ps.blocked != null) q = q.andWhere('g.isBlocked = :blocked', { blocked: ps.blocked });
@@ -96,6 +100,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: r.userId,
 				user: userById.get(r.userId) ?? null,
 				sessionId: r.sessionId,
+				sessionName: r.session?.name ?? null,
 				messageId: r.messageId,
 				placeholderIndex: r.placeholderIndex,
 				tag: r.tag,

@@ -12595,6 +12595,10 @@ export interface Locale extends ILocale {
              */
             "chatRoomMention": string;
             /**
+             * グループであなたのメッセージにリアクションしました
+             */
+            "chatRoomReaction": string;
+            /**
              * エージェント審査通過
              */
             "agentReviewApproved": string;

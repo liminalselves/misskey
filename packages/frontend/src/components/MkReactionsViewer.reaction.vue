@@ -41,6 +41,8 @@ import { noteEvents } from '@/composables/use-note-capture.js';
 import { mute as muteEmoji, unmute as unmuteEmoji, checkMuted as isEmojiMuted } from '@/utility/emoji-mute.js';
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
 import { haptic } from '@/utility/haptic.js';
+import { isTouchContextmenu, suppressClickAfterLongPress } from '@/utility/touch.js';
+import { REACTION_USERS_PREVIEW, reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
 
 const props = defineProps<{
 	noteId: Misskey.entities.Note['id'];
@@ -160,8 +162,27 @@ async function toggleReaction() {
 	}
 }
 
+async function fetchReactedUsers() {
+	const reactions = await misskeyApi('notes/reactions', {
+		noteId: props.noteId,
+		type: props.reaction,
+		limit: REACTION_USERS_PREVIEW,
+	});
+	return reactions.map(x => x.user);
+}
+
 async function menu(ev: PointerEvent) {
 	let menuItems: MenuItem[] = [];
+
+	// who reacted: the right-click / long-press menu lists them (the full list is behind "view more").
+	// A failed fetch must not take the rest of the menu down with it.
+	if (!mock) {
+		try {
+			menuItems.push(...reactionUsersMenuItems(i18n.ts.reactions, await fetchReactedUsers(), props.count, { noteId: props.noteId, reaction: props.reaction }), { type: 'divider' });
+		} catch {
+			// fall through to the plain menu
+		}
+	}
 
 	if (isLocalCustomEmoji.value) {
 		menuItems.push({
@@ -219,7 +240,8 @@ async function menu(ev: PointerEvent) {
 		});
 	}
 
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target);
+	if (isTouchContextmenu(ev)) suppressClickAfterLongPress();
+	os.popupMenu(menuItems, buttonEl.value);
 }
 
 function anime() {
@@ -245,13 +267,7 @@ if (!mock) {
 	useTooltip(buttonEl, async (showing) => {
 		if (buttonEl.value == null) return;
 
-		const reactions = await misskeyApi('notes/reactions', {
-			noteId: props.noteId,
-			type: props.reaction,
-			limit: 10,
-		});
-
-		const users = reactions.map(x => x.user);
+		const users = await fetchReactedUsers();
 
 		const { dispose } = os.popup(XDetails, {
 			showing,
@@ -262,7 +278,7 @@ if (!mock) {
 		}, {
 			closed: () => dispose(),
 		});
-	}, 100);
+	}, 100, { longPress: false });
 }
 </script>
 

@@ -45,6 +45,17 @@ Android `NativeWebViewActivity.kt` 的 onCreateWindow 将站内 `window.open` �
 - 智能体广场的角色/风格追加加载保留卡片，末尾预留 64px 状态区；搜索时不加载被隐藏的广场列表。治理消息检索只在初次空列表加载时显示整块加载指示。
 - 智能体聊天的 `agent-opt:` 临时消息仅供本地显示，不作两向分页游标；没有正式消息时暂不分页。发送、分段播放或通知同步期间到达的同会话通知合并为待同步通知，发送状态复位或当前同步结束后补拉，不依赖下一条通知；延后的通知不提前清未读，后台同步仍不清未读，卸载后不补拉。发送失败仍沿用原有时间线重载与草稿恢复。回归：`pnpm --filter frontend exec vitest run test/agent-session-message-sync.test.ts`。
 
+## 触屏长按与悬浮
+
+触屏没有悬浮，一律用长按替代；所有逻辑集中在 `utility/touch.ts`，新代码复用不要另写。
+
+- **判定**：`isTouchContextmenu(ev)` 识别触屏长按（优先 `pointerType`，缺失时取最近一次 pointerdown 类型）。iOS Safari 不触发 `contextmenu`，`installLongPressPolyfill` 在 iOS 上 500ms 后补发。长按处理后调用 `suppressClickAfterLongPress()`，取消该手势的 touchend 并吞掉后续 mouse/click，否则松手会立刻关闭刚弹出的菜单或误触元素。
+- **页面级菜单不响应触屏**：空白处的「在新窗口中打开」、列表刷新、deck 添加列、列/窗口/小工具/设置项菜单是电脑右键快捷方式，调用 `os.contextMenu(items, ev, { ignoreTouch: true })`。对象级菜单（帖子、聊天消息、文件、反应、链接）保留。触屏长按的对象菜单走 `popupMenu`（手机为底部抽屉），首行显示被按元素的 `title`。链接菜单在触屏下不含「在新窗口中打开」。
+- **悬浮提示的触屏替代**：`v-tooltip`、`useTooltip`、`v-user-preview` 的鼠标悬浮改用 `pointerenter/leave` 并忽略 touch 指针；触屏长按显示同一内容并保持，点外部/滚动/缩放关闭（`closeOnNextOutsidePointerdown`）。这些元素带 `data-long-press-hover` 标记。用户资料卡内部点击不关闭。
+- **回应人列表**：帖子回应的悬浮提示在触屏改为长按菜单顶部列出回应人（`utility/reaction-users-menu.ts`，点击进入主页），其后仍是屏蔽表情等原菜单；电脑悬浮提示不变，右键菜单与长按一致（聊天消息回应原本就是这样）。人多时统一只预览前 10 人（`REACTION_USERS_PREVIEW`），超出显示「查看更多 (+N)」打开 `MkReactionUsersDialog`：帖子回应按 `notes/reactions` 游标每页 30 人分页加载，聊天消息回应本地每页 30 人。聊天回应的电脑悬浮提示同样截断到前 10 人并附「+N」。聊天回应按钮用 `v-tooltip.noLongPress`（长按留给自己的菜单），用 `aria-disabled` 代替 `disabled`（禁用按钮收不到指针事件，提示与长按都会失效），按钮内头像不可作为长按目标（`preview=false`）。
+- **title 兜底**：`installTitleLongPress` 在 window 冒泡阶段处理未被任何组件接管的长按，显示最近祖先的 `title`（输入框、链接、已标记元素除外）。
+- **仅悬浮可见的控件**：`showNoteActionsOnlyHover` 只在 `(hover: hover)` 设备生效；网盘文件详情的编辑铅笔、设置项「...」按钮在 `(hover: none)` 下常显；画廊敏感缩略图触屏长按显示；世界书命中提示触屏点击切换。新增仅悬浮显示的控件须用 `@media (hover: hover)` 包裹隐藏规则或提供点击入口。
+
 ## 验证
 
 `pnpm --filter frontend test drive-navigation.test.ts navigation-state.test.ts scroll.test.ts pagination.test.ts`，再加 frontend typecheck 与改动文件的 ESLint。回归覆盖站内历史/独立窗口、移动判定、父容器复用、子页缓存隔离、标签更新、管理菜单往返、无锚点/反向滚动、锚点偏移、离开时取消恢复及首次深链位置；网盘另覆盖目录逐级返回/前进、文件详情返回、目录直达、面包屑、迟到响应、删除目录 replace 和两类选择器隔离。测试用模拟接口，不操作开发库或生产库。
