@@ -15,7 +15,6 @@ on:
       - packages/misskey-reversi/**
       - packages/shared/eslint.config.js
       - scripts/check-dts*.mjs
-      - scripts/check-diagnostics-baseline*.mjs
       - .github/workflows/lint.yml
       - package.json
 concurrency:
@@ -116,5 +115,5 @@ jobs:
         node-version-file: '.node-version'
         cache: 'pnpm'
     - run: pnpm i --frozen-lockfile
-    - run: node --test scripts/check-dts.test.mjs scripts/check-diagnostics-baseline.test.mjs
+    - run: node --test scripts/check-dts.test.mjs
     - run: pnpm check-dts
