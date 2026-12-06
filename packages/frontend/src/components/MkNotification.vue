@@ -40,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				[$style.t_chatRoomSuspended]: notification.type === 'chatRoomSuspended',
 				[$style.t_chatRoomUnsuspended]: notification.type === 'chatRoomUnsuspended',
 				[$style.t_chatRoomMention]: notification.type === 'chatRoomMention',
+				[$style.t_chatRoomReaction]: notification.type === 'chatRoomReaction',
 				[$style.t_agentReviewApproved]: (notification as any).type === 'agentReviewApproved',
 					[$style.t_agentReviewRejected]: (notification as any).type === 'agentReviewRejected',
 					[$style.t_agentModelReportResolved]: (notification as any).type === 'agentModelReportResolved',
@@ -69,6 +70,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i v-else-if="notification.type === 'chatRoomSuspended'" class="ti ti-ban"></i>
 			<i v-else-if="notification.type === 'chatRoomUnsuspended'" class="ti ti-circle-check"></i>
 			<i v-else-if="notification.type === 'chatRoomMention'" class="ti ti-at"></i>
+			<MkReactionIcon
+				v-else-if="notification.type === 'chatRoomReaction'"
+				:withTooltip="true"
+				:reaction="notification.reaction.replace(/^:(\w+):$/, ':$1@.:')"
+				:noStyle="true"
+				style="width: 100%; height: 100% !important; object-fit: contain;"
+			/>
 			<i v-else-if="(notification as any).type === 'agentReviewApproved'" class="ti ti-circle-check"></i>
 			<i v-else-if="(notification as any).type === 'agentReviewRejected'" class="ti ti-circle-x"></i>
 			<i v-else-if="(notification as any).type === 'agentModelReportResolved'" class="ti ti-tool"></i>
@@ -106,6 +114,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span v-else-if="notification.type === 'chatRoomMention'" :class="$style.headerGroup">
 				<MkA v-user-preview="notification.user.id" :class="$style.headerName" :to="userPage(notification.user)"><MkUserName :user="notification.user"/></MkA>
 				<span>{{ i18n.ts._notification._types.chatRoomMention }}</span>
+			</span>
+			<span v-else-if="notification.type === 'chatRoomReaction'" :class="$style.headerGroup">
+				<MkA v-user-preview="notification.user.id" :class="$style.headerName" :to="userPage(notification.user)"><MkUserName :user="notification.user"/></MkA>
+				<span>{{ i18n.ts._notification._types.chatRoomReaction }}</span>
 			</span>
 			<span v-else-if="notification.type === 'achievementEarned'">{{ i18n.ts._notification.achievementEarned }}</span>
 			<span v-else-if="notification.type === 'login'">{{ i18n.ts._notification.login }}</span>
@@ -184,6 +196,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ notification.chatRoom.name }}
 			</MkA>
 			<MkA v-else-if="notification.type === 'chatRoomMention'" :class="$style.text" :to="`/chat/room/${notification.chatRoom.id}?messageId=${notification.messageId}`">
+				{{ notification.chatRoom.name }}
+			</MkA>
+			<MkA v-else-if="notification.type === 'chatRoomReaction'" :class="$style.text" :to="`/chat/room/${notification.chatRoom.id}?messageId=${notification.messageId}`">
 				{{ notification.chatRoom.name }}
 			</MkA>
 			<MkA v-else-if="notification.type === 'achievementEarned'" :class="$style.text" to="/my/achievements">
@@ -560,6 +575,11 @@ function getActualReactedUsersCount(notification: Misskey.entities.Notification)
 
 .t_chatRoomMention {
 	background: var(--eventReply);
+	pointer-events: none;
+}
+
+.t_chatRoomReaction {
+	background: var(--eventReaction);
 	pointer-events: none;
 }
 

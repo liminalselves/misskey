@@ -114,6 +114,7 @@ export const meta = {
 					chatRoomSuspended: { optional: true, ...notificationRecieveConfig },
 					chatRoomUnsuspended: { optional: true, ...notificationRecieveConfig },
 					chatRoomMention: { optional: true, ...notificationRecieveConfig },
+					chatRoomReaction: { optional: true, ...notificationRecieveConfig },
 					achievementEarned: { optional: true, ...notificationRecieveConfig },
 					app: { optional: true, ...notificationRecieveConfig },
 					test: { optional: true, ...notificationRecieveConfig },

@@ -109,5 +109,20 @@ describe('native-push-bridge-content (chat)', () => {
 		expect(mention.title).toBe('General');
 		expect(mention.body).toBe('Alice 在群组中提到了你');
 		expect(mention.openPath).toBe('/chat/room/room1');
+
+		const reaction = buildNativePushFromNotification({
+			id: 'n6',
+			createdAt: '2026-11-21T00:00:00.000Z',
+			type: 'chatRoomReaction',
+			userId: 'user1',
+			user,
+			chatRoomId: 'room1',
+			chatRoom: room,
+			messageId: 'm1',
+			reaction: '👍',
+		} as any, 'zh-CN');
+		expect(reaction.title).toBe('General');
+		expect(reaction.body).toBe('Alice 回应了你的消息');
+		expect(reaction.openPath).toBe('/chat/room/room1');
 	});
 });

@@ -3247,6 +3247,7 @@ _notification:
     chatRoomSuspended: "您已被暂时禁止发言"
     chatRoomUnsuspended: "您在群组中的禁言已解除"
     chatRoomMention: "在群组中提及了您"
+    chatRoomReaction: "在群组中回应了您的消息"
     agentReviewApproved: "智能体审核通过"
     agentReviewRejected: "智能体审核未通过"
     agentModelReportResolved: "智能体模型上报已处理"

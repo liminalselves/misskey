@@ -45,6 +45,7 @@ export const notificationTypes = [
 	'chatRoomSuspended',
 	'chatRoomUnsuspended',
 	'chatRoomMention',
+	'chatRoomReaction',
 	'achievementEarned',
 	'exportCompleted',
 	'login',

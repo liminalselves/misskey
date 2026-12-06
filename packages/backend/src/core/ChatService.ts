@@ -2255,6 +2255,8 @@ export class ChatService {
 				user: await this.userEntityService.pack(userId),
 				reaction,
 			});
+			// 通知消息作者（作者已退群则不通知；免打扰成员不通知）
+			void this.notifyRoomReaction(room.id, message.id, message.fromUserId, userId, reaction);
 		} else {
 			this.globalEventService.publishChatUserStream(message.fromUserId, message.toUserId!, 'react', {
 				messageId: message.id,
@@ -2264,6 +2266,33 @@ export class ChatService {
 				messageId: message.id,
 				reaction,
 			});
+		}
+	}
+
+	@bindThis
+	private async notifyRoomReaction(
+		roomId: MiChatRoom['id'],
+		messageId: MiChatMessage['id'],
+		authorId: MiUser['id'],
+		reactorId: MiUser['id'],
+		reaction: string,
+	): Promise<void> {
+		try {
+			const room = await this.chatRoomsRepository.findOneBy({ id: roomId });
+			if (room == null) return;
+			if (room.ownerId !== authorId) {
+				const membership = await this.chatRoomMembershipsRepository.findOneBy({ roomId, userId: authorId });
+				if (membership == null || membership.isMuted) return;
+			}
+			const blocked = await this.userBlockingService.checkBlocked(authorId, reactorId);
+			if (blocked) return;
+			this.notificationService.createNotification(authorId, 'chatRoomReaction', {
+				chatRoomId: roomId,
+				messageId,
+				reaction,
+			}, reactorId);
+		} catch (err) {
+			this.logger.warn(`Failed to dispatch room reaction notification: ${String(err)}`);
 		}
 	}
 

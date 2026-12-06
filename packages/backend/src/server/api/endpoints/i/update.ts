@@ -236,6 +236,7 @@ export const paramDef = {
 				chatRoomSuspended: notificationRecieveConfig,
 				chatRoomUnsuspended: notificationRecieveConfig,
 				chatRoomMention: notificationRecieveConfig,
+				chatRoomReaction: notificationRecieveConfig,
 				achievementEarned: notificationRecieveConfig,
 				app: notificationRecieveConfig,
 				test: notificationRecieveConfig,

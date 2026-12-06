@@ -3321,6 +3321,7 @@ _notification:
     chatRoomSuspended: "グループで一時的に利用停止になった"
     chatRoomUnsuspended: "グループの利用停止が解除された"
     chatRoomMention: "グループであなたにメンションしました"
+    chatRoomReaction: "グループであなたのメッセージにリアクションしました"
     agentReviewApproved: "エージェント審査通過"
     agentReviewRejected: "エージェント審査不通過"
     agentModelReportResolved: "エージェントモデル報告の対応完了"
