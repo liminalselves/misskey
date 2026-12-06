@@ -1025,6 +1025,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import MkSelect from '@/components/MkSelect.vue';
 import MkMediaList from '@/components/MkMediaList.vue';
+import { provideMediaGalleryScope } from '@/utility/media-gallery-scope.js';
 import MkAgentAuditFeedbackDialog from '@/components/MkAgentAuditFeedbackDialog.vue';
 import MkAgentModelFailureDialog from '@/components/MkAgentModelFailureDialog.vue';
 import FormSplit from '@/components/form/split.vue';
@@ -1334,6 +1335,9 @@ watch(showAliyaBanner, (visible) => {
 	}
 }, { immediate: true });
 // ---- Aliya Web 推荐 END ----
+
+// 时间线内各消息的图片合并进同一个灯箱，可左右切换前后图片
+provideMediaGalleryScope();
 
 const timelineEl = useTemplateRef('timelineEl');
 const formRef = useTemplateRef<InstanceType<typeof XForm>>('formRef');

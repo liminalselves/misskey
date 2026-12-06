@@ -356,6 +356,7 @@ import { ensureSignin } from '@/i.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
 import { prefer } from '@/preferences.js';
+import { provideMediaGalleryScope } from '@/utility/media-gallery-scope.js';
 import MkButton from '@/components/MkButton.vue';
 import { useRouter } from '@/router.js';
 import { useMutationObserver } from '@/composables/use-mutation-observer.js';
@@ -419,6 +420,9 @@ const bannerExpanded = computed({
 const connection = ref<Misskey.IChannelConnection<Misskey.Channels['chatUser']> | Misskey.IChannelConnection<Misskey.Channels['chatRoom']> | null>(null);
 const showIndicator = ref(false);
 const showScrollToBottom = ref(false);
+// 时间线内各消息的图片合并进同一个灯箱，可左右切换前后图片
+provideMediaGalleryScope();
+
 const timelineEl = useTemplateRef('timelineEl');
 const formRef = useTemplateRef('formRef');
 const membersComponentRef = useTemplateRef('membersComponentRef');
