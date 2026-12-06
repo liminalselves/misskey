@@ -174,9 +174,14 @@ async function fetchReactedUsers() {
 async function menu(ev: PointerEvent) {
 	let menuItems: MenuItem[] = [];
 
-	// who reacted is a hover tooltip on desktop; on touch the long-press menu lists them instead
-	if (!mock && isTouchContextmenu(ev)) {
-		menuItems.push(...reactionUsersMenuItems(i18n.ts.reactions, await fetchReactedUsers(), props.count, { noteId: props.noteId, reaction: props.reaction }), { type: 'divider' });
+	// who reacted: the right-click / long-press menu lists them (the full list is behind "view more").
+	// A failed fetch must not take the rest of the menu down with it.
+	if (!mock) {
+		try {
+			menuItems.push(...reactionUsersMenuItems(i18n.ts.reactions, await fetchReactedUsers(), props.count, { noteId: props.noteId, reaction: props.reaction }), { type: 'divider' });
+		} catch {
+			// fall through to the plain menu
+		}
 	}
 
 	if (isLocalCustomEmoji.value) {
