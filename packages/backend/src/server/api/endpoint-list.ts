@@ -231,6 +231,7 @@ export * as 'agents/proactive-schedules/set-status' from './endpoints/agents/pro
 export * as 'agents/proactive-schedules/delete' from './endpoints/agents/proactive-schedules/delete.js';
 export * as 'agents/proactive-schedules/import' from './endpoints/agents/proactive-schedules/import.js';
 export * as 'agents/models/success-rates' from './endpoints/agents/models/success-rates.js';
+export * as 'agents/models/usage-stats' from './endpoints/agents/models/usage-stats.js';
 export * as 'agents/models/free-quota' from './endpoints/agents/models/free-quota.js';
 export * as 'agents/model-announcements/unread' from './endpoints/agents/model-announcements/unread.js';
 export * as 'agents/model-announcements/read' from './endpoints/agents/model-announcements/read.js';
