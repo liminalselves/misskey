@@ -21,12 +21,24 @@ import type { MiMeta } from '@/models/Meta.js';
 import type { MiUser } from '@/models/User.js';
 import { AgentService } from '@/core/AgentService.js';
 import { AgentAchievementService } from '@/core/AgentAchievementService.js';
-import { isAgentUserModelId } from '@/core/AgentUserModelService.js';
+import { AGENT_USER_MODEL_ID_PREFIX, isAgentUserModelId } from '@/core/AgentUserModelService.js';
 import { getEffectiveLlmModels, isAgentLlmPeakTimeBeijing } from '@/misc/agent-llm-models.js';
 import { ApiError } from '@/server/api/error.js';
 
 /** Non-model credits must be excluded from model-call reports and cost totals. */
 export const nonModelUsageKinds: AgentModelUsageKind[] = ['checkin', 'admin_reward', 'admin_compensation', 'credit_migration'];
+
+/** Lightweight model success/count row returned by `aggregateModelSuccessAndUsage`. */
+export type ModelSuccessAndUsage = {
+	modelId: string;
+	total: number;
+	success: number;
+	failed: number;
+	aborted: number;
+};
+
+/** Max concurrent model-usage aggregation queries allowed per process (matches AgentModelReportService). */
+const MAX_CONCURRENT_AGGREGATION_QUERIES = 2;
 
 /**
  * 用户发起的付费调用在途上限。余额/免费额度预检是快照读、扣费在结算时才发生，
@@ -85,6 +97,9 @@ function ceilCostTo4Decimals(x: number): number {
 @Injectable()
 export class AgentModelUsageService {
 	private readonly logger = new Logger(AgentModelUsageService.name);
+	private queryRunning = 0;
+	private readonly queryWaiting: Array<() => void> = [];
+	private readonly inflight = new Map<string, Promise<unknown>>();
 
 	constructor(
 		@Inject(DI.agentModelUsageLogsRepository)
@@ -405,6 +420,22 @@ export class AgentModelUsageService {
 		return v == null ? 0 : Number(v) || 0;
 	}
 
+	/** 批量查询用户当日各模型已用免费次数（单次 Redis MGET，供列表端点展示） */
+	@bindThis
+	public async getFreeQuotaUsedBatch(userId: string, modelIds: readonly string[]): Promise<Map<string, number>> {
+		const out = new Map<string, number>();
+		const uniqueIds = [...new Set(modelIds.filter(id => id !== ''))];
+		if (uniqueIds.length === 0) return out;
+		const dateKey = this.beijingDateKey(new Date());
+		const keys = uniqueIds.map(id => this.freeQuotaKey(userId, id, dateKey));
+		const values = await this.redisClient.mget(...keys);
+		for (let i = 0; i < uniqueIds.length; i++) {
+			const v = values[i];
+			out.set(uniqueIds[i]!, v == null ? 0 : Number(v) || 0);
+		}
+		return out;
+	}
+
 	/** 判断用户某模型当日是否仍有剩余免费额度（供调用前余额预检查豁免） */
 	@bindThis
 	public async hasFreeQuotaRemaining(userId: string, modelId: string | null, instance: MiMeta): Promise<boolean> {
@@ -481,13 +512,116 @@ export class AgentModelUsageService {
 			.getCount();
 	}
 
+	/** Per-process concurrency gate so model-usage aggregations never exhaust the DB pool. */
+	private async runWithQueryGate<T>(fn: () => Promise<T>): Promise<T> {
+		if (this.queryRunning >= MAX_CONCURRENT_AGGREGATION_QUERIES) {
+			await new Promise<void>(resolve => this.queryWaiting.push(resolve));
+		} else {
+			this.queryRunning++;
+		}
+		try {
+			return await fn();
+		} finally {
+			const next = this.queryWaiting.shift();
+			if (next != null) next();
+			else this.queryRunning--;
+		}
+	}
+
+	/**
+	 * Coalesce concurrent identical cache misses in-process and cache the JSON result in Redis.
+	 * Falls back to `fn()` if Redis reads/writes or JSON parsing fail so transient cache issues
+	 * never break read endpoints.
+	 */
+	@bindThis
+	public async cachedJson<T>(key: string, ttlSeconds: number, fn: () => Promise<T>): Promise<T> {
+		const running = this.inflight.get(key);
+		if (running != null) return running as Promise<T>;
+		const task = (async () => {
+			try {
+				const hit = await this.redisClient.get(key);
+				if (hit != null) return JSON.parse(hit) as T;
+			} catch (err) {
+				this.logger.warn(`Failed to read cached model stats (${key}): ${err instanceof Error ? err.message : String(err)}`);
+			}
+			const value = await fn();
+			try {
+				await this.redisClient.set(key, JSON.stringify(value), 'EX', Math.max(1, Math.trunc(ttlSeconds)));
+			} catch (err) {
+				this.logger.warn(`Failed to write cached model stats (${key}): ${err instanceof Error ? err.message : String(err)}`);
+			}
+			return value;
+		})();
+		this.inflight.set(key, task);
+		try {
+			return await task;
+		} finally {
+			this.inflight.delete(key);
+		}
+	}
+
+	/**
+	 * Lightweight per-model call counts and status totals for hot endpoints (`success-rates`, `usage-stats`).
+	 * Intentionally omits `COUNT(DISTINCT "userId")` and `AVG("durationMs")` to avoid 2-3x scan overhead
+	 * and prevent Postgres from picking `(userId, requestedAt)` on site-wide windows over 3M+ rows.
+	 */
+	@bindThis
+	public async aggregateModelSuccessAndUsage(opts: {
+		since: Date;
+		until?: Date;
+		userId?: MiUser['id'];
+		includeByok?: boolean;
+	}): Promise<ModelSuccessAndUsage[]> {
+		const qb = this.agentModelUsageLogsRepository.createQueryBuilder('log')
+			.select('log.modelId', 'modelId')
+			.addSelect('COUNT(*)::int', 'total')
+			.addSelect('SUM(CASE WHEN log.status = \'success\' THEN 1 ELSE 0 END)::int', 'success')
+			.addSelect('SUM(CASE WHEN log.status = \'failed\' THEN 1 ELSE 0 END)::int', 'failed')
+			.addSelect('SUM(CASE WHEN log.status = \'aborted\' THEN 1 ELSE 0 END)::int', 'aborted')
+			.where('log.requestedAt >= :since', { since: opts.since })
+			.andWhere('log.usageKind NOT IN (:...nonModelKinds)', { nonModelKinds: nonModelUsageKinds })
+			.andWhere('log.modelId IS NOT NULL')
+			.groupBy('log.modelId');
+		if (opts.userId != null) {
+			qb.andWhere('log.userId = :uid', { uid: opts.userId });
+		}
+		if (opts.until != null) {
+			qb.andWhere('log.requestedAt < :until', { until: opts.until });
+		}
+		if (opts.includeByok === false) {
+			qb.andWhere('log.modelId NOT LIKE :byokPrefix', { byokPrefix: `${AGENT_USER_MODEL_ID_PREFIX}%` });
+		}
+		const rows = await this.runWithQueryGate(() => qb.getRawMany<{
+			modelId: string | null;
+			total: number;
+			success: number;
+			failed: number;
+			aborted: number;
+		}>());
+		return rows
+			.filter((r): r is { modelId: string; total: number; success: number; failed: number; aborted: number } => r.modelId != null)
+			.map(r => ({
+				modelId: String(r.modelId),
+				total: Number(r.total) || 0,
+				success: Number(r.success) || 0,
+				failed: Number(r.failed) || 0,
+				aborted: Number(r.aborted) || 0,
+			}));
+	}
+
 	/**
 	 * 按模型维度聚合时间窗内请求数，供模型成功率接口使用（报表统计见 AgentModelReportService）。
 	 * 未关联模型（modelId 为 NULL，旧版日志未解析默认模型）的记录聚合成一行（modelId=null），
 	 * 由调用方决定展示方式。
 	 */
 	@bindThis
-	public async aggregateByModel(opts: { userId?: MiUser['id']; since: Date; until?: Date }): Promise<Array<{
+	public async aggregateByModel(opts: {
+		userId?: MiUser['id'];
+		since: Date;
+		until?: Date;
+		includeDistinctUsers?: boolean;
+		includeDuration?: boolean;
+	}): Promise<Array<{
 		modelId: string | null;
 		total: number;
 		success: number;
@@ -510,8 +644,8 @@ export class AgentModelUsageService {
 			.addSelect('SUM(CASE WHEN log.usedFreeQuota = TRUE THEN 1 ELSE 0 END)::int', 'freeCalls')
 			.addSelect('SUM(CASE WHEN log.cost > 0 THEN 1 ELSE 0 END)::int', 'paidCalls')
 			.addSelect('COALESCE(SUM(CASE WHEN log.cost > 0 THEN log.cost ELSE 0 END), 0)', 'creditsCharged')
-			.addSelect('COUNT(DISTINCT log.userId)::int', 'uniqueUsers')
-			.addSelect('AVG(log.durationMs)', 'avgDurationMs')
+			.addSelect(opts.includeDistinctUsers !== false ? 'COUNT(DISTINCT log.userId)::int' : '0::int', 'uniqueUsers')
+			.addSelect(opts.includeDuration !== false ? 'AVG(log.durationMs)' : 'NULL::float8', 'avgDurationMs')
 			.where('log.requestedAt >= :since', { since: opts.since })
 			// 签到/管理员奖励/额度迁移等流水不属于模型调用（modelId 恒为 NULL），不计入模型统计；
 			// 与计费构成（billingBreakdown）同口径，否则这类流水会以“未关联模型”混入按模型表
@@ -523,7 +657,7 @@ export class AgentModelUsageService {
 		if (opts.until != null) {
 			qb.andWhere('log.requestedAt < :until', { until: opts.until });
 		}
-		const rows = await qb.getRawMany<{
+		const rows = await this.runWithQueryGate(() => qb.getRawMany<{
 			modelId: string | null;
 			total: number;
 			success: number;
@@ -535,7 +669,7 @@ export class AgentModelUsageService {
 			creditsCharged: string | number;
 			uniqueUsers: number;
 			avgDurationMs: string | number | null;
-		}>();
+		}>());
 		return rows.map(r => ({
 			modelId: r.modelId,
 			total: Number(r.total) || 0,

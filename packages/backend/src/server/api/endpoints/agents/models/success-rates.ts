@@ -56,20 +56,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.agentService.assertAgentsEnabled();
 
 			const windowMs = ps.windowMs ?? 60 * 60 * 1000;
-			const since = new Date(Date.now() - windowMs);
-			const rows = await this.agentModelUsageService.aggregateByModel({ since });
+			const nowMinuteMs = Math.floor(Date.now() / 60_000) * 60_000;
+			const quantizedWindowMs = Math.max(60_000, Math.round(windowMs / 60_000) * 60_000);
+			const since = new Date(nowMinuteMs - quantizedWindowMs);
+			const cacheKey = `agent:models:successRates:${quantizedWindowMs}:${nowMinuteMs}`;
+
+			const rates = await this.agentModelUsageService.cachedJson(
+				cacheKey,
+				60,
+				() => this.agentModelUsageService.aggregateModelSuccessAndUsage({ since }),
+			);
 
 			return {
 				windowMs,
-				rates: rows
-					.filter(r => r.modelId != null)
-					.map(r => ({
-						modelId: r.modelId as string,
-						total: r.total,
-						success: r.success,
-						failed: r.failed,
-						aborted: r.aborted,
-					})),
+				rates,
 			};
 		});
 	}

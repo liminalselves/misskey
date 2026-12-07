@@ -57,18 +57,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			const instance = await this.metaService.fetch(true);
 			const models = this.agentImageService.listAvailableImageModels(instance);
-			const out: {
-				id: string; name: string; description: string | null; provider: AgentImageProvider;
-				apiModelName: string | null; supportsReferenceImage: boolean; supportsSizeSelection: boolean;
-				supportsAdvancedParams: boolean; supportsArtistPreset: boolean; costPerCall: number;
-				freeQuotaUsed: number; freeQuotaTotal: number;
-				defaultParams: Record<string, unknown>; defaultArtistPresetId: string | null;
-			}[] = [];
-			for (const m of models) {
+			const quotaModelIds = models.filter(m => (m.dailyFreeQuota ?? 0) > 0).map(m => m.id);
+			const usedMap = await this.agentModelUsageService.getFreeQuotaUsedBatch(me.id, quotaModelIds);
+			return models.map(m => {
 				const provider = getAgentImageProviderDefinition(m.provider);
 				const total = m.dailyFreeQuota ?? 0;
-				const used = total > 0 ? await this.agentModelUsageService.getFreeQuotaUsed(me.id, m.id) : 0;
-				out.push({
+				const used = total > 0 ? (usedMap.get(m.id) ?? 0) : 0;
+				return {
 					id: m.id,
 					name: m.name,
 					description: m.description ?? null,
@@ -83,9 +78,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					freeQuotaTotal: total,
 					defaultParams: m.defaultParams ?? {},
 					defaultArtistPresetId: m.defaultArtistPresetId ?? null,
-				});
-			}
-			return out;
+				};
+			});
 		});
 	}
 }
