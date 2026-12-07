@@ -66,7 +66,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'c1d2e3f4-a5b6-7890-cdef-123456789abc' });
 			}
 
-			const characterRow = await this.agentCharactersRepository.findOneByOrFail({ id: session.characterId });
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(session);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, session);
 			if (!session.dialogueStyleId) {
 				const connection = await this.agentService.resolveModelConnectionForUser(await this.metaService.fetch(true), session.agentModelId ?? null, session.userId);
 				return {
@@ -77,12 +78,28 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					tokenMode: 'exact' as const,
 				};
 			}
-			const styleRow = await this.agentDialogueStylesRepository.findOneByOrFail({ id: session.dialogueStyleId });
+			const styleRow = await this.agentDialogueStylesRepository.findOneBy({ id: session.dialogueStyleId });
+			if (!styleRow) {
+				await this.agentService.reapDeadDialogueStyle(session.id, session.dialogueStyleId);
+				throw new ApiError({
+					message: 'This dialogue style is not available.',
+					code: 'STYLE_NOT_AVAILABLE',
+					id: '5c92b9cc-0499-4cb5-be3e-6bcd1728c413',
+				});
+			}
 
-			await this.agentService.assertCanUseDialogueStyle(me.id, styleRow, {
-				forNewSession: false,
-				sessionDialogueStyleId: session.dialogueStyleId,
-			});
+			try {
+				await this.agentService.assertCanUseDialogueStyle(me.id, styleRow, {
+					forNewSession: false,
+					sessionDialogueStyleId: session.dialogueStyleId,
+					sessionKind: session.sessionKind,
+				});
+			} catch (e) {
+				if (e instanceof ApiError && e.code === 'STYLE_NOT_AVAILABLE') {
+					await this.agentService.reapDeadDialogueStyle(session.id, session.dialogueStyleId);
+				}
+				throw e;
+			}
 
 			try {
 				this.agentService.assertSessionCharacterPolicy({
@@ -99,8 +116,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const instanceMeta = await this.metaService.fetch(true);
 			this.agentService.assertLlmConfigured(instanceMeta);
 
-			const usePublishedFace = session.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const style = this.agentService.effectiveStyleForSession(styleRow, session);
 
 			// 与发信路径、压缩区带使用同一 H，确保分割线位置与实际上下文窗口完全对齐

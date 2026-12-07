@@ -62,7 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const instance = await this.metaService.fetch(true);
 			// 与注入同源：社区会话走发布快照，测试会话跟随草稿
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const list = await this.agentStickerService.listForSession(instance, session, character);
 			return { siteEnabled: instance.agentStickerEnabled === true, ...list };
 		});

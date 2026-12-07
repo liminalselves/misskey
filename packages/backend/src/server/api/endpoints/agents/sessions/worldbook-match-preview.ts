@@ -75,7 +75,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: me.id,
 			});
 
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const entries = this.agentService.selectWorldbookEntriesForPrompt(character, ps.text, {
 				maxTotal: ps.maxItems ?? 12,
 			});

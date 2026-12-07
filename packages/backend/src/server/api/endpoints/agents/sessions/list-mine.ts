@@ -121,7 +121,37 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			) as { sessionId: string; content: string; role: 'user' | 'assistant' | 'system' }[];
 			const lastMap = new Map(lastRows.map(r => [r.sessionId, r]));
 
-			const avatarIds = [...new Set(chars.flatMap(c => [c.avatarFileId, this.agentService.characterPlazaDisplayFields(c as MiAgentCharacter).avatarFileId]).filter((id): id is string => id != null))];
+			const communityCharIdsMissingSnap = [...new Set(rows
+				.filter(r => r.sessionKind === 'community')
+				.map(r => charMap.get(r.characterId))
+				.filter((ch): ch is NonNullable<typeof ch> => ch != null && ch.publishedSnapshot == null)
+				.map(ch => ch.id))];
+			const fallbackSnapMap = new Map<string, Awaited<ReturnType<AgentService['resolvePublishedCharacterSnapshot']>>>();
+			if (communityCharIdsMissingSnap.length > 0) {
+				await Promise.all(communityCharIdsMissingSnap.map(async id => {
+					const ch = charMap.get(id);
+					if (ch) {
+						fallbackSnapMap.set(id, await this.agentService.resolvePublishedCharacterSnapshot(ch as MiAgentCharacter));
+					}
+				}));
+			}
+
+			const communityDisplayFor = (ch: NonNullable<ReturnType<typeof charMap.get>>) => {
+				if (ch.publishedSnapshot != null) {
+					return this.agentService.characterPlazaDisplayFields(ch as MiAgentCharacter);
+				}
+				const snap = fallbackSnapMap.get(ch.id);
+				if (snap) {
+					return { name: snap.name, summary: snap.summary, avatarFileId: snap.avatarFileId };
+				}
+				return { name: ch.name, summary: null, avatarFileId: null };
+			};
+
+			const avatarIds = [...new Set(rows.map(r => {
+				const ch = charMap.get(r.characterId);
+				if (!ch) return null;
+				return r.sessionKind === 'community' ? communityDisplayFor(ch).avatarFileId : ch.avatarFileId;
+			}).filter((id): id is string => id != null))];
 			const avatarPacked = avatarIds.length > 0
 				? await this.driveFileEntityService.packManyByIdsMap(avatarIds, {})
 				: new Map();
@@ -134,10 +164,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			return rows.map(r => {
 				const ch = charMap.get(r.characterId);
 				const last = lastMap.get(r.id);
-				const usePlaza = r.sessionKind === 'community' && ch != null && this.agentService.isListedOnPlazaCharacter(ch as MiAgentCharacter);
-				const d = ch && usePlaza
-					? this.agentService.characterPlazaDisplayFields(ch as MiAgentCharacter)
-					: { name: ch?.name ?? '', summary: ch?.summary ?? null, avatarFileId: ch?.avatarFileId ?? null };
+				const d = ch
+					? (r.sessionKind === 'community'
+						? communityDisplayFor(ch)
+						: { name: ch.name, summary: ch.summary, avatarFileId: ch.avatarFileId })
+					: { name: '', summary: null, avatarFileId: null };
 				const avatarFileId = d.avatarFileId;
 				return {
 					id: r.id,

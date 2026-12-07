@@ -189,12 +189,24 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw err;
 			}
 
+			let referenceImageFileIds: string[] | undefined;
+			if (character && session.sessionKind === 'community') {
+				const snap = await this.agentService.resolvePublishedCharacterSnapshot(character);
+				referenceImageFileIds = snap
+					? (snap.referenceImageFileIds !== undefined
+						? snap.referenceImageFileIds
+						: (Array.isArray(character.referenceImageFileIds) ? character.referenceImageFileIds : character.referenceImageFileId ? [character.referenceImageFileId] : []))
+					: [];
+			}
+
 			try {
 				const generated = await this.agentImageService.generateToDrive({
 					user: me,
 					sessionId: session.id,
 					characterId: session.characterId,
 					dialogueStyleId: session.dialogueStyleId,
+					referenceImageFileIds,
+					usePublishedSnapshot: session.sessionKind === 'community',
 					tag: placeholder.tag,
 					size: placeholder.size,
 					imageModelId: imageModel.id,

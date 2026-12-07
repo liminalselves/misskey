@@ -70,7 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				userId: me.id,
 			});
 
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const rules = this.agentService.normalizeRules(character.rules);
 			const activeRules = this.agentService.resolveActiveRules(rules, session.ruleOverrides);
 			// Only expose metadata, never the rule content.

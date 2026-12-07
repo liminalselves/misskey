@@ -44,6 +44,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			this.agentService.assertAgentsEnabled();
 			const session = await this.agentSessionsRepository.findOneBy({ id: ps.sessionId });
 			if (!session || session.userId !== me.id) throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'f81b385c-2cce-4e6e-9ca7-c21407ec2be5' });
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(session);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, session);
 			const result = await this.schedulesRepository.delete({ id: ps.scheduleId, sessionId: session.id });
 			if ((result.affected ?? 0) !== 1) throw new ApiError({ message: 'No such schedule.', code: 'NO_SUCH_SCHEDULE', id: 'c7737daa-9b15-4b39-bf1c-4a271a4b8cd4' });
 			return { ok: true };

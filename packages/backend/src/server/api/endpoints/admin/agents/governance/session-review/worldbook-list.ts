@@ -69,7 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: '4b0d7f53-3896-42de-9939-44f6bf74d069' });
 			}
 
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			return this.agentService.listWorldbookPublicMeta(character.worldbook);
 		});
 	}

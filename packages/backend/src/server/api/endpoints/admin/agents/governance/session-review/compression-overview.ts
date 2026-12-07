@@ -110,24 +110,33 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, _me) => {
 			this.agentService.assertAgentsEnabled();
 			const row = await loadSessionForReview(this.agentSessionsRepository, ps.sessionId);
+			const emptyOverview = {
+				historyBudgetTokens: 0,
+				t1Tokens: 0,
+				t2Tokens: 0,
+				t1Ratio: AgentCompressionMemoryService.DEFAULT_COMPRESSION_BAND_T1_RATIO,
+				t2Ratio: AgentCompressionMemoryService.DEFAULT_COMPRESSION_BAND_T2_RATIO,
+				messages: [],
+				stickies: [],
+				compressionSidecarFailedAt: null,
+				injectionPreview: null,
+			};
 			if (!row.dialogueStyleId) {
-				return {
-					historyBudgetTokens: 0,
-					t1Tokens: 0,
-					t2Tokens: 0,
-					t1Ratio: AgentCompressionMemoryService.DEFAULT_COMPRESSION_BAND_T1_RATIO,
-					t2Ratio: AgentCompressionMemoryService.DEFAULT_COMPRESSION_BAND_T2_RATIO,
-					messages: [],
-					stickies: [],
-					compressionSidecarFailedAt: null,
-					injectionPreview: null,
-				};
+				return emptyOverview;
 			}
-			const characterRow = await this.agentCharactersRepository.findOneByOrFail({ id: row.characterId });
-			const styleRow = await this.agentDialogueStylesRepository.findOneByOrFail({ id: row.dialogueStyleId });
-			const usePublished = row.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublished);
-			const style = this.agentService.effectiveStyleForSession(styleRow, row);
+			const characterRow = await this.agentCharactersRepository.findOneBy({ id: row.characterId });
+			const styleRow = await this.agentDialogueStylesRepository.findOneBy({ id: row.dialogueStyleId });
+			if (!characterRow || !styleRow) {
+				return emptyOverview;
+			}
+			let character: ReturnType<AgentService['effectiveCharacterForLlm']>;
+			let style: ReturnType<AgentService['effectiveStyleForSession']>;
+			try {
+				character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, row);
+				style = this.agentService.effectiveStyleForSession(styleRow, row);
+			} catch {
+				return emptyOverview;
+			}
 			const instanceMeta = await this.metaService.fetch(true);
 			const longMemProvider = this.agentCompressionMemoryService.resolveEffectiveProvider(
 				row.agentLongMemoryProvider,

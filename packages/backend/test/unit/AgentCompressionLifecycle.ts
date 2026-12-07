@@ -60,8 +60,8 @@ function harness(rows: CompressionScanRow[], stored: MiAgentSessionCompressionSt
 		formatMessageForLlmHistory: formatter.formatMessageForLlmHistory,
 		resolveEffectiveModelId: formatter.resolveEffectiveModelId.bind(formatter),
 		resolveModelApiNameForUser: async () => 'model', invokeChatCompletions: invoke, newId: () => 'generated',
-		assertAgentsEnabled: () => {}, assertAgentUserSessionChatAllowed: () => {}, assertSessionStylePolicy: () => {},
-		effectiveCharacterForLlm: () => ({}), effectiveStyleForSession: () => ({}),
+		assertAgentsEnabled: () => {}, loadCharacterForAgentSessionOrThrow: async () => ({}), assertAgentUserSessionChatAllowed: () => {}, assertCanUseDialogueStyle: async () => {}, assertSessionStylePolicy: () => {},
+		resolveEffectiveCharacterForSession: async () => ({}), effectiveCharacterForLlm: () => ({}), effectiveStyleForSession: () => ({}), reapDeadDialogueStyle: async () => {},
 	};
 	const tokens = new AgentTokenService();
 	const achievements = { grant: vi.fn(async (..._args: unknown[]) => {}) };
@@ -102,7 +102,7 @@ describe('Compression context state projection', () => {
 		vi.spyOn(h.tokens, 'computeMessageWeights').mockResolvedValue({
 			dMap: new Map([['m1', 110], ['m2', 90]]), tokensById: new Map(), estimatedById: new Map(), useExactD: false, exactFirstOutIndex: null,
 		});
-		const resource = { findOneByOrFail: async () => ({}) };
+		const resource = { findOneBy: async () => ({}), findOneByOrFail: async () => ({}) };
 		const Endpoint = kind === 'user' ? UserOverview : ReviewOverview;
 		const endpoint = new Endpoint({ findOneBy: async () => h.session } as never, resource as never, resource as never,
 			h.agent as never, { fetch: async () => h.instance } as never, h.service, h.tokens);

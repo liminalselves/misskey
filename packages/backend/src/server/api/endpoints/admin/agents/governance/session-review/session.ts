@@ -12,6 +12,7 @@ import { AgentService } from '@/core/AgentService.js';
 import { MetaService } from '@/core/MetaService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { normalizeCharacterStickerList } from '@/core/agent-sticker-utils.js';
 import type { MiAgentCharacter } from '@/models/AgentCharacter.js';
 import { loadSessionForReview } from './_utils.js';
 
@@ -61,26 +62,38 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const owner = await this.usersRepository.findOneBy({ id: row.userId });
 			const packedOwner = owner ? await this.userEntityService.pack(owner, me, { schema: 'UserLite' }) : null;
 			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(row);
-			const characterDisplay = row.sessionKind === 'community' && this.agentService.isListedOnPlazaCharacter(characterRow as MiAgentCharacter)
-				? this.agentService.characterPlazaDisplayFields(characterRow as MiAgentCharacter)
-				: { name: characterRow.name, avatarFileId: characterRow.avatarFileId };
+			const characterPublished = this.agentService.isListedOnPlazaCharacter(characterRow as MiAgentCharacter);
+			let characterDisplay: { name: string; avatarFileId: string | null };
+			let characterStickerRows: ReturnType<typeof normalizeCharacterStickerList>;
+			let characterRegexRules: ReturnType<AgentService['normalizeRegexRules']>;
+			if (row.sessionKind === 'community') {
+				const snap = await this.agentService.resolvePublishedCharacterSnapshot(characterRow as MiAgentCharacter);
+				if (snap) {
+					characterDisplay = { name: snap.name, avatarFileId: snap.avatarFileId };
+					characterStickerRows = snap.stickers;
+					characterRegexRules = snap.regexRules;
+				} else {
+					characterDisplay = { name: characterRow.name, avatarFileId: null };
+					characterStickerRows = [];
+					characterRegexRules = [];
+				}
+			} else {
+				characterDisplay = { name: characterRow.name, avatarFileId: characterRow.avatarFileId };
+				characterStickerRows = normalizeCharacterStickerList(characterRow.stickers);
+				characterRegexRules = this.agentService.normalizeRegexRules(characterRow.regexRules);
+			}
 			const characterAvatar = characterDisplay.avatarFileId
 				? await this.driveFileEntityService.pack(characterDisplay.avatarFileId, {})
 					.catch(() => null)
 				: null;
-			// 角色专属表情包：与用户侧同源（社区会话走发布快照，快照损坏退回草稿兜底）
-			let effectiveCharacter = characterRow as MiAgentCharacter;
-			if (row.sessionKind === 'community') {
-				try {
-					effectiveCharacter = this.agentService.effectiveCharacterForLlm(characterRow as MiAgentCharacter, true);
-				} catch {
-					// fall through：使用草稿 stickers 兜底
-				}
-			}
-			const characterStickers = await Promise.all(effectiveCharacter.stickers.map(async sticker => ({
+			const stickerFileIds = [...new Set(characterStickerRows.map(s => s.fileId))];
+			const stickerFileMap = stickerFileIds.length > 0
+				? await this.driveFileEntityService.packManyByIdsMap(stickerFileIds, { withDeleted: true })
+				: new Map();
+			const characterStickers = characterStickerRows.map(sticker => ({
 				key: sticker.key,
-				file: await this.driveFileEntityService.pack(sticker.fileId, { withDeleted: true }).catch(() => null),
-			})));
+				file: stickerFileMap.get(sticker.fileId) ?? null,
+			}));
 			return {
 				user: packedOwner,
 				id: row.id,
@@ -89,6 +102,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				dialogueStyleId: row.dialogueStyleId,
 				sessionKind: row.sessionKind,
 				characterName: characterDisplay.name,
+				characterPublished,
+				characterRegexRules,
 				characterAvatar,
 				characterStickers: characterStickers.filter(s => s.file != null),
 				lastMessageAt: row.lastMessageAt ? row.lastMessageAt.toISOString() : null,

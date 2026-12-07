@@ -46,7 +46,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (!archived) throw new ApiError({ message: 'No such historical version.', code: 'AGENT_NO_SUCH_VERSION', id: '6b1d5c2e-7c8a-4b6f-9e2d-1a2b3c4d5e6f' });
 					if (!this.agentService.applyCharacterSnapshot(row, archived.snapshot)) throw new ApiError({ message: 'Historical snapshot is invalid.', code: 'AGENT_PUBLISHED_UNAVAILABLE', id: '40c3e8d8-5b45-4b94-8d4d-71d4f5d0f3c1' });
 				} else {
-					if (row.publishedSnapshot == null) throw new ApiError({ message: 'No published snapshot to rollback to.', code: 'AGENT_NO_PUBLISHED_SNAPSHOT', id: '3a6f2a18-9fd4-4dc6-8e6f-3a9c96d63c89' });
+					if (row.publishedVersion == null || row.publishedSnapshot == null) throw new ApiError({ message: 'No published snapshot to rollback to.', code: 'AGENT_NO_PUBLISHED_SNAPSHOT', id: '3a6f2a18-9fd4-4dc6-8e6f-3a9c96d63c89' });
 					if (!this.agentService.restoreCharacterFromPublishedSnapshot(row)) throw new ApiError({ message: 'Published snapshot is invalid.', code: 'AGENT_PUBLISHED_UNAVAILABLE', id: '40c3e8d8-5b45-4b94-8d4d-71d4f5d0f3c1' });
 				}
 				row.updatedAt = new Date();

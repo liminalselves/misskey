@@ -5,7 +5,7 @@
 
 import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
-import type { AgentSessionsRepository } from '@/models/_.js';
+import type { AgentDialogueStylesRepository, AgentSessionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
@@ -13,6 +13,7 @@ import { AgentService } from '@/core/AgentService.js';
 import { MetaService } from '@/core/MetaService.js';
 import { AgentExternalAuditService } from '@/core/AgentExternalAuditService.js';
 import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
+import { normalizeCharacterStickerList } from '@/core/agent-sticker-utils.js';
 import type { MiAgentCharacter } from '@/models/AgentCharacter.js';
 
 export const meta = {
@@ -28,8 +29,11 @@ export const meta = {
 			name: { type: 'string' },
 			characterId: { type: 'string', format: 'misskey:id' },
 			dialogueStyleId: { type: 'string', format: 'misskey:id', nullable: true },
+			dialogueStyleUnavailable: { type: 'boolean', optional: true },
 			sessionKind: { type: 'string', enum: ['draft_test', 'community'] },
 			characterName: { type: 'string' },
+			characterPublished: { type: 'boolean', optional: true },
+			characterRegexRules: { type: 'array', optional: true, items: { type: 'object' } },
 			characterAvatar: { type: 'object', ref: 'DriveFile', nullable: true },
 			characterStickers: {
 				type: 'array',
@@ -88,6 +92,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.agentSessionsRepository)
 		private agentSessionsRepository: AgentSessionsRepository,
 
+		@Inject(DI.agentDialogueStylesRepository)
+		private agentDialogueStylesRepository: AgentDialogueStylesRepository,
+
 		private agentService: AgentService,
 		private driveFileEntityService: DriveFileEntityService,
 		private metaService: MetaService,
@@ -106,31 +113,60 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					}, { agentReplyPending: false });
 					if (healed.affected === 1) row.agentReplyPending = false;
 				}
+			let dialogueStyleUnavailable = false;
+			if (row.dialogueStyleId != null) {
+				const styleRow = await this.agentDialogueStylesRepository.findOneBy({ id: row.dialogueStyleId });
+				let styleUsable = styleRow != null;
+				if (styleRow) {
+					try {
+						await this.agentService.assertCanUseDialogueStyle(me.id, styleRow, {
+							forNewSession: false,
+							sessionDialogueStyleId: row.dialogueStyleId,
+							sessionKind: row.sessionKind,
+						});
+						this.agentService.assertSessionStylePolicy({ sessionKind: row.sessionKind, style: styleRow, userId: me.id });
+					} catch {
+						styleUsable = false;
+					}
+				}
+				if (!styleUsable) {
+					await this.agentService.reapDeadDialogueStyle(row.id, row.dialogueStyleId);
+					row.dialogueStyleId = null;
+					dialogueStyleUnavailable = true;
+				}
+			}
 			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(row);
-			const characterDisplay = row.sessionKind === 'community' && this.agentService.isListedOnPlazaCharacter(characterRow as MiAgentCharacter)
-				? this.agentService.characterPlazaDisplayFields(characterRow as MiAgentCharacter)
-				: { name: characterRow.name, avatarFileId: characterRow.avatarFileId };
+			const characterPublished = this.agentService.isListedOnPlazaCharacter(characterRow as MiAgentCharacter);
+			let characterDisplay: { name: string; avatarFileId: string | null };
+			let characterStickerRows: ReturnType<typeof normalizeCharacterStickerList>;
+			let characterRegexRules: ReturnType<AgentService['normalizeRegexRules']>;
+			if (row.sessionKind === 'community') {
+				const snap = await this.agentService.resolvePublishedCharacterSnapshot(characterRow as MiAgentCharacter);
+				if (snap) {
+					characterDisplay = { name: snap.name, avatarFileId: snap.avatarFileId };
+					characterStickerRows = snap.stickers;
+					characterRegexRules = snap.regexRules;
+				} else {
+					// 快照完全缺失时绝不泄漏未发布草稿的表情或正则，仅保留名称作为展示占位
+					characterDisplay = { name: characterRow.name, avatarFileId: null };
+					characterStickerRows = [];
+					characterRegexRules = [];
+				}
+			} else {
+				characterDisplay = { name: characterRow.name, avatarFileId: characterRow.avatarFileId };
+				characterStickerRows = normalizeCharacterStickerList(characterRow.stickers);
+				characterRegexRules = this.agentService.normalizeRegexRules(characterRow.regexRules);
+			}
 			const characterAvatar = characterDisplay.avatarFileId
 				? await this.driveFileEntityService.pack(characterDisplay.avatarFileId, {})
 					.catch(() => null)
 				: null;
-			// 角色专属表情包：与 LLM 视图同源（社区会话走发布快照，测试会话跟随草稿），
-			// 供聊天气泡渲染 [[agent_sticker key=...]] 与输入区选择器使用。
-			// 快照缺失/损坏时退回草稿数据，避免表情包数据问题阻断整个会话页。
-			let effectiveCharacter = characterRow as MiAgentCharacter;
-			if (row.sessionKind === 'community') {
-				try {
-					effectiveCharacter = this.agentService.effectiveCharacterForLlm(characterRow as MiAgentCharacter, true);
-				} catch {
-					// fall through：使用草稿 stickers 兜底
-				}
-			}
 			// 表情文件批量打包：一次 packManyByIdsMap 替代逐条 pack 的 N+1 查询
-			const stickerFileIds = [...new Set(effectiveCharacter.stickers.map(s => s.fileId))];
+			const stickerFileIds = [...new Set(characterStickerRows.map(s => s.fileId))];
 			const stickerFileMap = stickerFileIds.length > 0
 				? await this.driveFileEntityService.packManyByIdsMap(stickerFileIds, { withDeleted: true })
 				: new Map();
-			const characterStickers = effectiveCharacter.stickers.map(sticker => ({
+			const characterStickers = characterStickerRows.map(sticker => ({
 				key: sticker.key,
 				file: stickerFileMap.get(sticker.fileId) ?? null,
 			}));
@@ -139,8 +175,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: row.name,
 				characterId: row.characterId,
 				dialogueStyleId: row.dialogueStyleId,
+				dialogueStyleUnavailable,
 				sessionKind: row.sessionKind,
 				characterName: characterDisplay.name,
+				characterPublished,
+				characterRegexRules,
 				characterAvatar,
 				characterStickers: characterStickers.filter(s => s.file != null),
 				lastMessageAt: row.lastMessageAt ? row.lastMessageAt.toISOString() : null,

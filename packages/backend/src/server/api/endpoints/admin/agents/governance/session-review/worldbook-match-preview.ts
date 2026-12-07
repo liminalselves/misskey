@@ -70,7 +70,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: 'f3f96a54-3765-4943-9e2e-2975c4054d55' });
 			}
 
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const entries = this.agentService.selectWorldbookEntriesForPrompt(character, ps.text, {
 				maxTotal: ps.maxItems ?? 12,
 			});
