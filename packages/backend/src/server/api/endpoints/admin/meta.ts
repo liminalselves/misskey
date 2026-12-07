@@ -684,6 +684,10 @@ export const meta = {
 					},
 				},
 			},
+			agentReviewAutoAiEnabled: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
 			agentCheckinSettings: {
 				type: 'object',
 				optional: false, nullable: true,
@@ -1262,6 +1266,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					agentExternalAuditOtherRule: normalizeAgentExternalAuditOtherRule(instance.agentExternalAuditOtherRule),
 					agentExternalAuditDefaultOtherRule: { ...DEFAULT_AGENT_EXTERNAL_AUDIT_OTHER_RULE },
 					agentReviewTriggerRules: instance.agentReviewTriggerRules ?? [],
+					agentReviewAutoAiEnabled: instance.agentReviewAutoAiEnabled === true,
 				agentCheckinSettings: instance.agentCheckinSettings ?? null,
 				agentRedeemPurchaseUrl: instance.agentRedeemPurchaseUrl ?? null,
 				agentAliyaCharacterId: instance.agentAliyaCharacterId ?? null,

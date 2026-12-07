@@ -7,9 +7,11 @@ import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typ
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
 import type { MiDriveFile } from './DriveFile.js';
+import type { AgentReviewAiSuggestion } from './AgentReviewAiSuggestion.js';
 
 @Entity('agent_character')
 @Index('IDX_agent_character_published_updated', ['isPublished', 'updatedAt'])
+@Index('IDX_agent_character_reviewStatus_updatedAt_id', ['reviewStatus', 'updatedAt', 'id'])
 export class MiAgentCharacter {
 	@PrimaryColumn(id())
 	public id: string;
@@ -154,6 +156,13 @@ export class MiAgentCharacter {
 		default: '[]',
 	})
 	public stickers: MiAgentCharacterSticker[];
+
+	@Column('jsonb', {
+		nullable: true,
+		default: null,
+		comment: '待审条目 AI 初审建议',
+	})
+	public reviewAiSuggestion: AgentReviewAiSuggestion | null;
 }
 
 export type MiAgentCharacterSticker = {

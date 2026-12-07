@@ -70,7 +70,7 @@ export class MiAgentSession {
 	public plazaStatsDialogueStyleId: MiAgentDialogueStyle['id'] | null;
 
 	@ManyToOne(() => MiAgentDialogueStyle, {
-		onDelete: 'CASCADE',
+		onDelete: 'SET NULL',
 		nullable: true,
 	})
 	@JoinColumn()
