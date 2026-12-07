@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 
-					<MkFolder ref="versionsSection">
+					<MkFolder ref="versionsSection" @opened="onVersionsOpened" @closed="versionsOpened = false">
 						<template #icon><i class="ti ti-history"></i></template>
 						<template #label>版本管理</template>
 						<div class="_gaps">
@@ -72,6 +72,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div :class="$style.placeholderCard">
 								<div :class="$style.placeholderTitle">草稿与发布版差异</div>
 								<MkLoading v-if="diffLoading"/>
+								<div v-else-if="diffError" :class="$style.placeholderText">
+									差异加载失败。
+									<MkButton small rounded inline @click="loadVersionsAndDiff">重试</MkButton>
+								</div>
 								<div v-else-if="versionDiffFields.length === 0" :class="$style.placeholderText">当前草稿与发布版没有差异，或尚未发布过版本。</div>
 								<div v-else class="_gaps_s">
 									<div v-for="item in versionDiffFields" :key="item.key" :class="$style.versionCard">
@@ -81,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										</button>
 										<div v-if="expandedDiffKeys.includes(item.key)" :class="$style.diffLines">
 											<div
-												v-for="(line, idx) in computeDiffLines(item.publishedPreview, item.draftPreview)"
+												v-for="(line, idx) in computedDiffLinesByKey[item.key] ?? []"
 												:key="idx"
 												:class="[$style.diffLine, line.type === 'add' ? $style.diffAdd : line.type === 'del' ? $style.diffDel : $style.diffSame]"
 											>
@@ -97,6 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 							</div>
 							<MkLoading v-if="versionsLoading"/>
+							<div v-else-if="versionsError" :class="$style.placeholderText">
+								版本记录加载失败。
+								<MkButton small rounded inline @click="loadVersionsAndDiff">重试</MkButton>
+							</div>
 							<div v-else-if="versionItems.length" class="_gaps_s">
 								<div v-for="(item, idx) in versionItems" :key="`${item.version}-${item.isCurrentDraft ? 'draft' : item.isHistorical ? 'history' : 'published'}-${idx}`" :class="$style.versionCard">
 									<div :class="$style.versionHeader">
@@ -163,7 +171,7 @@ import MkLoading from '@/components/global/MkLoading.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { misskeyApi, formatApiError } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { useForm } from '@/composables/use-form.js';
@@ -175,9 +183,13 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
-const loading = ref(true);
+const loading = ref(false);
+const versionsOpened = ref(false);
+const versionsLoaded = ref(false);
 const versionsLoading = ref(false);
+const versionsError = ref(false);
 const diffLoading = ref(false);
+const diffError = ref(false);
 const basicSection = ref<InstanceType<typeof MkFolder> | null>(null);
 const versionsSection = ref<InstanceType<typeof MkFolder> | null>(null);
 const reviewStatus = ref<string>('draft');
@@ -216,18 +228,22 @@ const form = useForm({
 		body: state.body,
 		promptOpenSourced: state.promptOpenSourced,
 	});
-	// 保存后草稿版本号与差异已变化，刷新版本列表与 diff。
-	await Promise.all([loadVersions(), loadStyleDiff()]);
+	// 保存后草稿版本号与差异已变化，使版本缓存失效；若当前已展开版本区则立即刷新
+	versionsLoaded.value = false;
+	if (versionsOpened.value) {
+		await loadVersionsAndDiff();
+	}
 });
 
 async function load() {
 	loading.value = true;
+	versionsLoaded.value = false;
+	versionsError.value = false;
+	diffError.value = false;
+	versionItems.value = [];
+	versionDiffFields.value = [];
 	try {
-		const [rawRow] = await Promise.all([
-			misskeyApi('agents/styles/show', { styleId: props.styleId }),
-			loadVersions(),
-			loadStyleDiff(),
-		]);
+		const rawRow = await misskeyApi('agents/styles/show', { styleId: props.styleId });
 		const row = rawRow as any;
 		reviewStatus.value = row.reviewStatus ?? 'draft';
 		reviewRejectReason.value = row.reviewRejectReason ?? null;
@@ -242,6 +258,9 @@ async function load() {
 		};
 		Object.assign(form.state, next);
 		Object.assign(form.savedState, JSON.parse(JSON.stringify(next)));
+		if (versionsOpened.value) {
+			void loadVersionsAndDiff();
+		}
 	} catch {
 		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
 		router.push('/agents');
@@ -250,24 +269,38 @@ async function load() {
 	}
 }
 
-async function loadVersions() {
+let versionsSeq = 0;
+
+async function loadVersionsAndDiff() {
+	const seq = ++versionsSeq;
 	versionsLoading.value = true;
-	try {
-		const rows = await misskeyApi('agents/styles/versions', { styleId: props.styleId });
-		versionItems.value = Array.isArray(rows) ? rows : [];
-		return rows;
-	} finally {
-		versionsLoading.value = false;
+	diffLoading.value = true;
+	versionsError.value = false;
+	diffError.value = false;
+	const [versionsRes, diffRes] = await Promise.allSettled([
+		misskeyApi('agents/styles/versions', { styleId: props.styleId }),
+		misskeyApi('agents/styles/diff', { styleId: props.styleId }),
+	]);
+	if (seq !== versionsSeq) return;
+	if (versionsRes.status === 'fulfilled') {
+		versionItems.value = Array.isArray(versionsRes.value) ? versionsRes.value : [];
+	} else {
+		versionsError.value = true;
 	}
+	if (diffRes.status === 'fulfilled') {
+		versionDiffFields.value = Array.isArray(diffRes.value?.fields) ? diffRes.value.fields : [];
+	} else {
+		diffError.value = true;
+	}
+	versionsLoaded.value = versionsRes.status === 'fulfilled' && diffRes.status === 'fulfilled';
+	versionsLoading.value = false;
+	diffLoading.value = false;
 }
 
-async function loadStyleDiff() {
-	diffLoading.value = true;
-	try {
-		const row = await misskeyApi('agents/styles/diff', { styleId: props.styleId });
-		versionDiffFields.value = Array.isArray(row?.fields) ? row.fields : [];
-	} finally {
-		diffLoading.value = false;
+function onVersionsOpened() {
+	versionsOpened.value = true;
+	if (!versionsLoaded.value) {
+		void loadVersionsAndDiff();
 	}
 }
 
@@ -294,9 +327,21 @@ async function remove() {
 		text: i18n.ts._agents.deleteStyleConfirm,
 	});
 	if (canceled) return;
-	await misskeyApi('agents/styles/delete', { styleId: props.styleId });
-	os.toast(i18n.ts._agents.deleteDone);
-	router.push('/agents');
+	try {
+		await misskeyApi('agents/styles/delete', { styleId: props.styleId });
+		os.toast(i18n.ts._agents.deleteDone);
+		router.push('/agents');
+	} catch (err) {
+		const code = err && typeof err === 'object' ? (err as { code?: string }).code : undefined;
+		if (code === 'AGENT_STYLE_IN_USE') {
+			await os.alert({
+				type: 'warning',
+				text: '该对话风格已被现有会话使用，无法直接删除。如果不再希望继续提供，请先在「我的创作」中将其下架（下架后所有用户将立即无法继续使用该风格）。',
+			});
+			return;
+		}
+		await os.alert({ type: 'error', text: formatApiError(err) });
+	}
 }
 
 async function rollbackToPublished() {
@@ -310,6 +355,8 @@ async function rollbackToPublished() {
 		await misskeyApi('agents/styles/rollback', { styleId: props.styleId });
 		os.toast('已恢复为发布版本的草稿，重新上线需提交审核。');
 		await load();
+	} catch (err) {
+		await os.alert({ type: 'error', text: formatApiError(err) });
 	} finally {
 		rollbackPending.value = false;
 	}
@@ -328,6 +375,8 @@ async function rollbackToVersion(version: number, isCurrentPublished: boolean) {
 		await misskeyApi('agents/styles/rollback', { styleId: props.styleId, version });
 		os.toast(`已恢复为版本 v${version} 的草稿，重新上线需提交审核。`);
 		await load();
+	} catch (err) {
+		await os.alert({ type: 'error', text: formatApiError(err) });
 	} finally {
 		rollbackPending.value = false;
 	}
@@ -413,6 +462,14 @@ function computeDiffLines(publishedText: string, draftText: string): DiffLine[] 
 	while (j < m) { out.push({ type: 'add', text: bLines[j] }); j++; }
 	return out;
 }
+
+const computedDiffLinesByKey = computed<Record<string, DiffLine[]>>(() => {
+	const map: Record<string, DiffLine[]> = {};
+	for (const item of versionDiffFields.value) {
+		map[item.key] = computeDiffLines(item.publishedPreview, item.draftPreview);
+	}
+	return map;
+});
 </script>
 
 <style lang="scss" module>

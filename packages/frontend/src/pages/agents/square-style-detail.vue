@@ -7,8 +7,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader showBack narrowMergedRow>
 	<div class="_spacer" style="--MI_SPACER-w: 700px;">
 		<MkLoading v-if="loading"/>
-		<MkInfo v-else-if="styleRow == null">{{ i18n.ts.somethingHappened }}</MkInfo>
+		<MkResult v-else-if="loadError === 'unavailable'" type="notFound" text="该对话风格已下架或不存在">
+			<MkButton primary rounded @click="goPlaza"><i class="ti ti-layout-grid"></i> 返回广场</MkButton>
+		</MkResult>
+		<MkResult v-else-if="loadError === 'error' || styleRow == null" type="error" :text="loadErrorText ?? undefined">
+			<div class="_buttons" style="justify-content: center;">
+				<MkButton primary rounded @click="load()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
+				<MkButton rounded @click="goPlaza"><i class="ti ti-layout-grid"></i> 返回广场</MkButton>
+			</div>
+		</MkResult>
 		<div v-else class="_gaps_m">
+			<MkInfo v-if="styleRow.isPublished === false || styleRow.publishedVersion == null" warn>
+				该对话风格当前未上架广场，仅作者本人可见。
+			</MkInfo>
 			<div v-panel :class="$style.hero">
 				<div :class="$style.heroTop">
 					<div :class="$style.styleIconWrap">
@@ -105,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, ref, watch } from 'vue';
 import XSquarePlazaReviews from './square-plaza-reviews.vue';
 import type * as Misskey from 'misskey-js';
-import type { UserDetailed } from 'misskey-js/entities.js';
+import type { UserLite } from 'misskey-js/entities.js';
 import MkButton from '@/components/MkButton.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -134,6 +145,8 @@ type StylePlazaDetail = {
 	summary: string | null;
 	bodyChars: number;
 	publishedVersion?: number | null;
+	isPublished?: boolean;
+	user?: UserLite | null;
 	createdAt: string;
 	updatedAt: string;
 	rating: { average: number | null; count: number };
@@ -144,9 +157,11 @@ type StylePlazaDetail = {
 	openSourceBody?: string;
 };
 
-const loading = ref(true);
+const loading = ref(false);
+const loadError = ref<'unavailable' | 'error' | null>(null);
+const loadErrorText = ref<string | null>(null);
 const styleRow = ref<StylePlazaDetail | null>(null);
-const creator = ref<UserDetailed | null>(null);
+const creator = ref<UserLite | null>(null);
 const usableSubscribed = ref(false);
 
 const rowState = computed<'mine' | 'subscribed' | 'other'>(() => {
@@ -198,6 +213,8 @@ async function load(options: { silent?: boolean } = {}) {
 	const silent = options.silent === true && styleRow.value != null;
 	if (!silent) {
 		loading.value = true;
+		loadError.value = null;
+		loadErrorText.value = null;
 		styleRow.value = null;
 		creator.value = null;
 	}
@@ -211,15 +228,23 @@ async function load(options: { silent?: boolean } = {}) {
 		]);
 		if (seq !== loadSeq) return;
 		styleRow.value = row;
-		if (!silent || creator.value?.id !== row.userId) {
-			const u = await (misskeyApi('users/show', { userId: row.userId }) as Promise<UserDetailed>).catch(() => null);
+		if (row.user !== undefined) {
+			creator.value = row.user;
+		} else if (!silent || creator.value?.id !== row.userId) {
+			const u = await (misskeyApi('users/show', { userId: row.userId }) as Promise<UserLite>).catch(() => null);
 			if (seq !== loadSeq) return;
 			if (!silent || u != null) creator.value = u;
 		}
-	} catch {
+	} catch (err) {
 		if (seq !== loadSeq) return;
 		if (!silent) {
-			os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+			const code = err && typeof err === 'object' ? (err as { code?: string }).code : undefined;
+			if (code === 'NO_SUCH_STYLE') {
+				loadError.value = 'unavailable';
+			} else {
+				loadError.value = 'error';
+				loadErrorText.value = formatApiError(err);
+			}
 		}
 	} finally {
 		if (seq === loadSeq && !silent) {
@@ -229,7 +254,7 @@ async function load(options: { silent?: boolean } = {}) {
 }
 
 function goPlaza() {
-	router.push('/agents' as const);
+	router.push('/agents', { query: { view: 'square', sub: 'stylesPlaza' } });
 }
 
 function goEdit() {
