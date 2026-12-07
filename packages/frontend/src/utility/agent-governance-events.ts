@@ -8,8 +8,23 @@
  * 避免回到列表看到已处理条目仍在「待处理」里。
  */
 
+export type ReviewAiSuggestion = {
+	status: 'pending' | 'completed' | 'failed';
+	draftRevision: number;
+	recommendation: 'approve_suggested' | 'caution' | 'reject_suggested' | null;
+	riskLevel: 'low' | 'medium' | 'high' | null;
+	summary: string | null;
+	matchedRules: string[];
+	modelId: string | null;
+	modelName: string | null;
+	provider: string | null;
+	errorMessage: string | null;
+	reviewedAt: string | null;
+};
+
 export type GovernanceEvent =
 	| { type: 'reviewResolved'; kind: 'character' | 'style'; id: string; reviewStatus: string }
+	| { type: 'reviewAiUpdated'; kind: 'character' | 'style'; id: string; reviewAiSuggestion: ReviewAiSuggestion | null }
 	| { type: 'characterBanChanged'; id: string; banned: boolean }
 	| { type: 'sessionBanChanged'; id: string; banned: boolean };
 
