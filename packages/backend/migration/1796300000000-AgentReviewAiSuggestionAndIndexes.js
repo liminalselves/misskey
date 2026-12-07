@@ -47,7 +47,7 @@ export class AgentReviewAiSuggestionAndIndexes1796300000000 {
 				END LOOP;
 			END $$;
 		`);
-		await queryRunner.query(`ALTER TABLE "agent_session" ADD CONSTRAINT "FK_3ce6f23f223c6a307daab77c1c3" FOREIGN KEY ("dialogueStyleId") REFERENCES "agent_dialogue_style"("id") ON DELETE SET NULL ON UPDATE NO ACTION NOT VALID`);
+		await queryRunner.query(`ALTER TABLE "agent_session" ADD CONSTRAINT "FK_3ce6f23f223c6a307daab77c1c3" FOREIGN KEY ("dialogueStyleId") REFERENCES "agent_dialogue_style"("id") ON DELETE SET NULL ON UPDATE NO ACTION`);
 	}
 
 	/**
@@ -74,7 +74,7 @@ export class AgentReviewAiSuggestionAndIndexes1796300000000 {
 				END LOOP;
 			END $$;
 		`);
-		await queryRunner.query(`ALTER TABLE "agent_session" ADD CONSTRAINT "FK_3ce6f23f223c6a307daab77c1c3" FOREIGN KEY ("dialogueStyleId") REFERENCES "agent_dialogue_style"("id") ON DELETE CASCADE ON UPDATE NO ACTION NOT VALID`);
+		await queryRunner.query(`ALTER TABLE "agent_session" ADD CONSTRAINT "FK_3ce6f23f223c6a307daab77c1c3" FOREIGN KEY ("dialogueStyleId") REFERENCES "agent_dialogue_style"("id") ON DELETE CASCADE ON UPDATE NO ACTION`);
 
 		await queryRunner.query(`DROP INDEX IF EXISTS "IDX_agent_dialogue_style_reviewStatus_updatedAt_id"`);
 		await queryRunner.query(`DROP INDEX IF EXISTS "IDX_agent_character_reviewStatus_updatedAt_id"`);

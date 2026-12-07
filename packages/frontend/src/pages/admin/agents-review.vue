@@ -1466,7 +1466,7 @@ function syncQueueAiPoll() {
 				status: 'pending',
 				query: queueFilters.query.trim() || null,
 				userId: queueFilters.userId.trim() || null,
-				limit: Math.max(PAGE_SIZE, reviewRows.value.length) + 1,
+				limit: Math.min(200, Math.max(PAGE_SIZE, reviewRows.value.length) + 1),
 				untilId: null,
 			});
 			const latestSnapshot = JSON.stringify({
