@@ -87,22 +87,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<MkButton small rounded :disabled="reviewLoading" @click="loadReviewList(true)"><i class="ti ti-refresh"></i></MkButton>
 						</div>
-						<div v-if="activeView === 'queue'" :class="$style.aiControlBar">
-							<MkSwitch
-								:modelValue="Boolean(summary?.autoAiReviewEnabled)"
-								:disabled="autoAiUpdating || !iAmModerator || summary == null || (!summary.hasExternalAuditModels && !summary.autoAiReviewEnabled)"
-								@update:modelValue="toggleAutoAiReview"
-							>
-								<template #label>自动 AI 初审</template>
-								<template #caption>开启后，新提交的待审条目将自动调用外审模型生成简短审核建议，仅作参考，不会自动通过或拒绝</template>
-							</MkSwitch>
-							<MkInfo v-if="summary != null && !summary.hasExternalAuditModels" warn :class="$style.aiWarnHint">
-								<span>尚未配置外审模型，请先前往配置。</span>
-								<MkButton v-if="iAmAdmin" small rounded :class="$style.aiWarnBtn" @click="openExternalAuditSettings">
-									<i class="ti ti-settings"></i> 前往配置
-								</MkButton>
-							</MkInfo>
-						</div>
 						<MkLoading v-if="reviewLoading && reviewRows.length === 0"/>
 						<MkResult v-else-if="reviewPagination.error.value != null && reviewRows.length === 0" type="error" :text="formatApiError(reviewPagination.error.value)" :class="$style.listStatus">
 							<MkButton rounded @click="loadReviewList(true)">重试</MkButton>
@@ -590,7 +574,6 @@ import MkLoading from '@/components/global/MkLoading.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkSelect from '@/components/MkSelect.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
 import MkFilterBand from '@/components/MkFilterBand.vue';
 import MkUserAcctInline from '@/components/MkUserAcctInline.vue';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
@@ -604,7 +587,7 @@ import * as os from '@/os.js';
 import MkAgentQuickActionDialog from '@/components/MkAgentQuickActionDialog.vue';
 import { useGovernancePagination } from '@/composables/use-governance-pagination.js';
 import { prefer } from '@/preferences.js';
-import { iAmAdmin, iAmModerator, $i } from '@/i.js';
+import { iAmModerator, $i } from '@/i.js';
 import { useRouter } from '@/router.js';
 import { preferMobileNavigation } from '@/utility/prefer-mobile-navigation.js';
 import { onGovernanceEvent } from '@/utility/agent-governance-events.js';
@@ -1353,7 +1336,6 @@ function resetLibraryFilters() {
 	saveFilters();
 }
 
-const autoAiUpdating = ref(false);
 const aiReviewBusyKeys = reactive(new Set<string>());
 let queueAiPollTimer: number | null = null;
 let queueAiPollEpoch = 0;
@@ -1378,34 +1360,6 @@ function aiRecommendationLabel(rec: ReviewAiSuggestion['recommendation']): strin
 	if (rec === 'caution') return '建议复核';
 	if (rec === 'reject_suggested') return '建议拒绝';
 	return '暂无倾向';
-}
-
-function openExternalAuditSettings() {
-	router.pushByPath('/admin/agents-settings?view=externalAudit');
-}
-
-async function toggleAutoAiReview(enabled: boolean) {
-	if (autoAiUpdating.value || !iAmModerator) return;
-	if (enabled && summary.value != null && !summary.value.hasExternalAuditModels) {
-		os.alert({ type: 'warning', text: '尚未配置外审模型，请先前往配置。' });
-		return;
-	}
-	autoAiUpdating.value = true;
-	try {
-		const res = await api<{ ok?: boolean; autoAiReviewEnabled: boolean; hasExternalAuditModels?: boolean }>('admin/agents/governance/review/set-auto-ai', { enabled });
-		if (summary.value) {
-			summary.value = {
-				...summary.value,
-				autoAiReviewEnabled: res.autoAiReviewEnabled,
-				...(typeof res.hasExternalAuditModels === 'boolean' ? { hasExternalAuditModels: res.hasExternalAuditModels } : {}),
-			};
-		}
-		os.toast(res.autoAiReviewEnabled ? '已开启自动 AI 初审' : '已关闭自动 AI 初审');
-	} catch (err) {
-		os.alert({ type: 'error', text: formatApiError(err) });
-	} finally {
-		autoAiUpdating.value = false;
-	}
 }
 
 async function triggerItemAiReview(row: ReviewRow) {
@@ -2095,26 +2049,6 @@ onMounted(() => {
 .list {
 	display: grid;
 	gap: 8px;
-}
-.aiControlBar {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	margin-bottom: 12px;
-	padding: 12px 14px;
-	border-radius: 8px;
-	background: var(--MI_THEME-panel);
-	border: 1px solid var(--MI_THEME-divider);
-}
-.aiWarnHint {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-.aiWarnBtn {
-	margin-left: auto;
 }
 .aiSuggestionBox {
 	margin-top: 8px;

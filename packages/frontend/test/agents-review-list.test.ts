@@ -343,36 +343,23 @@ describe('Queue AI review controls, error state, and decoupled filters', () => {
 		expect(view.container.textContent).not.toContain('暂无待处理审核。');
 	});
 
-	test('disables auto AI review when no external audit models are configured and toggles via set-auto-ai when configured', async () => {
+	test('does not duplicate auto AI toggle in queue tab and disables manual AI review button when no external audit models are configured', async () => {
 		api.mockImplementation((ep) => {
 			if (ep === 'admin/agents/governance/summary') {
 				return Promise.resolve({ autoAiReviewEnabled: false, hasExternalAuditModels: false }) as never;
+			}
+			if (ep === 'admin/agents/governance/review/list') {
+				return Promise.resolve(sampleRows('queue', 1, 'char')) as never;
 			}
 			return Promise.resolve([]) as never;
 		});
 		const view = render(AgentsReview, { props: { view: 'queue' }, global });
 		await settle();
-		expect(view.container.textContent).toContain('尚未配置外审模型');
-		const checkbox = view.container.querySelector('input[type="checkbox"]') as HTMLInputElement;
-		expect(checkbox.disabled).toBe(true);
-
-		api.mockImplementation((ep: string) => {
-			if (ep === 'admin/agents/governance/summary') {
-				return Promise.resolve({ autoAiReviewEnabled: false, hasExternalAuditModels: true }) as never;
-			}
-			if (ep === 'admin/agents/governance/review/set-auto-ai') {
-				return Promise.resolve({ autoAiReviewEnabled: true, hasExternalAuditModels: true }) as never;
-			}
-			return Promise.resolve([]) as never;
-		});
-		cleanup();
-		const view2 = render(AgentsReview, { props: { view: 'queue' }, global });
-		await settle();
-		const checkbox2 = view2.container.querySelector('input[type="checkbox"]') as HTMLInputElement;
-		expect(checkbox2.disabled).toBe(false);
-		await fireEvent.click(checkbox2);
-		await settle();
-		expect(api).toHaveBeenCalledWith('admin/agents/governance/review/set-auto-ai', { enabled: true });
+		expect(view.container.textContent).not.toContain('自动 AI 初审');
+		const aiBtn = [...view.container.querySelectorAll('button')].find(b => b.textContent?.includes('AI 审查')) as HTMLButtonElement;
+		expect(aiBtn).toBeDefined();
+		expect(aiBtn.disabled).toBe(true);
+		expect(aiBtn.title).toBe('尚未配置外审模型');
 	});
 
 	test('triggers manual AI review per pending item without navigating away and updates card in place', async () => {
