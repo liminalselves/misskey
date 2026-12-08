@@ -11,6 +11,7 @@ export const meta = {
 	tags: ['admin', 'captcha'],
 
 	requireCredential: true,
+	secure: true,
 	requireAdmin: true,
 
 	// 実態はmetaの取得であるため

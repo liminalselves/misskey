@@ -177,6 +177,8 @@ export const hiddenNote = (note: misskey.entities.Note): misskey.entities.Note =
 		isHidden: true,
 	};
 	delete temp.visibleUserIds;
+	delete temp.mentions;
+	delete temp.tags;
 	delete temp.poll;
 	return temp;
 };

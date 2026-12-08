@@ -19,7 +19,7 @@ export const meta = {
 	tags: ['admin', 'agents'],
 	requireCredential: true,
 	secure: true,
-	requireModerator: true,
+	requireAdmin: true,
 	kind: 'write:admin',
 	limit: { duration: ms('1hour'), max: 60 },
 	res: { type: 'object', optional: false, nullable: false, additionalProperties: true },

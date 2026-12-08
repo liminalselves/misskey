@@ -31,6 +31,7 @@ function createHarness(user: Record<string, unknown>) {
 		{} as never,
 		{} as never,
 		{ issueToken } as never,
+		{ get: vi.fn(async () => null), set: vi.fn(async () => 'OK'), del: vi.fn(async () => 1) } as never,
 	);
 	const run = (pw: string) => service.signin({ body: { username: 'u', password: pw }, ip: '0.0.0.0', headers: {} } as never, reply as never) as Promise<{ error?: { id: string; info?: Record<string, unknown> }; }>;
 	return { run, signin, issueToken, reply };

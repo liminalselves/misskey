@@ -20,6 +20,7 @@ export const meta = {
 	tags: ['meta'],
 
 	requireCredential: true,
+	secure: true,
 	requireAdmin: true,
 	kind: 'read:admin:meta',
 

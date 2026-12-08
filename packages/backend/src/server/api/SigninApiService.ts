@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
+import * as Redis from 'ioredis';
 import { IsNull } from 'typeorm';
 import * as Misskey from 'misskey-js';
 import { DI } from '@/di-symbols.js';
@@ -32,6 +33,8 @@ import { RateLimiterService } from './RateLimiterService.js';
 import { SigninService } from './SigninService.js';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+
+const SIGNIN_CAPTCHA_PASSED_TTL_SECONDS = 300;
 
 @Injectable()
 export class SigninApiService {
@@ -64,6 +67,9 @@ export class SigninApiService {
 		private webAuthnService: WebAuthnService,
 		private captchaService: CaptchaService,
 		private suspendedDataExportService: SuspendedDataExportService,
+
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
 	) {
 		this.logger = this.loggerService.getLogger('Signin');
 	}
@@ -155,8 +161,20 @@ export class SigninApiService {
 			return;
 		}
 
-		const isInitialPasswordSubmission = token == null && body.credential == null;
-		if (isInitialPasswordSubmission && process.env.NODE_ENV !== 'test') {
+		const hasToken = typeof token === 'string' && token.length > 0;
+		const hasSecondFactor = hasToken || body.credential != null;
+		const captchaPassedKey = `signin:captchaPassed:${user.id}:${getIpHash(request.ip)}`;
+		let canSkipCaptcha = false;
+		if (hasSecondFactor && profile.twoFactorEnabled && process.env.NODE_ENV !== 'test') {
+			const storedStep = await this.redisClient.get(captchaPassedKey);
+			if (hasToken) {
+				canSkipCaptcha = storedStep === 'pw';
+			} else if (body.credential != null && securityKeysAvailable) {
+				canSkipCaptcha = storedStep === 'pw' || (storedStep === 'pwless' && profile.usePasswordLessLogin);
+			}
+		}
+
+		if (!canSkipCaptcha && process.env.NODE_ENV !== 'test') {
 			if (this.meta.enableHcaptcha && this.meta.hcaptchaSecretKey) {
 				await this.captchaService.verifyHcaptcha(this.meta.hcaptchaSecretKey, body['hcaptcha-response']).catch(err => {
 					throw new FastifyReplyError(400, err);
@@ -218,6 +236,9 @@ export class SigninApiService {
 
 		// 凭证全部通过后才分流：被冻结用户在此拿到冻结详情与导出令牌，未通过验证者得不到任何冻结信息
 		const finish = async () => {
+			if (profile.twoFactorEnabled && process.env.NODE_ENV !== 'test') {
+				await this.redisClient.del(captchaPassedKey);
+			}
 			if (isUserEffectivelySuspended(user)) {
 				return error(403, {
 					id: 'e03a5f46-d309-4865-9b69-56282d94e1eb',
@@ -282,6 +303,10 @@ export class SigninApiService {
 
 			const authRequest = await this.webAuthnService.initiateAuthentication(user.id);
 
+			if (process.env.NODE_ENV !== 'test') {
+				await this.redisClient.set(captchaPassedKey, same ? 'pw' : 'pwless', 'EX', SIGNIN_CAPTCHA_PASSED_TTL_SECONDS);
+			}
+
 			reply.code(200);
 			return {
 				finished: false,
@@ -294,6 +319,10 @@ export class SigninApiService {
 					id: '932c904e-9460-45b7-9ce6-7ed33be7eb2c',
 				});
 			} else {
+				if (process.env.NODE_ENV !== 'test') {
+					await this.redisClient.set(captchaPassedKey, 'pw', 'EX', SIGNIN_CAPTCHA_PASSED_TTL_SECONDS);
+				}
+
 				reply.code(200);
 				return {
 					finished: false,

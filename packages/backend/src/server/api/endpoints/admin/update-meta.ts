@@ -49,6 +49,7 @@ export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	secure: true,
 	requireAdmin: true,
 	kind: 'write:admin:meta',
 } as const;

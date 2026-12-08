@@ -14,7 +14,7 @@ vi.doMock('../../src/core/AgentService.js', () => ({ AgentService: class {} }));
 vi.doMock('../../src/core/MetaService.js', () => ({ MetaService: class {} }));
 vi.doMock('../../src/core/NotificationService.js', () => ({ NotificationService: class {} }));
 const { default: IssueBatch, meta } = await import('../../src/server/api/endpoints/admin/agents/credits/issue-batch.js');
-const { default: IssueReward } = await import('../../src/server/api/endpoints/admin/agents/credits/issue-reward.js');
+const { default: IssueReward, meta: rewardMeta } = await import('../../src/server/api/endpoints/admin/agents/credits/issue-reward.js');
 
 const moderator = { id: 'moderator1' };
 const reward = { kind: 'reward', userRef: 'user1', amount: 1.25 };
@@ -250,8 +250,11 @@ describe('Agent credit batch grants', () => {
 		expect(h.events).toEqual(['commit', 'notification']);
 	});
 
-	test('requires moderator write permission and bounds the batch rate', () => {
-		expect(meta).toMatchObject({ requireCredential: true, secure: true, requireModerator: true, kind: 'write:admin', limit: { max: 20 } });
+	test('requires admin write permission and bounds the batch rate', () => {
+		expect(meta).toMatchObject({ requireCredential: true, secure: true, requireAdmin: true, kind: 'write:admin', limit: { max: 20 } });
+		expect('requireModerator' in meta).toBe(false);
+		expect(rewardMeta).toMatchObject({ requireCredential: true, secure: true, requireAdmin: true, kind: 'write:admin', limit: { max: 60 } });
+		expect('requireModerator' in rewardMeta).toBe(false);
 	});
 
 	test('replays cached result when retrying with the same idempotencyKey and payload', async () => {
