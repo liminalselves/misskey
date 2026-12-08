@@ -14,7 +14,7 @@ vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(), formatApiError
 vi.mock('@/os.js', () => ({ alert: vi.fn(), toast: vi.fn(), confirm: vi.fn(), popup: vi.fn() }));
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ getCurrentFullPath: () => '/admin/agents-review?view=review', replaceByPath: vi.fn() }) }));
-vi.mock('@/i.js', () => ({ iAmModerator: true, $i: { id: 'moderator', username: 'moderator' } }));
+vi.mock('@/i.js', () => ({ iAmAdmin: true, iAmModerator: true, $i: { id: 'moderator', username: 'moderator' } }));
 vi.mock('@/utility/agent-governance-events.js', () => ({ onGovernanceEvent: () => () => {} }));
 vi.mock('@/utility/prefer-mobile-navigation.js', () => ({ preferMobileNavigation: () => false }));
 vi.mock('@/utility/copy-to-clipboard.js', () => ({ copyToClipboard: vi.fn() }));
@@ -24,6 +24,7 @@ vi.mock('@/components/MkButton.vue', () => ({ default: { template: '<button><slo
 vi.mock('@/components/MkInfo.vue', () => ({ default: { template: '<div><slot/></div>' } }));
 vi.mock('@/components/MkInput.vue', () => ({ default: { props: ['modelValue'], emits: ['update:modelValue'], template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"/>' } }));
 vi.mock('@/components/MkSelect.vue', () => ({ default: { render: () => null } }));
+vi.mock('@/components/MkSwitch.vue', () => ({ default: { props: ['modelValue', 'disabled'], emits: ['update:modelValue'], template: '<label><input type="checkbox" :checked="modelValue" :disabled="disabled" @change="$emit(\'update:modelValue\', !modelValue)"/><slot name="label"/><slot name="caption"/></label>' } }));
 vi.mock('@/components/MkFilterBand.vue', () => ({ default: { template: '<div><slot/></div>' } }));
 vi.mock('@/components/form/split.vue', () => ({ default: { template: '<div><slot/></div>' } }));
 vi.mock('@/components/MkDriveFileThumbnail.vue', () => ({ default: { render: () => null } }));
@@ -36,7 +37,7 @@ const global = {
 	stubs: {
 		PageWithHeader: {
 			props: ['tab', 'actions'], emits: ['update:tab'],
-			template: '<div><button data-overview @click="$emit(\'update:tab\', \'overview\')"/><button data-queue @click="$emit(\'update:tab\', \'queue\')"/><button data-sessions @click="$emit(\'update:tab\', \'sessions\')"/><button data-external @click="$emit(\'update:tab\', \'externalAudit\')"/><button data-review @click="$emit(\'update:tab\', \'review\')"/><button data-images @click="$emit(\'update:tab\', \'images\')"/><button data-logs @click="$emit(\'update:tab\', \'logs\')"/><button data-refresh @click="actions[0].handler()"/><slot/></div>',
+			template: '<div><button data-overview @click="$emit(\'update:tab\', \'overview\')"/><button data-queue @click="$emit(\'update:tab\', \'queue\')"/><button data-library @click="$emit(\'update:tab\', \'library\')"/><button data-sessions @click="$emit(\'update:tab\', \'sessions\')"/><button data-external @click="$emit(\'update:tab\', \'externalAudit\')"/><button data-review @click="$emit(\'update:tab\', \'review\')"/><button data-images @click="$emit(\'update:tab\', \'images\')"/><button data-logs @click="$emit(\'update:tab\', \'logs\')"/><button data-refresh @click="actions[0].handler()"/><slot/></div>',
 		},
 	},
 	components: { MkResult: { props: ['text'], template: '<div data-error>{{ text }}<slot/></div>' } },
@@ -327,5 +328,112 @@ describe('Governance tabs pagination errors, openFiltered, and quick-action stat
 		expect(api.mock.calls.filter(([ep]) => ep === 'admin/agents/governance/sessions/list')).toHaveLength(sessionCallsBeforeRevisit);
 		expect(view.container.textContent).toContain('target-session');
 		expect(view.container.textContent).toContain('已封禁');
+	});
+});
+
+describe('Queue AI review controls, error state, and decoupled filters', () => {
+	test('shows MkResult retry instead of empty state when queue initial request fails', async () => {
+		api.mockImplementation((ep) => {
+			if (ep === 'admin/agents/governance/review/list') return Promise.reject(new Error('queue-down')) as never;
+			return Promise.resolve(ep.endsWith('/summary') ? { autoAiReviewEnabled: false, hasExternalAuditModels: true } : []) as never;
+		});
+		const view = render(AgentsReview, { props: { view: 'queue' }, global });
+		await settle();
+		expect(view.container.querySelector('[data-error]')?.textContent).toContain('queue-down');
+		expect(view.container.textContent).not.toContain('暂无待处理审核。');
+	});
+
+	test('does not duplicate auto AI toggle in queue tab and disables manual AI review button when no external audit models are configured', async () => {
+		api.mockImplementation((ep) => {
+			if (ep === 'admin/agents/governance/summary') {
+				return Promise.resolve({ autoAiReviewEnabled: false, hasExternalAuditModels: false }) as never;
+			}
+			if (ep === 'admin/agents/governance/review/list') {
+				return Promise.resolve(sampleRows('queue', 1, 'char')) as never;
+			}
+			return Promise.resolve([]) as never;
+		});
+		const view = render(AgentsReview, { props: { view: 'queue' }, global });
+		await settle();
+		expect(view.container.textContent).not.toContain('自动 AI 初审');
+		const aiBtn = [...view.container.querySelectorAll('button')].find(b => b.textContent?.includes('AI 审查')) as HTMLButtonElement;
+		expect(aiBtn).toBeDefined();
+		expect(aiBtn.disabled).toBe(true);
+		expect(aiBtn.title).toBe('尚未配置外审模型');
+	});
+
+	test('triggers manual AI review per pending item without navigating away and updates card in place', async () => {
+		let resolveManual!: (val: unknown) => void;
+		api.mockImplementation((ep: string) => {
+			if (ep === 'admin/agents/governance/summary') {
+				return Promise.resolve({ autoAiReviewEnabled: false, hasExternalAuditModels: true }) as never;
+			}
+			if (ep === 'admin/agents/governance/review/list') {
+				return Promise.resolve(sampleRows('queue', 1, 'char')) as never;
+			}
+			if (ep === 'admin/agents/governance/review/ai-review') {
+				return new Promise(resolve => { resolveManual = resolve; }) as never;
+			}
+			return Promise.resolve([]) as never;
+		});
+		const view = render(AgentsReview, { props: { view: 'queue' }, global });
+		await settle();
+
+		const aiBtn = () => [...view.container.querySelectorAll('button')].find(b => b.textContent?.includes('AI 审查'));
+		const firstBtn = aiBtn()!;
+		expect(firstBtn).toBeDefined();
+		void fireEvent.click(firstBtn);
+		void fireEvent.click(firstBtn);
+		await settle();
+		expect(api.mock.calls.filter(([ep]) => (ep as string) === 'admin/agents/governance/review/ai-review')).toHaveLength(1);
+		expect(aiBtn()).toBeUndefined();
+		expect(view.container.textContent).toContain('AI 审查中…');
+
+		resolveManual({
+			reviewAiSuggestion: {
+				status: 'completed',
+				draftRevision: 2,
+				recommendation: 'approve_suggested',
+				riskLevel: 'low',
+				summary: '内容健康合规',
+				matchedRules: [],
+				modelId: 'm1',
+				modelName: 'AuditModel-A',
+				provider: 'openai',
+				errorMessage: null,
+				reviewedAt: '2026-12-08T00:00:00Z',
+			},
+		});
+		await settle();
+		expect(view.container.textContent).toContain('低风险');
+		expect(view.container.textContent).toContain('建议通过');
+		expect(view.container.textContent).toContain('内容健康合规');
+		expect(view.container.textContent).toContain('AuditModel-A');
+	});
+
+	test('openFiltered to queue preserves library filters', async () => {
+		localStorage.setItem('agents-review-filters', JSON.stringify({
+			library: { kind: 'style', status: 'rejected', query: 'saved-lib', userId: 'author1' },
+		}));
+		const listCalls: Array<Record<string, unknown>> = [];
+		api.mockImplementation((ep, params) => {
+			if (ep === 'admin/agents/governance/review/list') {
+				listCalls.push(params as Record<string, unknown>);
+				return Promise.resolve([]) as never;
+			}
+			return Promise.resolve(ep.endsWith('/summary') ? { pendingCharacters: 1 } : []) as never;
+		});
+		const view = render(AgentsReview, { props: { view: 'overview' }, global });
+		await settle();
+
+		const charCard = [...view.container.querySelectorAll('button')].find(b => b.textContent?.includes('待审角色'))!;
+		await fireEvent.click(charCard);
+		await settle();
+
+		expect(listCalls.at(-1)).toEqual(expect.objectContaining({ kind: 'character', status: 'pending' }));
+
+		await fireEvent.click(view.container.querySelector('[data-library]')!);
+		await settle();
+		expect(listCalls.at(-1)).toEqual(expect.objectContaining({ kind: 'style', status: 'rejected', query: 'saved-lib', userId: 'author1' }));
 	});
 });

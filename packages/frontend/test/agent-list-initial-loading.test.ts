@@ -63,11 +63,10 @@ async function finishRequest(endpoint: string, rows: unknown[]) {
 }
 
 describe('Agent list initial requests', () => {
-	test.each(['characters', 'styles'])('loads the creation %s list on mount and clears the spinner', async (sub) => {
+	test.each(['characters', 'styles'])('loads only the active creation %s list on mount and clears the spinner', async (sub) => {
 		const { container } = render(AgentsIndex, { props: { view: 'create', sub }, global });
-		expect(apiMock).toHaveBeenCalledTimes(2);
-		expect(apiMock).toHaveBeenCalledWith('agents/characters/list-mine', { limit: 31 });
-		expect(apiMock).toHaveBeenCalledWith('agents/styles/list-mine', { limit: 31 });
+		expect(apiMock).toHaveBeenCalledTimes(1);
+		expect(apiMock).toHaveBeenCalledWith(`agents/${sub}/list-mine`, { limit: 31 });
 		await nextTick();
 		expect(container.querySelector('[data-loading]')).not.toBeNull();
 		await finishRequest(`agents/${sub}/list-mine`, [{
@@ -75,7 +74,12 @@ describe('Agent list initial requests', () => {
 		}]);
 		expect(container.querySelector('[data-loading]')).toBeNull();
 		expect(container.textContent).toContain('Loaded entry');
-		await finishRequest(`agents/${sub === 'characters' ? 'styles' : 'characters'}/list-mine`, []);
+	});
+
+	test('does not eagerly load creation lists when mounting on non-create tabs', async () => {
+		render(AgentsIndex, { props: { view: 'square', sub: 'characters' }, global });
+		await nextTick();
+		expect(apiMock).not.toHaveBeenCalled();
 	});
 
 	test('loads the chat session list on mount and clears the spinner', async () => {
@@ -134,7 +138,5 @@ describe('Agent list load failures keep a retry entry', () => {
 			id: 'entry1', name: 'Recovered entry', createdAt: '2026-10-18T00:00:00Z', updatedAt: '2026-10-18T00:00:00Z', user: {},
 		}]);
 		expect(container.textContent).toContain('Recovered entry');
-		// styles 列表请求仍在 pending，收尾避免悬挂 promise
-		await finishRequest('agents/styles/list-mine', []);
 	});
 });

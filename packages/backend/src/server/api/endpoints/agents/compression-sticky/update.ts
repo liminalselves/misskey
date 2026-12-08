@@ -53,6 +53,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!s || s.userId !== me.id) {
 				throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'c3c3c3c3-d4d4-d4d4-d4d4-333333333333' });
 			}
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(s);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, s);
 			const row = await this.agentCompressionMemoryService.updateStickyText(
 				ps.stickyId,
 				ps.sessionId,

@@ -145,7 +145,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (!style) {
 						throw new ApiError({ message: 'No such style.', code: 'NO_SUCH_STYLE', id: 'b4c5d6e7-f8a9-0123-4567-890123456789' });
 					}
-					await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true });
+					await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true, sessionKind: row.sessionKind });
 					this.agentService.assertSessionStylePolicy({ sessionKind: row.sessionKind, style, userId: me.id });
 				}, styleUnavailableCodes);
 				if (row.dialogueStyleId != null && row.plazaStatsDialogueStyleId == null) {
@@ -158,7 +158,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (!style) {
 						throw new ApiError({ message: 'No such plaza statistics style.', code: 'NO_SUCH_PLAZA_STATS_STYLE', id: '6ee792d0-b5c6-4a2a-a112-2b8345c53e17' });
 					}
-					await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true });
+					await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true, sessionKind: row.sessionKind });
 					this.agentService.assertSessionStylePolicy({ sessionKind: row.sessionKind, style, userId: me.id });
 				}, styleUnavailableCodes);
 			}

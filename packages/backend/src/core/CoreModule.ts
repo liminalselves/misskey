@@ -88,6 +88,7 @@ import { AgentVisionService } from './AgentVisionService.js';
 import { AgentKnowledgeService } from './AgentKnowledgeService.js';
 import { AgentStickerService } from './AgentStickerService.js';
 import { AgentExternalAuditService } from './AgentExternalAuditService.js';
+import { AgentLibraryAiReviewService } from './AgentLibraryAiReviewService.js';
 import { AgentCompressionMemoryService } from './AgentCompressionMemoryService.js';
 import { AgentTokenService } from './AgentTokenService.js';
 import { AgentPlazaReviewService } from './AgentPlazaReviewService.js';
@@ -261,6 +262,7 @@ const $AgentVisionService: Provider = { provide: 'AgentVisionService', useExisti
 const $AgentKnowledgeService: Provider = { provide: 'AgentKnowledgeService', useExisting: AgentKnowledgeService };
 const $AgentStickerService: Provider = { provide: 'AgentStickerService', useExisting: AgentStickerService };
 const $AgentExternalAuditService: Provider = { provide: 'AgentExternalAuditService', useExisting: AgentExternalAuditService };
+const $AgentLibraryAiReviewService: Provider = { provide: 'AgentLibraryAiReviewService', useExisting: AgentLibraryAiReviewService };
 const $AgentPlazaReviewService: Provider = { provide: 'AgentPlazaReviewService', useExisting: AgentPlazaReviewService };
 const $AgentModelUsageService: Provider = { provide: 'AgentModelUsageService', useExisting: AgentModelUsageService };
 const $AgentModelReportService: Provider = { provide: 'AgentModelReportService', useExisting: AgentModelReportService };
@@ -437,6 +439,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentKnowledgeService,
 		AgentStickerService,
 		AgentExternalAuditService,
+		AgentLibraryAiReviewService,
 		AgentCompressionMemoryService,
 		AgentTokenService,
 		AgentPlazaReviewService,
@@ -609,6 +612,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentKnowledgeService,
 		$AgentStickerService,
 		$AgentExternalAuditService,
+		$AgentLibraryAiReviewService,
 		$AgentPlazaReviewService,
 		$AgentModelUsageService,
 		$AgentModelReportService,
@@ -783,6 +787,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		AgentKnowledgeService,
 		AgentStickerService,
 		AgentExternalAuditService,
+		AgentLibraryAiReviewService,
 		AgentCompressionMemoryService,
 		AgentTokenService,
 		AgentPlazaReviewService,
@@ -950,6 +955,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$AgentService,
 		$AgentImageService,
 		$AgentExternalAuditService,
+		$AgentLibraryAiReviewService,
 		$AgentPlazaReviewService,
 		$AgentModelUsageService,
 		$AgentModelReportService,

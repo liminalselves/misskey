@@ -35,20 +35,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</section>
 
 				<template v-else-if="activeView === 'queue' || activeView === 'library'">
-					<MkFilterBand :activeCount="reviewFilterActiveCount" :loading="reviewLoading" @reset="resetReviewFilters">
+					<MkFilterBand
+						v-if="activeView === 'queue'"
+						key="queue"
+						:activeCount="queueFilterActiveCount"
+						:loading="reviewLoading"
+						@reset="resetQueueFilters"
+					>
 						<FormSplit :minWidth="190">
-							<MkSelect v-model="reviewFilters.kind" :items="kindItems">
+							<MkSelect v-model="queueFilters.kind" :items="kindItems">
 								<template #label>类型</template>
 							</MkSelect>
-							<MkSelect v-if="activeView === 'library'" v-model="reviewFilters.status" :items="reviewStatusItems">
+							<MkInput v-model="queueFilters.query" type="text">
+								<template #label>关键词</template>
+							</MkInput>
+							<MkInput v-model="queueFilters.userId" type="text">
+								<template #label>作者用户名 / acct</template>
+							</MkInput>
+						</FormSplit>
+					</MkFilterBand>
+					<MkFilterBand
+						v-else
+						key="library"
+						:activeCount="libraryFilterActiveCount"
+						:loading="reviewLoading"
+						@reset="resetLibraryFilters"
+					>
+						<FormSplit :minWidth="190">
+							<MkSelect v-model="libraryFilters.kind" :items="kindItems">
+								<template #label>类型</template>
+							</MkSelect>
+							<MkSelect v-model="libraryFilters.status" :items="reviewStatusItems">
 								<template #label>状态</template>
 							</MkSelect>
 						</FormSplit>
 						<FormSplit :minWidth="240">
-							<MkInput v-model="reviewFilters.query" type="text">
+							<MkInput v-model="libraryFilters.query" type="text">
 								<template #label>关键词</template>
 							</MkInput>
-							<MkInput v-model="reviewFilters.userId" type="text">
+							<MkInput v-model="libraryFilters.userId" type="text">
 								<template #label>作者用户名 / acct</template>
 							</MkInput>
 						</FormSplit>
@@ -63,9 +88,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton small rounded :disabled="reviewLoading" @click="loadReviewList(true)"><i class="ti ti-refresh"></i></MkButton>
 						</div>
 						<MkLoading v-if="reviewLoading && reviewRows.length === 0"/>
+						<MkResult v-else-if="reviewPagination.error.value != null && reviewRows.length === 0" type="error" :text="formatApiError(reviewPagination.error.value)" :class="$style.listStatus">
+							<MkButton rounded @click="loadReviewList(true)">重试</MkButton>
+						</MkResult>
 						<MkInfo v-else-if="reviewRows.length === 0">{{ activeView === 'queue' ? '暂无待处理审核。' : '没有匹配的内容。' }}</MkInfo>
 						<div v-else :class="$style.list">
-							<button v-for="row in reviewRows" :key="row.kind + row.id" type="button" class="_button" :class="$style.reviewRow" @click="openLibraryReview(row)">
+							<article
+								v-for="row in reviewRows"
+								:key="row.kind + row.id"
+								role="button"
+								tabindex="0"
+								:class="$style.reviewRow"
+								@click="openLibraryReview(row)"
+								@keydown.enter.self="openLibraryReview(row)"
+								@keydown.space.self.prevent="openLibraryReview(row)"
+							>
 								<div :class="$style.rowHead">
 									<b>{{ row.name }}</b>
 									<span :class="$style.rowBadges">
@@ -78,13 +115,60 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<p>{{ row.summary || '—' }}</p>
 								<div :class="$style.badges">
 									<span>{{ row.publishedVersion == null ? '首次提交' : `V${row.publishedVersion} 更新` }}</span>
+									<span v-if="row.kind === 'character' && (row.stickerCount ?? 0) > 0">表情包 {{ row.stickerCount }}</span>
 									<span v-for="tag in row.riskTags" :key="tag">{{ tag }}</span>
+								</div>
+								<div v-if="activeView === 'queue' && row.reviewStatus === 'pending'" :class="$style.aiSuggestionBox">
+									<template v-if="isAiReviewBusy(row) || row.reviewAiSuggestion?.status === 'pending'">
+										<span :class="$style.aiPendingChip"><i class="ti ti-loader-2"></i> AI 审查中…</span>
+									</template>
+									<template v-else-if="row.reviewAiSuggestion?.status === 'completed'">
+										<div :class="$style.aiCompletedHead">
+											<!-- 生产构建的 UnwindCssModuleClassName 插件会移除运行时 __cssModules，$style 仅剩静态点访问可用（禁止 $style[动态键]） -->
+											<span :class="row.reviewAiSuggestion.riskLevel === 'high' ? $style.aiRiskHigh : row.reviewAiSuggestion.riskLevel === 'medium' ? $style.aiRiskMedium : $style.aiRiskLow">
+												{{ aiRiskLevelLabel(row.reviewAiSuggestion.riskLevel) }}
+											</span>
+											<span :class="$style.aiRecChip">{{ aiRecommendationLabel(row.reviewAiSuggestion.recommendation) }}</span>
+											<span v-if="row.reviewAiSuggestion.modelName" :class="$style.aiModelTag">{{ row.reviewAiSuggestion.modelName }}</span>
+										</div>
+										<div v-if="row.reviewAiSuggestion.summary" :class="$style.aiSummaryText">{{ row.reviewAiSuggestion.summary }}</div>
+									</template>
+									<template v-else-if="row.reviewAiSuggestion?.status === 'failed'">
+										<div :class="$style.aiActionRow">
+											<span :class="$style.aiErrorChip">AI 审查失败：{{ row.reviewAiSuggestion.errorMessage || '未知错误' }}</span>
+											<MkButton
+												v-if="iAmModerator"
+												small
+												rounded
+												:disabled="isAiReviewBusy(row) || (summary != null && !summary.hasExternalAuditModels)"
+												:title="summary != null && !summary.hasExternalAuditModels ? '尚未配置外审模型' : undefined"
+												@click.stop="triggerItemAiReview(row)"
+											>
+												<i class="ti ti-refresh"></i> 重试 AI 审查
+											</MkButton>
+										</div>
+									</template>
+									<template v-else>
+										<div :class="$style.aiActionRow">
+											<span :class="$style.aiEmptyHint">尚未生成 AI 建议</span>
+											<MkButton
+												v-if="iAmModerator"
+												small
+												rounded
+												:disabled="isAiReviewBusy(row) || (summary != null && !summary.hasExternalAuditModels)"
+												:title="summary != null && !summary.hasExternalAuditModels ? '尚未配置外审模型' : undefined"
+												@click.stop="triggerItemAiReview(row)"
+											>
+												<i class="ti ti-sparkles"></i> AI 审查
+											</MkButton>
+										</div>
+									</template>
 								</div>
 								<div :class="$style.rowMeta">
 									<MkUserAcctInline :user="row.user" :fallback="row.userId"/>
 									<span :class="$style.metaItem"><i class="ti ti-clock"></i><time>{{ formatTime(row.updatedAt) }}</time></span>
 								</div>
-							</button>
+							</article>
 						</div>
 						<div v-if="reviewRows.length > 0 && reviewHasMore" :class="$style.loadMore">
 							<MkButton v-appear="prefer.s.enableInfiniteScroll && !reviewLoading && !reviewPagination.error.value ? loadMoreReviews : null" small rounded :disabled="reviewLoading" @click="loadMoreReviews"><i class="ti ti-chevron-down"></i> {{ reviewLoading ? '载入中…' : '继续载入' }}</MkButton>
@@ -507,6 +591,7 @@ import { iAmModerator, $i } from '@/i.js';
 import { useRouter } from '@/router.js';
 import { preferMobileNavigation } from '@/utility/prefer-mobile-navigation.js';
 import { onGovernanceEvent } from '@/utility/agent-governance-events.js';
+import type { ReviewAiSuggestion } from '@/utility/agent-governance-events.js';
 
 type ViewKey = 'overview' | 'queue' | 'library' | 'sessions' | 'externalAudit' | 'review' | 'images' | 'modelReports' | 'logs';
 type Kind = 'character' | 'style';
@@ -529,7 +614,9 @@ type ReviewRow = {
 	user: any | null;
 	avatar: any | null;
 	worldbookCount: number;
+	stickerCount?: number;
 	riskTags: string[];
+	reviewAiSuggestion?: ReviewAiSuggestion | null;
 };
 type SessionRow = { id: string; createdAt: string; updatedAt: string; userId: string; name: string; characterId: string; dialogueStyleId: string | null; sessionKind: 'draft_test' | 'community'; lastMessageAt: string | null; agentReplyPending: boolean; moderationBanned: boolean; characterName: string; user: any | null; messageCount: number | null };
 type TimelineMsg = { id: string; role: 'user' | 'assistant' | 'system'; content: string; createdAt: string };
@@ -540,7 +627,7 @@ type ImageRow = { id: string; createdAt: string; updatedAt: string; userId: stri
 type AgentLog = { id: string; createdAt: string; type: string; info: Record<string, unknown>; userId: string; user: any };
 type ModelReportRow = { id: string; createdAt: string; userId: string; user: any | null; modelKind: 'chat' | 'image'; modelId: string; modelName: string; reasonType: 'unavailable' | 'degraded' | 'slow' | 'errors' | 'other'; comment: string | null; resolvedAt: string | null; resolvedByUserId: string | null; resolutionMessage: string | null };
 
-type Summary = { pendingCharacters: number; pendingStyles: number; pendingTotal: number; bannedCharacters: number; bannedSessions: number; blockedExternalAudits: number; blockedImages: number; recentOperations: number; unresolvedModelReports?: number; pendingReviewSessions?: number };
+type Summary = { pendingCharacters: number; pendingStyles: number; pendingTotal: number; bannedCharacters: number; bannedSessions: number; blockedExternalAudits: number; blockedImages: number; recentOperations: number; unresolvedModelReports?: number; pendingReviewSessions?: number; autoAiReviewEnabled?: boolean; hasExternalAuditModels?: boolean; externalAuditModelCount?: number };
 
 const api = misskeyApi as unknown as <T>(endpoint: string, data?: Record<string, unknown>) => Promise<T>;
 const props = defineProps<{ view?: string }>();
@@ -560,16 +647,19 @@ const summaryLoading = ref(false);
 const summary = ref<Summary | null>(null);
 // 全部翻页 tab 统一页大小：控制单页查询与关联打包的成本
 const PAGE_SIZE = 30;
-// queue 固定按 pending 取数（见下方 fetcher），status 仅为 library 的筛选，默认「全部」
-const reviewFilters = reactive({ kind: 'all', status: 'all', query: '', userId: '' });
+// queue 与 library 的筛选条件彼此独立，避免概览页跳转到待处理时覆盖内容库筛选
+const queueFilters = reactive({ kind: 'all', query: '', userId: '' });
+const libraryFilters = reactive({ kind: 'all', status: 'all', query: '', userId: '' });
 
 // 审核列表分页
 const reviewPagination = useGovernancePagination<ReviewRow>(async (untilId) => {
+	const isQueue = activeView.value === 'queue';
+	const filters = isQueue ? queueFilters : libraryFilters;
 	const rows = await api<ReviewRow[]>('admin/agents/governance/review/list', {
-		kind: reviewFilters.kind,
-		status: activeView.value === 'queue' ? 'pending' : reviewFilters.status,
-		query: reviewFilters.query.trim() || null,
-		userId: reviewFilters.userId.trim() || null,
+		kind: filters.kind,
+		status: isQueue ? 'pending' : libraryFilters.status,
+		query: filters.query.trim() || null,
+		userId: filters.userId.trim() || null,
 		limit: PAGE_SIZE + 1,
 		untilId,
 	});
@@ -929,11 +1019,11 @@ const headerActions = computed(() => [{
 	handler: refreshCurrentView,
 }]);
 const summaryCards = computed(() => [
-	{ key: 'pending', label: '待处理审核', value: summary.value?.pendingTotal ?? '—', icon: 'ti ti-inbox', go: () => openFiltered('queue', () => { Object.assign(reviewFilters, { kind: 'all', status: 'all', query: '', userId: '' }); }) },
-	{ key: 'characters', label: '待审角色', value: summary.value?.pendingCharacters ?? '—', icon: 'ti ti-user', go: () => openFiltered('queue', () => { Object.assign(reviewFilters, { kind: 'character', status: 'all', query: '', userId: '' }); }) },
-	{ key: 'styles', label: '待审风格', value: summary.value?.pendingStyles ?? '—', icon: 'ti ti-palette', go: () => openFiltered('queue', () => { Object.assign(reviewFilters, { kind: 'style', status: 'all', query: '', userId: '' }); }) },
+	{ key: 'pending', label: '待处理审核', value: summary.value?.pendingTotal ?? '—', icon: 'ti ti-inbox', go: () => openFiltered('queue', () => { Object.assign(queueFilters, { kind: 'all', query: '', userId: '' }); }) },
+	{ key: 'characters', label: '待审角色', value: summary.value?.pendingCharacters ?? '—', icon: 'ti ti-user', go: () => openFiltered('queue', () => { Object.assign(queueFilters, { kind: 'character', query: '', userId: '' }); }) },
+	{ key: 'styles', label: '待审风格', value: summary.value?.pendingStyles ?? '—', icon: 'ti ti-palette', go: () => openFiltered('queue', () => { Object.assign(queueFilters, { kind: 'style', query: '', userId: '' }); }) },
 	{ key: 'reports', label: '未处理上报', value: summary.value?.unresolvedModelReports ?? '—', icon: 'ti ti-flag', go: () => openFiltered('modelReports', () => { Object.assign(modelReportFilters, { status: 'unresolved', modelKind: '', reasonType: '', userId: '', modelId: '', query: '' }); }) },
-	{ key: 'bannedCharacters', label: '封禁角色', value: summary.value?.bannedCharacters ?? '—', icon: 'ti ti-user-off', go: () => openFiltered('library', () => { Object.assign(reviewFilters, { kind: 'character', status: 'all', query: '', userId: '' }); }) },
+	{ key: 'bannedCharacters', label: '封禁角色', value: summary.value?.bannedCharacters ?? '—', icon: 'ti ti-user-off', go: () => openFiltered('library', () => { Object.assign(libraryFilters, { kind: 'character', status: 'all', query: '', userId: '' }); }) },
 	{ key: 'review', label: '待复审会话', value: summary.value?.pendingReviewSessions ?? '—', icon: 'ti ti-shield-exclamation', go: () => openFiltered('review', () => { reviewUserFilter.value = ''; }) },
 	{ key: 'external', label: '外审拦截', value: summary.value?.blockedExternalAudits ?? '—', icon: 'ti ti-shield-check', go: () => openFiltered('externalAudit', () => { Object.assign(externalFilters, { status: 'block', blockCode: '', userId: '', sessionId: '', modelId: '', query: '' }); }) },
 	{ key: 'images', label: '封禁图片', value: summary.value?.blockedImages ?? '—', icon: 'ti ti-photo-shield', go: () => openFiltered('images', () => { Object.assign(imageFilters, { userId: '', sessionId: '', messageId: '', imageModelId: '', status: '', blocked: 'true', query: '' }); }) },
@@ -945,7 +1035,8 @@ let skipFilterAutoApply = false;
 let forceReloadOnNextView: ViewKey | null = null;
 
 function cancelViewApplier(view: ViewKey) {
-	if (view === 'queue' || view === 'library') reviewApplier.cancel();
+	if (view === 'queue') queueApplier.cancel();
+	else if (view === 'library') libraryApplier.cancel();
 	else if (view === 'sessions') sessionsApplier.cancel();
 	else if (view === 'externalAudit') externalApplier.cancel();
 	else if (view === 'review') reviewUsersApplier.cancel();
@@ -1006,7 +1097,8 @@ const FILTER_STORAGE_KEY = 'agents-review-filters';
 function saveFilters() {
 	try {
 		localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
-			review: { kind: reviewFilters.kind, status: reviewFilters.status, query: reviewFilters.query, userId: reviewFilters.userId },
+			queue: { kind: queueFilters.kind, query: queueFilters.query, userId: queueFilters.userId },
+			library: { kind: libraryFilters.kind, status: libraryFilters.status, query: libraryFilters.query, userId: libraryFilters.userId },
 			session: { userId: sessionFilters.userId, sessionId: sessionFilters.sessionId },
 			message: { userId: messageFilters.userId, sessionId: messageFilters.sessionId, characterId: messageFilters.characterId, role: messageFilters.role, query: messageFilters.query },
 			external: { status: externalFilters.status, blockCode: externalFilters.blockCode, userId: externalFilters.userId, sessionId: externalFilters.sessionId, modelId: externalFilters.modelId, query: externalFilters.query },
@@ -1023,7 +1115,10 @@ function restoreFilters() {
 		const saved = localStorage.getItem(FILTER_STORAGE_KEY);
 		if (!saved) return;
 		const data = JSON.parse(saved);
-		if (data.review) Object.assign(reviewFilters, data.review);
+		if (data.queue) Object.assign(queueFilters, data.queue);
+		else if (data.review) Object.assign(queueFilters, { kind: data.review.kind ?? 'all', query: data.review.query ?? '', userId: data.review.userId ?? '' });
+		if (data.library) Object.assign(libraryFilters, data.library);
+		else if (data.review) Object.assign(libraryFilters, data.review);
 		if (data.session) Object.assign(sessionFilters, data.session);
 		if (data.message) Object.assign(messageFilters, data.message);
 		if (data.external) Object.assign(externalFilters, data.external);
@@ -1041,11 +1136,16 @@ function countActiveFilters(conditions: boolean[]): number {
 	return conditions.reduce((n, c) => n + (c ? 1 : 0), 0);
 }
 
-const reviewFilterActiveCount = computed(() => countActiveFilters([
-	reviewFilters.kind !== 'all',
-	activeView.value === 'library' && reviewFilters.status !== 'all',
-	reviewFilters.query.trim() !== '',
-	reviewFilters.userId.trim() !== '',
+const queueFilterActiveCount = computed(() => countActiveFilters([
+	queueFilters.kind !== 'all',
+	queueFilters.query.trim() !== '',
+	queueFilters.userId.trim() !== '',
+]));
+const libraryFilterActiveCount = computed(() => countActiveFilters([
+	libraryFilters.kind !== 'all',
+	libraryFilters.status !== 'all',
+	libraryFilters.query.trim() !== '',
+	libraryFilters.userId.trim() !== '',
 ]));
 const sessionFilterActiveCount = computed(() => countActiveFilters([
 	sessionFilters.userId.trim() !== '',
@@ -1129,7 +1229,8 @@ function createFilterApplier(apply: () => Promise<void>) {
 	return { trigger, cancel };
 }
 
-const reviewApplier = createFilterApplier(() => loadReviewList(true));
+const queueApplier = createFilterApplier(() => loadReviewList(true));
+const libraryApplier = createFilterApplier(() => loadReviewList(true));
 const sessionsApplier = createFilterApplier(() => loadSessions(true));
 const messagesApplier = createFilterApplier(() => searchMessages());
 const externalApplier = createFilterApplier(() => loadExternalAudits(true));
@@ -1141,7 +1242,14 @@ const logsApplier = createFilterApplier(() => loadLogs(true));
 // 消息检索保持「未检索不拉取」语义：重置仅清空条件与结果，不触发自动检索
 let skipMessageAutoApply = false;
 
-watch(reviewFilters, () => { saveFilters(); if (!skipFilterAutoApply) reviewApplier.trigger(); });
+watch(queueFilters, () => {
+	saveFilters();
+	if (!skipFilterAutoApply && activeView.value === 'queue') queueApplier.trigger();
+});
+watch(libraryFilters, () => {
+	saveFilters();
+	if (!skipFilterAutoApply && activeView.value === 'library') libraryApplier.trigger();
+});
 watch(sessionFilters, () => { saveFilters(); if (!skipFilterAutoApply) sessionsApplier.trigger(); });
 watch(messageFilters, () => {
 	saveFilters();
@@ -1207,7 +1315,7 @@ async function refreshCurrentView() {
 
 async function loadReviewList(reset: boolean) {
 	await reviewPagination.load(reset);
-	if (reviewPagination.error.value) {
+	if (reviewPagination.error.value && (!reset || reviewRows.value.length > 0)) {
 		os.alert({ type: 'error', text: formatApiError(reviewPagination.error.value) });
 	}
 }
@@ -1218,10 +1326,127 @@ function loadMoreReviews() {
 }
 
 // 各重置函数只恢复默认值并落盘，列表刷新由对应 watcher 的自动应用统一触发
-function resetReviewFilters() {
-	Object.assign(reviewFilters, { kind: 'all', status: 'all', query: '', userId: '' });
+function resetQueueFilters() {
+	Object.assign(queueFilters, { kind: 'all', query: '', userId: '' });
 	saveFilters();
 }
+
+function resetLibraryFilters() {
+	Object.assign(libraryFilters, { kind: 'all', status: 'all', query: '', userId: '' });
+	saveFilters();
+}
+
+const aiReviewBusyKeys = reactive(new Set<string>());
+let queueAiPollTimer: number | null = null;
+let queueAiPollEpoch = 0;
+
+function aiItemKey(row: Pick<ReviewRow, 'kind' | 'id'>): string {
+	return `${row.kind}:${row.id}`;
+}
+
+function isAiReviewBusy(row: Pick<ReviewRow, 'kind' | 'id'>): boolean {
+	return aiReviewBusyKeys.has(aiItemKey(row));
+}
+
+function aiRiskLevelLabel(level: ReviewAiSuggestion['riskLevel']): string {
+	if (level === 'low') return '低风险';
+	if (level === 'medium') return '需关注';
+	if (level === 'high') return '高风险';
+	return '未评级';
+}
+
+function aiRecommendationLabel(rec: ReviewAiSuggestion['recommendation']): string {
+	if (rec === 'approve_suggested') return '建议通过';
+	if (rec === 'caution') return '建议复核';
+	if (rec === 'reject_suggested') return '建议拒绝';
+	return '暂无倾向';
+}
+
+async function triggerItemAiReview(row: ReviewRow) {
+	const key = aiItemKey(row);
+	if (aiReviewBusyKeys.has(key) || !iAmModerator) return;
+	if (summary.value != null && !summary.value.hasExternalAuditModels) {
+		os.alert({ type: 'warning', text: '尚未配置外审模型，请先前往配置。' });
+		return;
+	}
+	aiReviewBusyKeys.add(key);
+	try {
+		const res = await api<{ reviewAiSuggestion: ReviewAiSuggestion }>('admin/agents/governance/review/ai-review', {
+			kind: row.kind,
+			id: row.id,
+		});
+		reviewRows.value = reviewRows.value.map(item => (
+			item.kind === row.kind && item.id === row.id
+				? { ...item, reviewAiSuggestion: res.reviewAiSuggestion }
+				: item
+		));
+		if (res.reviewAiSuggestion.status === 'failed') {
+			os.alert({ type: 'error', text: res.reviewAiSuggestion.errorMessage || 'AI 审查失败' });
+		} else {
+			os.toast('AI 审查已完成');
+		}
+	} catch (err) {
+		os.alert({ type: 'error', text: formatApiError(err) });
+	} finally {
+		aiReviewBusyKeys.delete(key);
+	}
+}
+
+function stopQueueAiPoll() {
+	queueAiPollEpoch++;
+	if (queueAiPollTimer != null) {
+		window.clearTimeout(queueAiPollTimer);
+		queueAiPollTimer = null;
+	}
+}
+
+function syncQueueAiPoll() {
+	stopQueueAiPoll();
+	if (activeView.value !== 'queue') return;
+	const hasPendingAi = reviewRows.value.some(r => r.reviewStatus === 'pending' && r.reviewAiSuggestion?.status === 'pending');
+	if (!hasPendingAi) return;
+	const myEpoch = queueAiPollEpoch;
+	queueAiPollTimer = window.setTimeout(async () => {
+		queueAiPollTimer = null;
+		if (myEpoch !== queueAiPollEpoch || activeView.value !== 'queue') return;
+		const filterSnapshot = JSON.stringify({
+			kind: queueFilters.kind,
+			query: queueFilters.query.trim(),
+			userId: queueFilters.userId.trim(),
+		});
+		try {
+			const freshRows = await api<ReviewRow[]>('admin/agents/governance/review/list', {
+				kind: queueFilters.kind,
+				status: 'pending',
+				query: queueFilters.query.trim() || null,
+				userId: queueFilters.userId.trim() || null,
+				limit: Math.min(200, Math.max(PAGE_SIZE, reviewRows.value.length) + 1),
+				untilId: null,
+			});
+			const latestSnapshot = JSON.stringify({
+				kind: queueFilters.kind,
+				query: queueFilters.query.trim(),
+				userId: queueFilters.userId.trim(),
+			});
+			if (myEpoch !== queueAiPollEpoch || activeView.value !== 'queue' || latestSnapshot !== filterSnapshot) return;
+			const freshByKey = new Map(freshRows.map(r => [aiItemKey(r), r]));
+			reviewRows.value = reviewRows.value.map(existing => {
+				const fresh = freshByKey.get(aiItemKey(existing));
+				if (fresh == null) return existing;
+				return { ...existing, reviewAiSuggestion: fresh.reviewAiSuggestion ?? null };
+			});
+		} catch {
+			// 静默轮询失败不影响当前列表展示，下个周期继续检查
+		}
+		if (myEpoch === queueAiPollEpoch) syncQueueAiPoll();
+	}, 4000);
+}
+
+watch([activeView, reviewRows], () => {
+	syncQueueAiPoll();
+}, { flush: 'post' });
+
+onUnmounted(stopQueueAiPoll);
 
 async function loadSessions(reset: boolean) {
 	await sessionsPagination.load(reset);
@@ -1662,6 +1887,13 @@ const stopGovernanceEvents = onGovernanceEvent(event => {
 				? reviewRows.value.filter(r => !(r.kind === event.kind && r.id === event.id))
 				: reviewRows.value.map(r => r.kind === event.kind && r.id === event.id ? { ...r, reviewStatus: event.reviewStatus } : r);
 		}
+	} else if (event.type === 'reviewAiUpdated') {
+		reviewRows.value = reviewRows.value.map(r => (
+			r.kind === event.kind && r.id === event.id
+				? { ...r, reviewAiSuggestion: event.reviewAiSuggestion }
+				: r
+		));
+		return;
 	} else if (event.type === 'characterBanChanged') {
 		reviewRows.value = reviewRows.value.map(r => r.kind === 'character' && r.id === event.id ? { ...r, moderationBanned: event.banned } : r);
 	}
@@ -1817,6 +2049,84 @@ onMounted(() => {
 .list {
 	display: grid;
 	gap: 8px;
+}
+.aiSuggestionBox {
+	margin-top: 8px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--MI_THEME-bg);
+	border: 1px solid var(--MI_THEME-divider);
+	display: grid;
+	gap: 6px;
+}
+.aiCompletedHead,
+.aiActionRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+}
+.aiActionRow {
+	justify-content: space-between;
+}
+.aiPendingChip,
+.aiRiskLow,
+.aiRiskMedium,
+.aiRiskHigh,
+.aiRecChip,
+.aiModelTag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 22px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 0.8em;
+}
+.aiPendingChip {
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+	justify-self: start;
+}
+.aiRiskLow {
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+.aiRiskMedium {
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+	font-weight: 600;
+}
+.aiRiskHigh {
+	background: var(--MI_THEME-errorBg);
+	color: var(--MI_THEME-error);
+	font-weight: 600;
+}
+.aiRecChip {
+	background: var(--MI_THEME-panel);
+	border: 1px solid var(--MI_THEME-divider);
+	color: var(--MI_THEME-fg);
+}
+.aiModelTag {
+	background: transparent;
+	color: var(--MI_THEME-fgTransparentWeak);
+	padding-left: 0;
+}
+.aiSummaryText {
+	font-size: 0.88em;
+	line-height: 1.45;
+	color: var(--MI_THEME-fg);
+	overflow-wrap: anywhere;
+}
+.aiErrorChip {
+	font-size: 0.84em;
+	color: var(--MI_THEME-error);
+	overflow-wrap: anywhere;
+}
+.aiEmptyHint {
+	font-size: 0.84em;
+	color: var(--MI_THEME-fgTransparentWeak);
 }
 .reviewRow,
 .sessionRow {

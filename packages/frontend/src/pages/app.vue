@@ -217,6 +217,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<template v-for="(tok, tIdx) in block.tokens" :key="tIdx">
 													<code v-if="tok.type === 'code'" :class="$style.inlineCode">{{ tok.text }}</code>
 													<strong v-else-if="tok.type === 'strong'">{{ tok.text }}</strong>
+													<em v-else-if="tok.type === 'em'">{{ tok.text }}</em>
+													<s v-else-if="tok.type === 'strike'">{{ tok.text }}</s>
 													<a v-else-if="tok.type === 'link'" :href="tok.href" target="_blank" rel="noopener noreferrer" class="_link">{{ tok.text }}</a>
 													<template v-else>{{ tok.text }}</template>
 												</template>
@@ -254,6 +256,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<template v-for="(tok, tIdx) in block.tokens" :key="tIdx">
 													<code v-if="tok.type === 'code'" :class="$style.inlineCode">{{ tok.text }}</code>
 													<strong v-else-if="tok.type === 'strong'">{{ tok.text }}</strong>
+													<em v-else-if="tok.type === 'em'">{{ tok.text }}</em>
+													<s v-else-if="tok.type === 'strike'">{{ tok.text }}</s>
 													<a v-else-if="tok.type === 'link'" :href="tok.href" target="_blank" rel="noopener noreferrer" class="_link">{{ tok.text }}</a>
 													<template v-else>{{ tok.text }}</template>
 												</template>

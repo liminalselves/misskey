@@ -6,6 +6,7 @@
 import type { AgentService } from '@/core/AgentService.js';
 import type { MiAgentCharacter, MiAgentCharacterSticker } from '@/models/AgentCharacter.js';
 import type { MiAgentDialogueStyle } from '@/models/AgentDialogueStyle.js';
+import type { AgentReviewAiSuggestion } from '@/models/AgentReviewAiSuggestion.js';
 import type { UsersRepository } from '@/models/_.js';
 import { IsNull } from 'typeorm';
 import * as Acct from '@/misc/acct.js';
@@ -97,6 +98,16 @@ function riskTagsForText(params: {
 	return tags;
 }
 
+export function serializeReviewAiSuggestion(
+	suggestion: AgentReviewAiSuggestion | null | undefined,
+	currentDraftRevision: number | null | undefined,
+): AgentReviewAiSuggestion | null {
+	if (suggestion == null || typeof suggestion !== 'object') return null;
+	const revision = currentDraftRevision ?? 1;
+	if (suggestion.draftRevision !== revision) return null;
+	return suggestion;
+}
+
 export function packCharacterGovernanceRow(
 	agentService: AgentService,
 	row: MiAgentCharacter,
@@ -139,6 +150,7 @@ export function packCharacterGovernanceRow(
 		avatar,
 		worldbookCount: worldbook.length,
 		stickerCount: stickers.length,
+		reviewAiSuggestion: serializeReviewAiSuggestion(row.reviewAiSuggestion, row.draftRevision),
 		riskTags: riskTagsForText({
 			text: riskText,
 			worldbookCount: worldbook.length,
@@ -170,6 +182,7 @@ export function packStyleGovernanceRow(row: MiAgentDialogueStyle, user: unknown)
 		user,
 		avatar: null,
 		worldbookCount: 0,
+		reviewAiSuggestion: serializeReviewAiSuggestion(row.reviewAiSuggestion, row.draftRevision),
 		riskTags: riskTagsForText({
 			text: riskText,
 			publishedVersion: row.publishedVersion,

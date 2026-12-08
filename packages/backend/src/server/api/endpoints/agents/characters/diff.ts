@@ -64,7 +64,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!row || row.userId !== me.id) {
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: '4fdde14f-bf96-45ba-8f04-556a5f368165' });
 			}
-			const pub = row.publishedSnapshot ? this.agentService.parseCharacterSnapshot(row.publishedSnapshot) : null;
+			const pub = row.publishedVersion != null && row.publishedSnapshot
+				? this.agentService.parseCharacterSnapshot(row.publishedSnapshot)
+				: null;
 			if (!pub) {
 				return { hasChanges: false, fields: [] };
 			}

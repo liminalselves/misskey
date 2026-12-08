@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkButton rounded @click="goEditCharacter(c.id)"><i class="ti ti-pencil"></i> {{ i18n.ts._agents.edit }}</MkButton>
 						<MkButton rounded @click="testChar(c.id)">{{ i18n.ts._agents.play }}</MkButton>
 						<MkButton v-if="c.reviewStatus !== 'pending'" rounded @click="publishChar(c.id)">{{ c.publishedVersion != null ? i18n.ts._agents.submitUpdateForReview : i18n.ts._agents.submitForReview }}</MkButton>
-						<MkButton v-if="c.reviewStatus === 'pending' || c.isPublished" rounded @click="unpublishChar(c.id)">{{ i18n.ts._agents.unpublish }}</MkButton>
+						<MkButton v-if="c.reviewStatus === 'pending' || c.isPublished" rounded @click="unpublishChar(c)">{{ unpublishButtonLabel(c) }}</MkButton>
 					</div>
 				</div>
 				<div v-if="chHasMore">
@@ -142,7 +142,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.cardActions">
 						<MkButton v-if="s.isMine" rounded @click="goEditStyle(s.id)"><i class="ti ti-pencil"></i> {{ i18n.ts._agents.edit }}</MkButton>
 						<MkButton v-if="s.isMine && s.reviewStatus !== 'pending'" rounded @click="publishStyle(s.id)">{{ s.publishedVersion != null ? i18n.ts._agents.submitUpdateForReview : i18n.ts._agents.submitForReview }}</MkButton>
-						<MkButton v-if="s.isMine && (s.reviewStatus === 'pending' || s.isPublished)" rounded @click="unpublishStyle(s.id)">{{ i18n.ts._agents.unpublish }}</MkButton>
+						<MkButton v-if="s.isMine && (s.reviewStatus === 'pending' || s.isPublished)" rounded @click="unpublishStyle(s)">{{ unpublishButtonLabel(s) }}</MkButton>
 					</div>
 					</div>
 				</div>
@@ -249,15 +249,24 @@ function normalizeCreateSub(sub: string | undefined): CreateSub {
 	return sub === 'styles' ? 'styles' : 'characters';
 }
 
+function loadActiveCreateTab() {
+	if (mainTab.value !== 'create') return;
+	if (createSub.value === 'characters') void loadCharacters();
+	else void loadStyles();
+}
+
 onMounted(() => {
-	loadCharacters();
-	loadStyles();
+	loadActiveCreateTab();
 });
 
 watch([() => props.view, () => props.sub], ([view, sub]) => {
 	mainTab.value = normalizeMainTab(view);
 	createSub.value = normalizeCreateSub(sub);
 }, { immediate: true });
+
+watch([mainTab, createSub], () => {
+	loadActiveCreateTab();
+});
 
 function onMainTabChange(value: string | undefined) {
 	const t = normalizeMainTab(value);
@@ -266,10 +275,6 @@ function onMainTabChange(value: string | undefined) {
 	void router.replace('/agents', {
 		query: t === 'create' ? { view: t, sub: createSub.value } : { view: t },
 	});
-	if (t === 'create') {
-		if (createSub.value === 'characters') void loadCharacters();
-		else void loadStyles();
-	}
 }
 
 function onCreateSubChange(value: string | undefined) {
@@ -280,8 +285,6 @@ function onCreateSubChange(value: string | undefined) {
 	void router.replace('/agents', {
 		query: { view: 'create', sub: s },
 	});
-	if (s === 'characters') void loadCharacters();
-	else void loadStyles();
 }
 
 function goEditCharacter(id: string) {
@@ -317,20 +320,25 @@ const MINE_LIST_PAGE_SIZE = 30;
 const fetchCharactersMine = misskeyApi as unknown as (endpoint: 'agents/characters/list-mine', data: { limit?: number; untilId?: string | null }) => Promise<CharacterListMineItem[]>;
 const fetchStylesMine = misskeyApi as unknown as (endpoint: 'agents/styles/list-mine', data: { limit?: number; untilId?: string | null }) => Promise<StyleListMineItem[]>;
 
+let chLoadSeq = 0;
+let stLoadSeq = 0;
+
 async function loadCharacters() {
-	if (loadingCh.value) return;
+	const seq = ++chLoadSeq;
 	loadingCh.value = true;
 	chLoadError.value = false;
 	try {
 		const rows = await fetchCharactersMine('agents/characters/list-mine', { limit: MINE_LIST_PAGE_SIZE + 1 });
+		if (seq !== chLoadSeq) return;
 		const page = takeCursorFirstPage(rows, MINE_LIST_PAGE_SIZE);
 		chHasMore.value = page.hasMore;
 		characters.value = page.items;
 	} catch {
+		if (seq !== chLoadSeq) return;
 		// 失败保留已有数据；从未加载成功时展示错误态与重试入口
 		chLoadError.value = true;
 	} finally {
-		loadingCh.value = false;
+		if (seq === chLoadSeq) loadingCh.value = false;
 	}
 }
 
@@ -338,31 +346,37 @@ async function loadMoreCharacters() {
 	if (loadingCh.value || loadingMoreCh.value || !chHasMore.value) return;
 	const untilId = characters.value.at(-1)?.id;
 	if (untilId == null) return;
+	const seq = chLoadSeq;
 	loadingMoreCh.value = true;
 	try {
 		const rows = await fetchCharactersMine('agents/characters/list-mine', { limit: MINE_LIST_PAGE_SIZE + 1, untilId });
+		if (seq !== chLoadSeq) return;
 		const page = appendCursorPage(characters.value, rows, MINE_LIST_PAGE_SIZE);
 		chHasMore.value = page.hasMore;
 		characters.value = page.items;
+	} catch (e) {
+		if (seq === chLoadSeq) os.alert({ type: 'error', text: formatApiError(e) });
 	} finally {
 		loadingMoreCh.value = false;
 	}
 }
 
 async function loadStyles() {
-	if (loadingSt.value) return;
+	const seq = ++stLoadSeq;
 	loadingSt.value = true;
 	stLoadError.value = false;
 	try {
 		const rows = await fetchStylesMine('agents/styles/list-mine', { limit: MINE_LIST_PAGE_SIZE + 1 });
+		if (seq !== stLoadSeq) return;
 		const page = takeCursorFirstPage(rows, MINE_LIST_PAGE_SIZE);
 		stHasMore.value = page.hasMore;
 		styles.value = page.items;
 	} catch {
+		if (seq !== stLoadSeq) return;
 		// 失败保留已有数据；从未加载成功时展示错误态与重试入口
 		stLoadError.value = true;
 	} finally {
-		loadingSt.value = false;
+		if (seq === stLoadSeq) loadingSt.value = false;
 	}
 }
 
@@ -370,12 +384,16 @@ async function loadMoreStyles() {
 	if (loadingSt.value || loadingMoreSt.value || !stHasMore.value) return;
 	const untilId = styles.value.at(-1)?.id;
 	if (untilId == null) return;
+	const seq = stLoadSeq;
 	loadingMoreSt.value = true;
 	try {
 		const rows = await fetchStylesMine('agents/styles/list-mine', { limit: MINE_LIST_PAGE_SIZE + 1, untilId });
+		if (seq !== stLoadSeq) return;
 		const page = appendCursorPage(styles.value, rows, MINE_LIST_PAGE_SIZE);
 		stHasMore.value = page.hasMore;
 		styles.value = page.items;
+	} catch (e) {
+		if (seq === stLoadSeq) os.alert({ type: 'error', text: formatApiError(e) });
 	} finally {
 		loadingMoreSt.value = false;
 	}
@@ -409,6 +427,13 @@ async function newStyle() {
 	}
 }
 
+function unpublishButtonLabel(item: { reviewStatus?: string; publishedVersion?: number | null }): string {
+	if (item.reviewStatus === 'pending') {
+		return item.publishedVersion != null ? '撤回更新审核' : '撤回审核';
+	}
+	return i18n.ts._agents.unpublish;
+}
+
 async function publishChar(id: string) {
 	try {
 		await misskeyApi('agents/characters/publish', { characterId: id });
@@ -422,9 +447,20 @@ async function publishChar(id: string) {
 	}
 }
 
-async function unpublishChar(id: string) {
+async function unpublishChar(c: CharacterListMineItem) {
+	const isPending = c.reviewStatus === 'pending';
+	const confirmText = isPending
+		? (c.publishedVersion != null
+			? '确定要撤回本次更新审核吗？撤回后当前已上线的版本将继续保留在广场中。'
+			: '确定要撤回审核吗？撤回后将恢复为草稿状态。')
+		: '确定要下架该角色吗？下架角色不会影响其他用户已创建的会话，仅停止对外展示并禁止创建新会话。';
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		text: confirmText,
+	});
+	if (canceled) return;
 	try {
-		await misskeyApi('agents/characters/unpublish', { characterId: id });
+		await misskeyApi('agents/characters/unpublish', { characterId: c.id });
 		loadCharacters();
 	} catch (e) {
 		os.alert({ type: 'error', text: formatApiError(e) });
@@ -444,9 +480,20 @@ async function publishStyle(id: string) {
 	}
 }
 
-async function unpublishStyle(id: string) {
+async function unpublishStyle(s: StyleListMineItem) {
+	const isPending = s.reviewStatus === 'pending';
+	const confirmText = isPending
+		? (s.publishedVersion != null
+			? '确定要撤回本次更新审核吗？撤回后当前已上线的版本将继续保留在广场中。'
+			: '确定要撤回审核吗？撤回后将恢复为草稿状态。')
+		: '确定要下架该对话风格吗？下架对话风格后，所有用户（含已有会话）将立即无法继续使用该风格。';
+	const { canceled } = await os.confirm({
+		type: 'warning',
+		text: confirmText,
+	});
+	if (canceled) return;
 	try {
-		await misskeyApi('agents/styles/unpublish', { styleId: id });
+		await misskeyApi('agents/styles/unpublish', { styleId: s.id });
 		loadStyles();
 	} catch (e) {
 		os.alert({ type: 'error', text: formatApiError(e) });
@@ -456,11 +503,15 @@ async function unpublishStyle(id: string) {
 async function testChar(characterId: string) {
 	if (!await confirmStartAgentSession()) return;
 
-	const session = await misskeyApi('agents/sessions/create', {
-		characterId,
-		sessionKind: 'draft_test',
-	});
-	router.push(('/chat/agent/' + session.id) as '/chat/agent/:sessionId');
+	try {
+		const session = await misskeyApi('agents/sessions/create', {
+			characterId,
+			sessionKind: 'draft_test',
+		});
+		router.push(('/chat/agent/' + session.id) as '/chat/agent/:sessionId');
+	} catch (e) {
+		os.alert({ type: 'error', text: formatApiError(e) });
+	}
 }
 </script>
 

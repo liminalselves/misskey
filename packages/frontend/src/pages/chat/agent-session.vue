@@ -49,6 +49,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 
 		<div v-else-if="tab === 'chat'" :class="['_spacer', $style.chatSpacer]" style="--MI_SPACER-w: var(--agent-control-content-max-width, 700px);">
+		<div v-if="!loading && session?.characterPublished === false" :class="$style.unpublishedCharTag" role="status">
+			<i class="ti ti-info-circle" aria-hidden="true"></i>
+			<span>角色已下架·现有会话可继续对话</span>
+		</div>
 		<!-- Aliya Web 推荐横幅：每个会话仅首次打开时显示，状态存 cookie -->
 		<Transition :name="prefer.s.animation ? 'fade' : ''">
 			<div v-if="showAliyaBanner" :class="$style.aliyaBanner">
@@ -135,7 +139,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							v-if="item.type === 'item'"
 							:sessionId="sessionId"
 							:message="item.data"
-							:regexRules="character?.regexRules ?? []"
+							:regexRules="character?.regexRules ?? session?.characterRegexRules ?? []"
 							:characterStickers="characterStickers"
 							:assistantName="character?.name ?? null"
 							:assistantAvatarUrl="assistantAvatarUrl"
@@ -300,6 +304,58 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<i class="ti ti-flag"></i> 上报异常
 							</MkButton>
 						</div>
+						<div v-if="drawImageModels.length > 0" :class="$style.drawToolbar">
+							<MkInput v-model="drawModelSearch" type="search" placeholder="搜索生图模型" :class="$style.modelSearchInput">
+								<template #prefix><i class="ti ti-search"></i></template>
+							</MkInput>
+							<div :class="$style.usageWindowSeg" role="tablist" aria-label="统计时间窗口">
+								<button
+									v-for="w in usageWindowOptions"
+									:key="w.value"
+									type="button"
+									role="tab"
+									class="_button"
+									:aria-selected="modelUsageWindow === w.value"
+									:title="w.label"
+									:class="[$style.usageWindowSegItem, modelUsageWindow === w.value ? $style.usageWindowSegItemActive : '']"
+									@click="setModelUsageWindow(w.value)"
+								>
+									{{ w.shortLabel }}
+								</button>
+							</div>
+							<button
+								type="button"
+								class="_button"
+								:class="[$style.modelSortBtn, effectiveDrawSortKey !== 'default' ? $style.modelSortBtnActive : '']"
+								:title="`排序：${currentDrawSortLabel}`"
+								@click="openDrawSortMenu"
+							>
+								<i class="ti ti-arrows-sort"></i><span :class="$style.modelSortBtnLabel">{{ currentDrawSortLabel }}</span>
+							</button>
+						</div>
+						<div v-if="drawImageModels.length > 0" :class="$style.modelFilterChips" role="tablist" aria-label="生图模型筛选">
+							<button
+								v-for="f in drawFilterChipOptions"
+								:key="f.key"
+								type="button"
+								role="tab"
+								class="_button"
+								:aria-selected="drawModelFilter === f.key"
+								:class="[$style.modelFilterChip, drawModelFilter === f.key ? $style.modelFilterChipActive : '']"
+								@click="drawModelFilter = f.key"
+							>
+								{{ f.label }}
+							</button>
+							<button
+								v-if="drawModelFiltersActive"
+								type="button"
+								class="_textButton"
+								:class="$style.modelFilterResetBtn"
+								@click="resetDrawModelFilters"
+							>
+								清除筛选
+							</button>
+						</div>
 						<div :class="$style.selectCardList">
 							<div
 								v-panel
@@ -333,8 +389,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</div>
 								</div>
 							</div>
+							<MkInfo v-if="drawImageModels.length > 0 && visibleDrawImageModels.length === 0">
+								没有符合条件的生图模型<template v-if="drawModelFiltersActive">，<button type="button" class="_textButton" @click="resetDrawModelFilters">清除筛选</button></template>
+							</MkInfo>
 							<div
-								v-for="m in drawImageModels"
+								v-for="m in visibleDrawImageModels"
 								:key="m.id"
 								v-panel
 								:class="[$style.selectCard, $style.modelSelectCard, drawImageModelId === m.id ? $style.selectCardActive : '']"
@@ -361,22 +420,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 													<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 													<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
 													<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
-														<!-- 动态类名必须用 $style 字面量引用：生产构建的 unwind 插件只静态替换模板中的 $style.xxx，useCssModule() 在产线拿不到 __cssModules 会返回空对象 -->
 														<span
 															:class="[
 																$style.modelMetaChipVal,
 																$style.modelMetaChipValLong,
-																{
-																	successRateHigh: $style.successRateHigh,
-																	successRateMedium: $style.successRateMedium,
-																	successRateLow: $style.successRateLow,
-																}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
+																(modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.9
+																	? $style.successRateHigh
+																	: ((modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.7 ? $style.successRateMedium : $style.successRateLow),
 															]"
 														>
 															{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
 														</span>
 													</template>
 													<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+												</span>
+												<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
+													<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+													<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
+													<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
+														{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
+													</span>
+												</span>
+												<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
+													<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+													<span :class="$style.modelMetaChipKicker">我用过</span>
+													<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
 												</span>
 												<span v-if="m.supportsReferenceImage" :class="$style.modelMetaChip" role="listitem">
 													<i class="ti ti-photo" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
@@ -660,11 +728,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkInfo v-if="session == null">{{ i18n.ts.somethingHappened }}</MkInfo>
 			<template v-else>
 				<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
+				<MkInfo v-if="sessionDialogueStyleUnavailable" warn>当前对话风格已下架或不可用，请重新选择对话风格</MkInfo>
 				<div class="_gaps_s">
 					<div v-panel :class="$style.settingHero">
 						<div :class="$style.settingTitleRow">
 							<span :class="$style.settingLabel">{{ i18n.ts._agents.sessionDialogueStyle }}</span>
-							<span :class="$style.settingValue">{{ selectedStyleMeta?.name ?? (session.dialogueStyleId ? '-' : i18n.ts._agents.sessionStyleNotSelected) }}</span>
+							<span :class="[$style.settingValue, sessionDialogueStyleUnavailable ? $style.settingValueWarn : '']">{{ selectedStyleDisplayName }}</span>
 						</div>
 					</div>
 					<div v-if="usableStyles.length === 0" v-panel :class="$style.styleEmpty">
@@ -766,7 +835,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
 						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
-				<!-- 工具栏一行：对话 / 识图切换、搜索、排序；识图只有「选一个模型」，不单开顶层面板（顶层面板属嵌入协议） -->
+				<!-- 工具栏一行：对话 / 识图切换、搜索、时间窗口、排序 -->
 				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
 					<div v-if="visionModels.length > 0" :class="$style.modelKindSeg" role="tablist">
 						<button type="button" role="tab" class="_button" :aria-selected="activeModelKind === 'chat'" :class="[$style.modelKindSegItem, activeModelKind === 'chat' ? $style.modelKindSegItemActive : '']" @click="modelKind = 'chat'">对话</button>
@@ -775,8 +844,47 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInput v-model="modelSearch" type="search" placeholder="搜索模型" :class="$style.modelSearchInput">
 						<template #prefix><i class="ti ti-search"></i></template>
 					</MkInput>
+					<div :class="$style.usageWindowSeg" role="tablist" aria-label="统计时间窗口">
+						<button
+							v-for="w in usageWindowOptions"
+							:key="w.value"
+							type="button"
+							role="tab"
+							class="_button"
+							:aria-selected="modelUsageWindow === w.value"
+							:title="w.label"
+							:class="[$style.usageWindowSegItem, modelUsageWindow === w.value ? $style.usageWindowSegItemActive : '']"
+							@click="setModelUsageWindow(w.value)"
+						>
+							{{ w.shortLabel }}
+						</button>
+					</div>
 					<button type="button" class="_button" :class="[$style.modelSortBtn, effectiveModelSortKey !== 'default' ? $style.modelSortBtnActive : '']" :title="`排序：${currentModelSortLabel}`" @click="openModelSortMenu">
 						<i class="ti ti-arrows-sort"></i><span :class="$style.modelSortBtnLabel">{{ currentModelSortLabel }}</span>
+					</button>
+				</div>
+				<!-- 使用量/属性筛选胶囊 -->
+				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelFilterChips" role="tablist" aria-label="模型筛选">
+					<button
+						v-for="f in modelFilterChipOptions"
+						:key="f.key"
+						type="button"
+						role="tab"
+						class="_button"
+						:aria-selected="effectiveModelFilter === f.key"
+						:class="[$style.modelFilterChip, effectiveModelFilter === f.key ? $style.modelFilterChipActive : '']"
+						@click="modelFilter = f.key"
+					>
+						{{ f.label }}
+					</button>
+					<button
+						v-if="modelFiltersActive"
+						type="button"
+						class="_textButton"
+						:class="$style.modelFilterResetBtn"
+						@click="resetModelFilters"
+					>
+						清除筛选
 					</button>
 				</div>
 				<!-- 辅助信息一行：余额与单次费用为灰色小字，上报入口靠右 -->
@@ -811,22 +919,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
 												<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
-													<!-- 动态类名必须用 $style 字面量引用，同对话模型卡片的写法（生产构建只能静态替换） -->
 													<span
 														:class="[
 															$style.modelMetaChipVal,
 															$style.modelMetaChipValLong,
-															{
-																successRateHigh: $style.successRateHigh,
-																successRateMedium: $style.successRateMedium,
-																successRateLow: $style.successRateLow,
-															}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
+															(modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.9
+																? $style.successRateHigh
+																: ((modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.7 ? $style.successRateMedium : $style.successRateLow),
 														]"
 													>
 														{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
 													</span>
 												</template>
 												<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+											</span>
+											<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
+												<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+												<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
+												<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
+													{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
+												</span>
+											</span>
+											<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
+												<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+												<span :class="$style.modelMetaChipKicker">我用过</span>
+												<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
 											</span>
 										</div>
 									</div>
@@ -934,22 +1051,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 												<i class="ti ti-chart-line" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 												<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelRowLabelSuccess1h }}</span>
 												<template v-if="modelSuccessRates[m.id] && modelSuccessRates[m.id].total > 0">
-													<!-- 动态类名必须用 $style 字面量引用：生产构建的 unwind 插件只静态替换模板中的 $style.xxx，useCssModule() 在产线拿不到 __cssModules 会返回空对象 -->
 													<span
 														:class="[
 															$style.modelMetaChipVal,
 															$style.modelMetaChipValLong,
-															{
-																successRateHigh: $style.successRateHigh,
-																successRateMedium: $style.successRateMedium,
-																successRateLow: $style.successRateLow,
-															}[getSuccessRateClass(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total)],
+															(modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.9
+																? $style.successRateHigh
+																: ((modelSuccessRates[m.id].success / modelSuccessRates[m.id].total) >= 0.7 ? $style.successRateMedium : $style.successRateLow),
 														]"
 													>
 														{{ getSuccessRatePercentage(modelSuccessRates[m.id].success, modelSuccessRates[m.id].total) }}% ({{ modelSuccessRates[m.id].success }}/{{ modelSuccessRates[m.id].total }})
 													</span>
 												</template>
 												<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
+											</span>
+											<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
+												<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+												<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
+												<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
+													{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
+												</span>
+											</span>
+											<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
+												<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
+												<span :class="$style.modelMetaChipKicker">我用过</span>
+												<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
 											</span>
 											<span v-if="modelFreeQuota[m.id] && modelFreeQuota[m.id].total > 0" :class="$style.modelMetaChip" role="listitem">
 												<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
@@ -980,6 +1106,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #footer>
 		<div v-if="!loading && session" v-show="tab === 'chat'" :class="$style.footer">
 			<MkInfo v-if="moderationLockNoticeVisible" warn :class="$style.composeStyleHint">{{ moderationBlockUserMessage }}</MkInfo>
+			<MkInfo v-else-if="sessionDialogueStyleUnavailable" warn :class="$style.composeStyleHint">
+				当前对话风格已下架或不可用，请重新选择对话风格
+				<template v-if="!isReviewMode && !isEmbeddedControl">
+					<button type="button" class="_textButton" @click="tab = 'style'">前往选择</button>
+				</template>
+			</MkInfo>
 			<MkInfo v-else-if="chatComposeBlockedNeedStyle" :class="$style.composeStyleHint">{{ i18n.ts._agents.chatComposeNeedStyleHint }}</MkInfo>
 			<div v-if="compressionSidecarHintVisible" :class="$style.memAddHint" role="status">
 				<i class="ti ti-loader-2" :class="$style.memAddHintIcon"></i>
@@ -1010,8 +1142,14 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import type { DateSeparetedTimelineItem } from '@/utility/timeline-date-separate.js';
 import type { AgentsStylesListUsableResponse, DriveFile, UserLite } from 'misskey-js/entities.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
-import { matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
-import type { ModelSortKey } from '@/utility/agent-model-sort.js';
+import { filterModels, formatUsageCountCompact, matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
+import type { AgentModelFilterKey, ModelSortKey } from '@/utility/agent-model-sort.js';
+import {
+	AGENT_MODEL_USAGE_WINDOW_OPTIONS,
+	fetchAgentModelUsageStats,
+	normalizeAgentModelUsageWindow,
+} from '@/utility/agent-model-usage.js';
+import type { AgentModelUsageWindow } from '@/utility/agent-model-usage.js';
 import type { MenuItem } from '@/types/menu.js';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkAvatar from '@/components/global/MkAvatar.vue';
@@ -1254,6 +1392,9 @@ const session = ref<{
 	characterName?: string;
 	characterAvatar?: DriveFile | null;
 	dialogueStyleId: string | null;
+	dialogueStyleUnavailable?: boolean;
+	characterPublished?: boolean;
+	characterRegexRules?: AgentRegexRule[];
 	agentModelId: string | null;
 	agentCompressionModelId?: string | null;
 	agentImageModelId?: string | null;
@@ -1472,6 +1613,8 @@ const proactiveMessagesLabel = computed(() => agentText('proactiveMessages', '�
 const proactiveTimeAwarenessRequired = computed(() => agentText('proactiveTimeAwarenessRequired', '开启主动消息前需要先开启时间感知。'));
 const segmentedOutputSaving = ref(false);
 const usableStyles = ref<AgentsStylesListUsableResponse>([]);
+const usableStylesLoaded = ref(false);
+const usableStylesLoading = ref(false);
 
 function styleUsableStarVisual(avg: number | null | undefined): string {
 	if (avg == null || !Number.isFinite(avg)) return '—';
@@ -1552,9 +1695,10 @@ const drawCurrentSettings = computed(() => {
 		...(Number.isFinite(autoDrawCount) ? { autoDrawCount } : {}),
 	};
 });
+const drawModelsLoaded = ref(false);
 const drawConfigDirty = computed(() => {
 	const s = session.value;
-	if (!s) return false;
+	if (!s || !drawModelsLoaded.value) return false;
 	if ((s.agentImageModelId ?? '') !== drawImageModelId.value) return true;
 	return JSON.stringify(normalizeAgentImageSettingsForCompare(s.agentImageSettings ?? {})) !== JSON.stringify(normalizeAgentImageSettingsForCompare(drawCurrentSettings.value));
 });
@@ -1663,6 +1807,7 @@ const bannedReasonDisplay = computed((): string => {
 const chatComposeDisabled = computed(() => {
 	if (loading.value || chatInitializing.value || session.value == null) return true;
 	if (moderationLocksSessionWrites.value) return true;
+	if (sessionDialogueStyleUnavailable.value) return true;
 	return session.value.dialogueStyleId == null || session.value.dialogueStyleId === '';
 });
 
@@ -1678,9 +1823,10 @@ watch(showStickersTab, (v) => {
 	}
 });
 
-/** 仅因未选对话风格而禁用输入时，在输入区上方展示说明（与加载中区分）。 */
+/** 仅因未选对话风格而禁用输入时，在输入区上方展示说明（与加载中、风格下架区分）。 */
 const chatComposeBlockedNeedStyle = computed(() => {
 	if (session.value == null || loading.value || chatInitializing.value) return false;
+	if (sessionDialogueStyleUnavailable.value) return false;
 	return session.value.dialogueStyleId == null || session.value.dialogueStyleId === '';
 });
 
@@ -1702,6 +1848,8 @@ const editSaving = ref(false);
 
 const modelSuccessRates = ref<Record<string, { success: number; total: number }>>({});
 const modelFreeQuota = ref<Record<string, { used: number; total: number }>>({});
+const modelSiteUsage = ref<Record<string, number>>({});
+const modelMyUsage = ref<Record<string, number>>({});
 
 const editingForForm = computed(() => {
 	if (editingMessage.value == null) return null;
@@ -1986,31 +2134,98 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 
 /** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
 const modelSearch = ref('');
+const modelFilter = ref<AgentModelFilterKey>('all');
+
+const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
+const MODEL_USAGE_WINDOW_STORAGE_KEY = 'agentModelUsageWindow';
+const usageWindowOptions = AGENT_MODEL_USAGE_WINDOW_OPTIONS;
+
+function loadModelUsageWindow(): AgentModelUsageWindow {
+	try {
+		return normalizeAgentModelUsageWindow(window.localStorage.getItem(MODEL_USAGE_WINDOW_STORAGE_KEY));
+	} catch {
+		return '24h';
+	}
+}
+
+const modelUsageWindow = ref<AgentModelUsageWindow>(loadModelUsageWindow());
+watch(modelUsageWindow, (v) => {
+	try {
+		window.localStorage.setItem(MODEL_USAGE_WINDOW_STORAGE_KEY, v);
+	} catch { /* ignore */ }
+});
+
+const usageWindowLabel = computed(() => usageWindowOptions.find(o => o.value === modelUsageWindow.value)?.label ?? '近 24 小时');
+const usageWindowShortLabel = computed(() => usageWindowOptions.find(o => o.value === modelUsageWindow.value)?.shortLabel ?? '24h');
+
+function setModelUsageWindow(next: AgentModelUsageWindow) {
+	if (modelUsageWindow.value === next) return;
+	modelUsageWindow.value = next;
+	void loadModelUsageStats();
+}
 
 function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
 	return matchModelSearch(m, modelSearch.value);
 }
 
-/** 搜索词或分组筛选生效中；用于无结果时提供「清除筛选」 */
-const modelFiltersActive = computed(() => modelSearch.value.trim() !== '' || (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__'));
+const byokEnabledInInstance = computed(() => (instance as Record<string, unknown>).agentByokEnabled === true);
+
+const modelFilterChipOptions = computed<ReadonlyArray<{ key: AgentModelFilterKey; label: string }>>(() => {
+	const items: Array<{ key: AgentModelFilterKey; label: string }> = [
+		{ key: 'all', label: '全部' },
+	];
+	if (!isReviewMode.value) {
+		items.push({ key: 'mineUsed', label: '我用过' });
+	}
+	items.push({ key: 'sitePopular', label: '热门(有调用)' });
+	if (activeModelKind.value === 'chat') {
+		items.push({ key: 'freeQuota', label: '免费额度' });
+		if (byokEnabledInInstance.value || userModels.value.length > 0) {
+			items.push({ key: 'byok', label: 'BYOK' });
+		}
+	}
+	return items;
+});
+
+const effectiveModelFilter = computed<AgentModelFilterKey>(() => {
+	if (isReviewMode.value && modelFilter.value === 'mineUsed') return 'all';
+	if (activeModelKind.value === 'vision' && (modelFilter.value === 'freeQuota' || modelFilter.value === 'byok')) return 'all';
+	return modelFilter.value;
+});
+
+/** 搜索词、属性或分组筛选生效中；用于无结果时提供「清除筛选」 */
+const modelFiltersActive = computed(() =>
+	modelSearch.value.trim() !== ''
+	|| (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__')
+	|| effectiveModelFilter.value !== 'all',
+);
 
 function resetModelFilters() {
 	modelSearch.value = '';
+	modelFilter.value = 'all';
 	modelGroupFilter.value = '__all__';
 }
 
-const chatModelSortItems: MkSelectItem[] = [
+const allChatModelSortOptions: ReadonlyArray<{ value: ModelSortKey; label: string }> = [
 	{ value: 'default', label: '默认排序' },
+	{ value: 'siteUsageDesc', label: '全站使用量：高到低' },
+	{ value: 'siteUsageAsc', label: '全站使用量：低到高' },
+	{ value: 'myUsageDesc', label: '我的使用量：高到低' },
+	{ value: 'successDesc', label: '成功率最高' },
 	{ value: 'priceAsc', label: '价格最低' },
 	{ value: 'priceDesc', label: '价格最高' },
-	{ value: 'successDesc', label: '成功率最高' },
 	{ value: 'contextDesc', label: '上下文最长' },
 	{ value: 'outputDesc', label: '输出最长' },
 ];
-const visionModelSortItems: MkSelectItem[] = chatModelSortItems.slice(0, 4);
 
-const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
-const modelSortKeys = new Set<string>(chatModelSortItems.map(i => (i as { value: string }).value));
+const chatModelSortItems = computed<MkSelectItem[]>(() =>
+	allChatModelSortOptions.filter(i => !(isReviewMode.value && i.value === 'myUsageDesc')),
+);
+const visionModelSortItems = computed<MkSelectItem[]>(() =>
+	allChatModelSortOptions.filter(i => i.value !== 'contextDesc' && i.value !== 'outputDesc' && !(isReviewMode.value && i.value === 'myUsageDesc')),
+);
+
+const modelSortKeys = new Set<string>(allChatModelSortOptions.map(i => i.value));
 
 /** 排序偏好随浏览器记忆；存储值失效时回到默认顺序 */
 function loadModelSortKey(): ModelSortKey {
@@ -2034,14 +2249,18 @@ watch(modelSortKey, v => {
 
 /** 当前视图实际生效的排序键：识图视图没有上下文/输出两个维度，对话专属键在其中按默认顺序处理 */
 const effectiveModelSortKey = computed<ModelSortKey>({
-	get: () => activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')
-		? 'default'
-		: modelSortKey.value,
+	get: () => {
+		if (isReviewMode.value && modelSortKey.value === 'myUsageDesc') return 'default';
+		if (activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')) {
+			return 'default';
+		}
+		return modelSortKey.value;
+	},
 	set: v => { modelSortKey.value = v; },
 });
 
 const currentModelSortLabel = computed(() => {
-	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems.value : chatModelSortItems.value;
 	const hit = items.find(i => 'value' in i && i.value === effectiveModelSortKey.value) as { label: string } | undefined;
 	return hit?.label ?? '默认排序';
 });
@@ -2051,7 +2270,7 @@ const currentModelSortLabel = computed(() => {
  * 不用 radioOption：它点选后不关闭菜单，且 active 传普通布尔值时选中态不随点选刷新。
  */
 function openModelSortMenu(ev: MouseEvent) {
-	const items = activeModelKind.value === 'vision' ? visionModelSortItems : chatModelSortItems;
+	const items = activeModelKind.value === 'vision' ? visionModelSortItems.value : chatModelSortItems.value;
 	os.popupMenu(items.map(i => {
 		const item = i as { value: ModelSortKey; label: string };
 		return {
@@ -2063,11 +2282,20 @@ function openModelSortMenu(ev: MouseEvent) {
 }
 
 /** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
-function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[]): T[] {
-	return sortModelList(list, effectiveModelSortKey.value, modelSuccessRates.value);
+function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[], sortKey: ModelSortKey = effectiveModelSortKey.value): T[] {
+	return sortModelList(list, sortKey, modelSuccessRates.value, {
+		siteUsage: modelSiteUsage.value,
+		myUsage: isReviewMode.value ? {} : modelMyUsage.value,
+	});
 }
 
-/** 按当前分组筛选、搜索过滤并排序后的模型列表 */
+const modelFilterContext = computed(() => ({
+	siteUsage: modelSiteUsage.value,
+	myUsage: isReviewMode.value ? {} : modelMyUsage.value,
+	freeQuota: modelFreeQuota.value,
+}));
+
+/** 按当前分组、属性筛选、搜索过滤并排序后的模型列表 */
 const visibleAgentModels = computed(() => {
 	const models = agentModels.value;
 	const grouped = modelGroupFilter.value === '__all__'
@@ -2075,13 +2303,77 @@ const visibleAgentModels = computed(() => {
 		: modelGroupFilter.value === '__none__'
 			? models.filter(m => !m.group)
 			: models.filter(m => m.group === modelGroupFilter.value);
-	return sortModels(grouped.filter(matchesModelSearch));
+	const filtered = filterModels(grouped, effectiveModelFilter.value, modelFilterContext.value).filter(matchesModelSearch);
+	return sortModels(filtered);
 });
 
-const visibleVisionModels = computed(() => sortModels(visionModels.value.filter(matchesModelSearch)));
+const visibleVisionModels = computed(() => {
+	const filtered = filterModels(visionModels.value, effectiveModelFilter.value, modelFilterContext.value).filter(matchesModelSearch);
+	return sortModels(filtered);
+});
+
+/** 生图页模型搜索、筛选与排序 */
+const drawModelSearch = ref('');
+const drawModelFilter = ref<AgentModelFilterKey>('all');
+const drawSortKey = ref<ModelSortKey>('default');
+
+const drawSortItems = computed<MkSelectItem[]>(() =>
+	allChatModelSortOptions.filter(i => i.value !== 'contextDesc' && i.value !== 'outputDesc' && !(isReviewMode.value && i.value === 'myUsageDesc')),
+);
+
+const effectiveDrawSortKey = computed<ModelSortKey>(() =>
+	isReviewMode.value && drawSortKey.value === 'myUsageDesc' ? 'default' : drawSortKey.value,
+);
+
+const currentDrawSortLabel = computed(() => {
+	const hit = drawSortItems.value.find(i => 'value' in i && i.value === effectiveDrawSortKey.value) as { label: string } | undefined;
+	return hit?.label ?? '默认排序';
+});
+
+function openDrawSortMenu(ev: MouseEvent) {
+	os.popupMenu(drawSortItems.value.map(i => {
+		const item = i as { value: ModelSortKey; label: string };
+		return {
+			text: item.label,
+			active: effectiveDrawSortKey.value === item.value,
+			action: () => { drawSortKey.value = item.value; },
+		};
+	}), ev.currentTarget ?? ev.target);
+}
+
+const drawFilterChipOptions = computed<ReadonlyArray<{ key: AgentModelFilterKey; label: string }>>(() => {
+	const items: Array<{ key: AgentModelFilterKey; label: string }> = [
+		{ key: 'all', label: '全部' },
+	];
+	if (!isReviewMode.value) {
+		items.push({ key: 'mineUsed', label: '我用过' });
+	}
+	items.push(
+		{ key: 'sitePopular', label: '热门(有调用)' },
+		{ key: 'freeQuota', label: '免费额度' },
+	);
+	return items;
+});
+
+const drawModelFiltersActive = computed(() =>
+	drawModelSearch.value.trim() !== '' || drawModelFilter.value !== 'all',
+);
+
+function resetDrawModelFilters() {
+	drawModelSearch.value = '';
+	drawModelFilter.value = 'all';
+}
+
+const visibleDrawImageModels = computed(() => {
+	const filtered = filterModels(drawImageModels.value, drawModelFilter.value, modelFilterContext.value)
+		.filter(m => matchModelSearch(m, drawModelSearch.value));
+	return sortModels(filtered, effectiveDrawSortKey.value);
+});
 
 /** 上报模型异常：对话框内可选对话 + 绘图全部模型 */
 function openModelReportDialog() {
+	if (byokEnabledInInstance.value && userModels.value.length === 0) void loadUserModels();
+	if (drawImageModels.value.length === 0) void loadDrawImageModels();
 	const { dispose } = os.popup(MkModelReportDialog, {
 		chatModels: agentModels.value.map(m => ({ id: m.id, name: m.name })),
 		imageModels: drawImageModels.value.map(m => ({ id: m.id, name: m.name })),
@@ -2209,6 +2501,23 @@ const sessionVisionModelUnavailable = computed(() => {
 });
 
 const selectedStyleMeta = computed(() => usableStyles.value.find(s => s.id === selectedStyleId.value) ?? null);
+const sessionDialogueStyleUnavailable = computed(() => {
+	const s = session.value;
+	if (!s) return false;
+	if (s.dialogueStyleUnavailable === true) return true;
+	if (usableStylesLoaded.value && s.dialogueStyleId != null && s.dialogueStyleId !== '') {
+		return !usableStyles.value.some(st => st.id === s.dialogueStyleId);
+	}
+	return false;
+});
+const selectedStyleDisplayName = computed(() => {
+	if (selectedStyleMeta.value?.name) return selectedStyleMeta.value.name;
+	if (sessionDialogueStyleUnavailable.value) return '已下架或不可用';
+	if (session.value?.dialogueStyleId) {
+		return usableStylesLoading.value || !usableStylesLoaded.value ? '加载中…' : '已下架或不可用';
+	}
+	return i18n.ts._agents.sessionStyleNotSelected;
+});
 const selectedModelMeta = computed(() => agentModels.value.find(m => m.id === selectedModelId.value) ?? null);
 const selectedModelDisplayName = computed(() => selectedModelMeta.value?.name ?? i18n.ts._agents.sessionModelNotSelected);
 
@@ -2351,14 +2660,6 @@ function getSuccessRatePercentage(success: number, total: number): string {
 	return Math.round(percentage).toFixed(0);
 }
 
-function getSuccessRateClass(success: number, total: number): string {
-	if (total === 0) return '';
-	const percentage = (success / total) * 100;
-	if (percentage >= 90) return 'successRateHigh';
-	if (percentage >= 70) return 'successRateMedium';
-	return 'successRateLow';
-}
-
 const headerTabs = computed(() => {
 	if (props.embeddedPanel != null) return [];
 	const tabs = [
@@ -2481,14 +2782,18 @@ function refreshPanelLiveData(panel: AgentControlPanel | 'chat' | 'search', mode
 	switch (panel) {
 		case 'model':
 			if (mode === 'enter') {
+				void loadUserModels();
 				void loadVisionModels();
 			}
 			void loadModelSuccessRates();
 			void loadModelFreeQuota();
+			void loadModelUsageStats();
 			void loadAgentCreditBalance();
 			break;
 		case 'draw': {
 			void loadAgentCreditBalance();
+			void loadModelSuccessRates();
+			void loadModelUsageStats();
 			// 配置未落库（防抖等待或保存在途）时跳过列表重载：水合会用会话值覆盖正在编辑的输入
 			if (!drawConfigDirty.value && drawAutoSaveTimer == null && !drawSaving.value) {
 				void loadDrawImageModels();
@@ -2505,6 +2810,9 @@ function refreshPanelLiveData(panel: AgentControlPanel | 'chat' | 'search', mode
 			if (mode === 'enter') void loadSession();
 			break;
 		case 'memory':
+			if (mode === 'enter' && byokEnabledInInstance.value && userModels.value.length === 0) {
+				void loadUserModels();
+			}
 			void loadAgentCreditBalance();
 			if (mode === 'enter' && session.value != null) {
 				void refreshContextWindow();
@@ -3027,6 +3335,7 @@ function driveFilePreviewUrl(file: DriveFile | null | undefined): string | null 
 async function loadCharacter(characterId: string) {
 	const sessionCharacterName = session.value?.characterName ?? null;
 	const sessionCharacterAvatar = session.value?.characterAvatar ?? null;
+	const sessionRegexRules = Array.isArray(session.value?.characterRegexRules) ? session.value.characterRegexRules : [];
 	try {
 			const c = await callAgentApi('agents/characters/show', { characterId }) as {
 			name: string;
@@ -3049,18 +3358,18 @@ async function loadCharacter(characterId: string) {
 			referenceImages: Array.isArray(c.referenceImages)
 				? c.referenceImages.filter((file): file is DriveFile => file != null).slice(0, 5)
 				: c.referenceImage ? [c.referenceImage] : [],
-			regexRules: Array.isArray(c.regexRules) ? c.regexRules : [],
+			regexRules: Array.isArray(c.regexRules) ? c.regexRules : sessionRegexRules,
 		};
 		assistantAvatarUrl.value = driveFilePreviewUrl(avatar);
 	} catch {
-		if (sessionCharacterName || sessionCharacterAvatar) {
+		if (sessionCharacterName || sessionCharacterAvatar || sessionRegexRules.length > 0) {
 			character.value = {
 				name: sessionCharacterName ?? '',
 				avatarFileId: null,
 				avatar: sessionCharacterAvatar,
 				referenceImageFileIds: [],
 				referenceImages: [],
-				regexRules: [],
+				regexRules: sessionRegexRules,
 			};
 			assistantAvatarUrl.value = driveFilePreviewUrl(sessionCharacterAvatar);
 		} else {
@@ -3202,12 +3511,35 @@ function toggleStickerItem(id: string, enabled: boolean) {
 	setStickerItems([id], enabled);
 }
 
+let usableStylesSeq = 0;
+
 async function loadUsableStyles() {
+	const seq = ++usableStylesSeq;
+	usableStylesLoading.value = true;
 	try {
-		usableStyles.value = await callAgentApi('agents/styles/list-usable', {});
+		const rows = await callAgentApi('agents/styles/list-usable', {});
+		if (seq !== usableStylesSeq) return;
+		usableStyles.value = rows;
+		usableStylesLoaded.value = true;
 	} catch {
-		usableStyles.value = [];
+		if (seq !== usableStylesSeq) return;
+		if (!usableStylesLoaded.value) usableStyles.value = [];
+	} finally {
+		if (seq === usableStylesSeq) usableStylesLoading.value = false;
 	}
+}
+
+let modelUsageStatsSeq = 0;
+
+async function loadModelUsageStats() {
+	const seq = ++modelUsageStatsSeq;
+	const stats = await fetchAgentModelUsageStats({
+		window: modelUsageWindow.value,
+		includeMine: !isReviewMode.value,
+	});
+	if (seq !== modelUsageStatsSeq) return;
+	modelSiteUsage.value = stats.siteUsage;
+	modelMyUsage.value = stats.myUsage;
 }
 
 async function loadModelSuccessRates() {
@@ -3345,7 +3677,7 @@ async function loadInitialTimeline(): Promise<AgentMsg[]> {
 	canFetchMore.value = list.length === PAGE_LIMIT;
 	canFetchNewer.value = false;
 	await scrollToLatest();
-	await refreshContextWindow();
+	void refreshContextWindow();
 	return list;
 }
 
@@ -3359,7 +3691,7 @@ async function reloadLoadedTimelineInPlace(): Promise<void> {
 	const list = normalizeAgentMessages(await callAgentApi('agents/messages/timeline', { sessionId, limit }));
 	messages.value = list;
 	canFetchMore.value = list.length === limit;
-	await refreshContextWindow();
+	void refreshContextWindow();
 }
 
 async function loadContextAround(targetId: string, limit = PAGE_LIMIT) {
@@ -3386,7 +3718,7 @@ async function loadContextAround(targetId: string, limit = PAGE_LIMIT) {
 	} finally {
 		chatInitializing.value = false;
 	}
-	await refreshContextWindow();
+	void refreshContextWindow();
 }
 
 async function fetchOlderMessages() {
@@ -3407,7 +3739,7 @@ async function fetchOlderMessages() {
 	} finally {
 		moreFetching.value = false;
 	}
-	await refreshContextWindow();
+	void refreshContextWindow();
 }
 
 async function fetchNewerMessages(opts: { silent?: boolean } = {}) {
@@ -3432,7 +3764,7 @@ async function fetchNewerMessages(opts: { silent?: boolean } = {}) {
 	} finally {
 		fetchingNewer.value = false;
 	}
-	await refreshContextWindow();
+	void refreshContextWindow();
 }
 
 let proactiveNotificationConnection: { dispose: () => void } | null = null;
@@ -3897,8 +4229,15 @@ let drawModelsStale = false;
 /** 管理员变更模型配置（下架/调价/改默认等）的广播：不刷新页面即时更新模型数据 */
 function onAgentModelsChanged(payload: { kind: 'chat' | 'image' }) {
 	if (isComponentUnmounted || isSessionBannedPage.value) return;
-	// 对话模型打包在 instance meta，由 main-boot 的全局监听统一 fetchInstance 刷新
+	if (payload.kind === 'chat') {
+		if (tab.value === 'model') {
+			void loadModelFreeQuota();
+			void loadModelUsageStats();
+		}
+		return;
+	}
 	if (payload.kind !== 'image') return;
+	if (tab.value !== 'draw' && !drawModelsLoaded.value) return;
 	if (drawConfigDirty.value || drawAutoSaveTimer != null || drawSaving.value) {
 		// 绘图配置未落库时延后重载，避免水合用会话值覆盖正在编辑的输入
 		drawModelsStale = true;
@@ -4000,6 +4339,7 @@ async function loadDrawImageModels() {
 			{} as any,
 		) as AgentImageModel[];
 		drawImageModels.value = Array.isArray(rows) ? rows : [];
+		drawModelsLoaded.value = true;
 		await hydrateAgentImageSettingsFromSession();
 		// 已选模型被管理员下架：自动切回「无」，watcher 会触发自动保存；不处理会留下
 		// 悬空 id —— 前端无高亮卡片、后端保存与生成都会拒绝该模型
@@ -4035,17 +4375,26 @@ async function loadEmbeddedPanelResources(panel: AgentControlPanel): Promise<voi
 			loadVisionModels(),
 			loadModelSuccessRates(),
 			loadModelFreeQuota(),
+			loadModelUsageStats(),
 			loadAgentCreditBalance(),
 		]);
 	} else if (panel === 'draw') {
-		await Promise.all([loadDrawArtistPresets(), loadDrawImageModels()]);
+		await Promise.all([
+			loadDrawArtistPresets(),
+			loadDrawImageModels(),
+			loadModelSuccessRates(),
+			loadModelUsageStats(),
+		]);
 	} else if (panel === 'style') {
 		await loadUsableStyles();
 	} else if (panel === 'proactive') {
 		await loadProactiveSchedules();
 	} else if (panel === 'memory') {
-		await loadAgentCreditBalance();
-		await refreshContextWindow();
+		await Promise.all([
+			loadUserModels(),
+			loadAgentCreditBalance(),
+			refreshContextWindow(),
+		]);
 		if (session.value?.dialogueStyleId) await loadCompressionOverview();
 	}
 }
@@ -4076,17 +4425,14 @@ onMounted(async () => {
 			await loadSession();
 			if (!isSessionBannedPage.value) await loadEmbeddedPanelResources(props.embeddedPanel);
 		} else {
-			void loadModelSuccessRates();
-			void loadModelFreeQuota();
-			void loadAgentCreditBalance();
-			void loadUserModels();
-			void loadDrawArtistPresets();
-			void loadDrawImageModels();
-			// Independent lookups; loadSession needs instance + vision defaults, so it runs after.
-			await Promise.all([fetchInstance(true), loadUsableStyles(), loadVisionModels()]);
+			// 首屏对话仅拉必要基础数据；其余面板资源延迟到切入对应 tab 时再加载
+			await Promise.all([fetchInstance(true), loadVisionModels()]);
 			await loadSession();
 			// 被封禁会话：不加载聊天记录与会话内容，仅展示专用封禁页
 			if (!isSessionBannedPage.value) {
+				if (tab.value !== 'chat') {
+					refreshPanelLiveData(tab.value, 'enter');
+				}
 				if (props.messageId) {
 					await loadContextAround(props.messageId);
 					await nextTick();
@@ -5211,8 +5557,13 @@ async function onFormSubmit(payload: { text: string; file: DriveFile | null }) {
 	stopReplyPendingPoll();
 	const trimmed = payload.text.trim();
 	if (!trimmed && payload.file == null) return;
-	if (!session.value?.dialogueStyleId) {
-		os.alert({ type: 'info', text: i18n.ts._agents.needDialogueStyleBeforeSend });
+	if (!session.value?.dialogueStyleId || sessionDialogueStyleUnavailable.value) {
+		os.alert({
+			type: sessionDialogueStyleUnavailable.value ? 'warning' : 'info',
+			text: sessionDialogueStyleUnavailable.value
+				? '当前对话风格已下架或不可用，请重新选择对话风格。'
+				: i18n.ts._agents.needDialogueStyleBeforeSend,
+		});
 		tab.value = 'style';
 		return;
 	}
@@ -5701,6 +6052,25 @@ async function onAbortRequest() {
 	position: relative;
 }
 
+.unpublishedCharTag {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 10px;
+	padding: 5px 12px;
+	border-radius: 999px;
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-warn, #f59e0b) 28%, var(--MI_THEME-divider));
+	background: color-mix(in srgb, var(--MI_THEME-warn, #f59e0b) 8%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 0.82em;
+	line-height: 1.4;
+
+	> i {
+		color: var(--MI_THEME-warn, #f59e0b);
+		font-size: 1em;
+	}
+}
+
 .worldbookHitHint {
 	position: fixed;
 	top: 216px;
@@ -6138,6 +6508,10 @@ async function onAbortRequest() {
 	text-overflow: ellipsis;
 }
 
+.settingValueWarn {
+	color: var(--MI_THEME-warn, #f59e0b);
+}
+
 .selectCardList {
 	display: grid;
 	gap: 0.75em;
@@ -6226,6 +6600,80 @@ async function onAbortRequest() {
 	&:hover {
 		color: var(--MI_THEME-accent);
 	}
+}
+
+.usageWindowSeg {
+	display: inline-flex;
+	flex-shrink: 0;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--MI_THEME-panel);
+	border: solid 1px var(--MI_THEME-divider);
+}
+
+.usageWindowSegItem {
+	padding: 4px 9px;
+	border-radius: 999px;
+	font-size: 0.82em;
+	white-space: nowrap;
+	color: var(--MI_THEME-fgTransparentWeak);
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.usageWindowSegItemActive {
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-accentedBg);
+	font-weight: 600;
+
+	&:hover {
+		color: var(--MI_THEME-accent);
+	}
+}
+
+.modelFilterChips {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.4em;
+}
+
+.modelFilterChip {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.26em 0.72em;
+	border-radius: 999px;
+	border: solid 1px var(--MI_THEME-divider);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	font-size: 0.84em;
+	white-space: nowrap;
+	transition: border-color 0.15s, background 0.15s, color 0.15s;
+
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+	}
+}
+
+.modelFilterChipActive {
+	border-color: var(--MI_THEME-accent);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
+	color: var(--MI_THEME-accent);
+	font-weight: 600;
+}
+
+.modelFilterResetBtn {
+	margin-left: 0.2em;
+	font-size: 0.84em;
+}
+
+.drawToolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
 }
 
 .modelMetaLine {

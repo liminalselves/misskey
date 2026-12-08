@@ -87,6 +87,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.agentService.assertAgentsEnabled();
 			const session = await this.agentSessionsRepository.findOneBy({ id: ps.sessionId });
 			if (!session || session.userId !== me.id) throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'd3f0b2a4-9c1e-4b7a-8f5d-2a6c9e1b4f07' });
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(session);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, session);
 
 			const normalized = ps.schedules.map(item => {
 				const trigger = parseImportedTrigger(item.trigger);

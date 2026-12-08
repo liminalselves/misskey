@@ -53,6 +53,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 			this.agentService.assertAgentsEnabled();
 			const session = await this.agentSessionsRepository.findOneBy({ id: ps.sessionId });
 			if (!session || session.userId !== me.id) throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: 'cb7d298e-aa07-40c9-808d-00e39d294c13' });
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(session);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, session);
 			if (ps.status === 'active' && (!session.timeAwarenessEnabled || !session.scheduledProactiveEnabled)) {
 				throw new ApiError({ message: 'Scheduled proactive messages are disabled.', code: 'SCHEDULE_MODE_DISABLED', id: '88e3b4b8-0e34-4d0c-8d37-a4166fe362f4' });
 			}

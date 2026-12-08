@@ -7,8 +7,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader showBack narrowMergedRow>
 	<div class="_spacer" style="--MI_SPACER-w: 700px;">
 		<MkLoading v-if="loading"/>
-		<MkInfo v-else-if="character == null">{{ i18n.ts.somethingHappened }}</MkInfo>
+		<MkResult v-else-if="loadError === 'unavailable'" type="notFound" text="该角色已下架或不存在">
+			<MkButton primary rounded @click="goPlaza"><i class="ti ti-layout-grid"></i> 返回广场</MkButton>
+		</MkResult>
+		<MkResult v-else-if="loadError === 'error' || character == null" type="error" :text="loadErrorText ?? undefined">
+			<div class="_buttons" style="justify-content: center;">
+				<MkButton primary rounded @click="load()"><i class="ti ti-refresh"></i> {{ i18n.ts.retry }}</MkButton>
+				<MkButton rounded @click="goPlaza"><i class="ti ti-layout-grid"></i> 返回广场</MkButton>
+			</div>
+		</MkResult>
 		<div v-else class="_gaps_m">
+			<MkInfo v-if="character.isPublished === false || character.publishedVersion == null" warn>
+				该角色当前未上架广场，仅作者本人可见。
+			</MkInfo>
 			<div v-panel :class="$style.hero">
 				<div :class="$style.heroTop">
 					<div :class="$style.avatarWrap">
@@ -167,7 +178,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onMounted, ref, watch } from 'vue';
 import XSquarePlazaReviews from './square-plaza-reviews.vue';
 import type * as Misskey from 'misskey-js';
-import type { DriveFile, UserDetailed } from 'misskey-js/entities.js';
+import type { DriveFile, UserLite } from 'misskey-js/entities.js';
 import MkButton from '@/components/MkButton.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -197,7 +208,10 @@ type CharacterPlazaDetail = {
 	name: string;
 	summary: string | null;
 	publishedVersion?: number | null;
+	isPublished?: boolean;
 	avatarFileId: string | null;
+	user?: UserLite | null;
+	avatar?: DriveFile | null;
 	createdAt: string;
 	updatedAt: string;
 	promptStats: {
@@ -236,9 +250,11 @@ type CharacterPlazaDetail = {
 	};
 };
 
-const loading = ref(true);
+const loading = ref(false);
+const loadError = ref<'unavailable' | 'error' | null>(null);
+const loadErrorText = ref<string | null>(null);
 const character = ref<CharacterPlazaDetail | null>(null);
-const creator = ref<UserDetailed | null>(null);
+const creator = ref<UserLite | null>(null);
 const avatarFile = ref<DriveFile | null>(null);
 
 const isMine = computed(() => $i != null && character.value != null && character.value.userId === $i.id);
@@ -281,6 +297,8 @@ async function load(options: { silent?: boolean } = {}) {
 	const silent = options.silent === true && character.value != null;
 	if (!silent) {
 		loading.value = true;
+		loadError.value = null;
+		loadErrorText.value = null;
 		character.value = null;
 		creator.value = null;
 		avatarFile.value = null;
@@ -292,21 +310,35 @@ async function load(options: { silent?: boolean } = {}) {
 		) as CharacterPlazaDetail;
 		if (seq !== loadSeq) return;
 		character.value = row;
-		if (!silent || creator.value?.id !== row.userId || (avatarFile.value?.id ?? null) !== (row.avatarFileId ?? null)) {
+		if (row.user !== undefined) {
+			creator.value = row.user;
+		}
+		if (row.avatar !== undefined) {
+			avatarFile.value = row.avatar;
+		} else if (row.avatarFileId == null) {
+			avatarFile.value = null;
+		}
+		const needUser = row.user === undefined && (!silent || creator.value?.id !== row.userId);
+		const needAvatar = row.avatar === undefined && row.avatarFileId != null && (!silent || (avatarFile.value?.id ?? null) !== row.avatarFileId);
+		if (needUser || needAvatar) {
 			const [u, file] = await Promise.all([
-				(misskeyApi('users/show', { userId: row.userId }) as Promise<UserDetailed>).catch(() => null),
-				row.avatarFileId
-					? (misskeyApi('drive/files/show', { fileId: row.avatarFileId }) as Promise<DriveFile>).catch(() => null)
-					: Promise.resolve(null),
+				needUser ? (misskeyApi('users/show', { userId: row.userId }) as Promise<UserLite>).catch(() => null) : Promise.resolve(undefined),
+				needAvatar ? (misskeyApi('drive/files/show', { fileId: row.avatarFileId! }) as Promise<DriveFile>).catch(() => null) : Promise.resolve(undefined),
 			]);
 			if (seq !== loadSeq) return;
-			if (!silent || u != null) creator.value = u;
-			if (!silent || file != null || row.avatarFileId == null) avatarFile.value = file;
+			if (u !== undefined && (!silent || u != null)) creator.value = u;
+			if (file !== undefined && (!silent || file != null)) avatarFile.value = file;
 		}
-	} catch {
+	} catch (err) {
 		if (seq !== loadSeq) return;
 		if (!silent) {
-			os.alert({ type: 'error', text: i18n.ts.somethingHappened });
+			const code = err && typeof err === 'object' ? (err as { code?: string }).code : undefined;
+			if (code === 'NO_SUCH_CHARACTER') {
+				loadError.value = 'unavailable';
+			} else {
+				loadError.value = 'error';
+				loadErrorText.value = formatApiError(err);
+			}
 		}
 	} finally {
 		if (seq === loadSeq && !silent) {

@@ -401,6 +401,7 @@ export const paramDef = {
 				required: ['id', 'timeWindowMinutes', 'blockThreshold', 'enabled'],
 			},
 		},
+		agentReviewAutoAiEnabled: { type: 'boolean' },
 		agentCheckinSettings: { type: 'object', nullable: true, additionalProperties: true },
 		agentRedeemPurchaseUrl: { type: 'string', nullable: true, maxLength: 1024 },
 		agentAliyaCharacterId: { type: 'string', nullable: true, maxLength: 256 },
@@ -1436,6 +1437,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					blockThreshold: Math.max(1, Math.min(1000, Math.trunc(r.blockThreshold))),
 					enabled: r.enabled !== false,
 				}));
+			}
+			if (ps.agentReviewAutoAiEnabled !== undefined) {
+				set.agentReviewAutoAiEnabled = ps.agentReviewAutoAiEnabled;
 			}
 
 			if (ps.agentCheckinSettings !== undefined) {

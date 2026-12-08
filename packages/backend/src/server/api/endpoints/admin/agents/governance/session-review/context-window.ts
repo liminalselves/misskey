@@ -67,9 +67,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.agentService.assertAgentsEnabled();
 			const session = await loadSessionForReview(this.agentSessionsRepository, ps.sessionId);
 
-			const characterRow = await this.agentCharactersRepository.findOneByOrFail({ id: session.characterId });
-			if (!session.dialogueStyleId) {
-				const connection = await this.agentService.resolveModelConnectionForUser(await this.metaService.fetch(true), session.agentModelId ?? null, session.userId);
+			const instanceMeta = await this.metaService.fetch(true);
+			const emptyWindow = async () => {
+				const connection = await this.agentService.resolveModelConnectionForUser(instanceMeta, session.agentModelId ?? null, session.userId);
 				return {
 					maxContextTokens: connection.maxContextTokens,
 					historyBudgetTokens: 0,
@@ -77,15 +77,27 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					oldestIncludedMessageId: null,
 					tokenMode: 'exact' as const,
 				};
-			}
-			const styleRow = await this.agentDialogueStylesRepository.findOneByOrFail({ id: session.dialogueStyleId });
+			};
 
-			const instanceMeta = await this.metaService.fetch(true);
+			const characterRow = await this.agentCharactersRepository.findOneBy({ id: session.characterId });
+			if (!characterRow || !session.dialogueStyleId) {
+				return await emptyWindow();
+			}
+			const styleRow = await this.agentDialogueStylesRepository.findOneBy({ id: session.dialogueStyleId });
+			if (!styleRow) {
+				return await emptyWindow();
+			}
+
 			this.agentService.assertLlmConfigured(instanceMeta);
 
-			const usePublishedFace = session.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
-			const style = this.agentService.effectiveStyleForSession(styleRow, session);
+			let character: ReturnType<AgentService['effectiveCharacterForLlm']>;
+			let style: ReturnType<AgentService['effectiveStyleForSession']>;
+			try {
+				character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
+				style = this.agentService.effectiveStyleForSession(styleRow, session);
+			} catch {
+				return await emptyWindow();
+			}
 
 			// 与发信路径、压缩区带使用同一 H，确保分割线位置与实际上下文窗口完全对齐
 			const longMemProvider = this.agentCompressionMemoryService.resolveEffectiveProvider(

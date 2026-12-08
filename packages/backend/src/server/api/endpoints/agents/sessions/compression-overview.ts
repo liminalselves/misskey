@@ -110,6 +110,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!row || row.userId !== me.id) {
 				throw new ApiError({ message: 'No such session.', code: 'NO_SUCH_SESSION', id: '775235f7-4ecd-4dbf-9dda-1f020b8b8bac' });
 			}
+			const characterRow = await this.agentService.loadCharacterForAgentSessionOrThrow(row);
+			this.agentService.assertAgentUserSessionChatAllowed(characterRow, row);
 			if (!row.dialogueStyleId) {
 				return {
 					historyBudgetTokens: 0,
@@ -123,12 +125,29 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					injectionPreview: null,
 				};
 			}
-			const characterRow = await this.agentCharactersRepository.findOneByOrFail({ id: row.characterId });
-			this.agentService.assertAgentUserSessionChatAllowed(characterRow, row);
-			const styleRow = await this.agentDialogueStylesRepository.findOneByOrFail({ id: row.dialogueStyleId });
+			const styleRow = await this.agentDialogueStylesRepository.findOneBy({ id: row.dialogueStyleId });
+			if (!styleRow) {
+				await this.agentService.reapDeadDialogueStyle(row.id, row.dialogueStyleId);
+				throw new ApiError({
+					message: 'This dialogue style is not available.',
+					code: 'STYLE_NOT_AVAILABLE',
+					id: 'b65b4b04-8506-4509-a909-0161a75cb165',
+				});
+			}
+			try {
+				await this.agentService.assertCanUseDialogueStyle(me.id, styleRow, {
+					forNewSession: false,
+					sessionDialogueStyleId: row.dialogueStyleId,
+					sessionKind: row.sessionKind,
+				});
+			} catch (e) {
+				if (e instanceof ApiError && e.code === 'STYLE_NOT_AVAILABLE') {
+					await this.agentService.reapDeadDialogueStyle(row.id, row.dialogueStyleId);
+				}
+				throw e;
+			}
 			this.agentService.assertSessionStylePolicy({ sessionKind: row.sessionKind, style: styleRow, userId: me.id });
-			const usePublished = row.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublished);
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, row);
 			const style = this.agentService.effectiveStyleForSession(styleRow, row);
 			const instanceMeta = await this.metaService.fetch(true);
 			const longMemProvider = this.agentCompressionMemoryService.resolveEffectiveProvider(

@@ -5,7 +5,7 @@
 
 import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
-import type { AgentCharactersRepository, AgentMessagesRepository, AgentSessionsRepository } from '@/models/_.js';
+import type { AgentCharactersRepository, AgentMessagesRepository, AgentSessionsRepository, UsersRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
@@ -13,6 +13,8 @@ import { AgentService } from '@/core/AgentService.js';
 import { AgentPlazaReviewService } from '@/core/AgentPlazaReviewService.js';
 import { AgentKnowledgeService } from '@/core/AgentKnowledgeService.js';
 import { MetaService } from '@/core/MetaService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { DriveFileEntityService } from '@/core/entities/DriveFileEntityService.js';
 import { batchCommunityAssistantReplyCountByCharacterIds } from '@/core/agent-plaza-display-stats.js';
 
 export const meta = {
@@ -113,6 +115,8 @@ export const meta = {
 			conversationCount: { type: 'integer', optional: false, nullable: false },
 			/** community 会话内 role=assistant のメッセージ総数（AI 返信回数） */
 			aiReplyCount: { type: 'integer', optional: false, nullable: false },
+			user: { type: 'object', ref: 'UserLite', nullable: true, optional: true },
+			avatar: { type: 'object', ref: 'DriveFile', nullable: true, optional: true },
 		},
 	},
 } as const;
@@ -135,10 +139,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.agentMessagesRepository)
 		private agentMessagesRepository: AgentMessagesRepository,
 
+		@Inject(DI.usersRepository)
+		private usersRepository: UsersRepository,
+
 		private agentService: AgentService,
 		private agentPlazaReviewService: AgentPlazaReviewService,
 		private agentKnowledgeService: AgentKnowledgeService,
 		private metaService: MetaService,
+		private userEntityService: UserEntityService,
+		private driveFileEntityService: DriveFileEntityService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
@@ -151,13 +160,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			const d = this.agentService.characterPlazaDisplayFields(row);
 			const promptStats = this.agentPlazaReviewService.characterPromptStatsFromRow(row);
-			const [conversationCount, aiReplyMap, rating, mine, usesExternalKnowledge] = await Promise.all([
+			const [conversationCount, aiReplyMap, rating, mine, usesExternalKnowledge, authorRow, avatar] = await Promise.all([
 				this.agentSessionsRepository.count({ where: { characterId: row.id, sessionKind: 'community' } }),
 				batchCommunityAssistantReplyCountByCharacterIds(this.agentMessagesRepository, [row.id]),
 				this.agentPlazaReviewService.getRatingAggregate({ characterId: ps.characterId }),
 				this.agentPlazaReviewService.findMyReview(me.id, { characterId: ps.characterId }),
 				this.metaService.fetch().then(instance => this.agentKnowledgeService.resolveActiveSource(instance, row.id)).then(x => x != null),
+				this.usersRepository.findOneBy({ id: row.userId }),
+				d.avatarFileId ? this.driveFileEntityService.pack(d.avatarFileId, {}).catch(() => null) : Promise.resolve(null),
 			]);
+			const user = authorRow ? await this.userEntityService.pack(authorRow, me, { schema: 'UserLite' }) : null;
 			const aiReplyCount = aiReplyMap.get(row.id) ?? 0;
 			let openSourcePrompt: {
 				personality: string;
@@ -207,6 +219,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				aiReplyCount,
 				rating: { average: rating.average, count: rating.count },
 				...(mine ? { myReview: { noteId: mine.noteId, stars: mine.stars } } : {}),
+				user,
+				avatar,
 			};
 		});
 	}

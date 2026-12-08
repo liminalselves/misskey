@@ -5,7 +5,7 @@
 
 import ms from 'ms';
 import { Inject, Injectable } from '@nestjs/common';
-import type { AgentCharactersRepository } from '@/models/_.js';
+import type { AgentCharactersRepository, AgentSessionsRepository } from '@/models/_.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
@@ -115,6 +115,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.agentCharactersRepository)
 		private agentCharactersRepository: AgentCharactersRepository,
 
+		@Inject(DI.agentSessionsRepository)
+		private agentSessionsRepository: AgentSessionsRepository,
+
 		private agentService: AgentService,
 		private driveFileEntityService: DriveFileEntityService,
 	) {
@@ -126,9 +129,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			const isOwner = row.userId === me.id;
 			if (!isOwner && !this.agentService.isListedOnPlazaCharacter(row)) {
-				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: 'c4c3e7fa-44ae-4389-8e76-007888f34739' });
+				if (row.moderationBanned === true || !(await this.agentSessionsRepository.existsBy({ userId: me.id, characterId: row.id }))) {
+					throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: 'c4c3e7fa-44ae-4389-8e76-007888f34739' });
+				}
 			}
-			const display = isOwner ? row : this.agentService.effectiveCharacterForLlm(row, true);
+			let display = row;
+			if (!isOwner) {
+				try {
+					display = await this.agentService.resolveEffectiveCharacterForSession(row, { sessionKind: 'community' });
+				} catch {
+					throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: 'c4c3e7fa-44ae-4389-8e76-007888f34739' });
+				}
+			}
 			const avatar = display.avatarFileId
 				? await this.driveFileEntityService.pack(display.avatarFileId, {})
 					.catch(() => null)

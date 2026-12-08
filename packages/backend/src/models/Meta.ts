@@ -1299,6 +1299,12 @@ export class MiMeta {
 	})
 	public agentReviewTriggerRules: MiAgentReviewTriggerRule[];
 
+	@Column('boolean', {
+		default: false,
+		comment: '智能体待审核项提交时是否自动触发 AI 初审建议',
+	})
+	public agentReviewAutoAiEnabled: boolean;
+
 	@Column('jsonb', {
 		nullable: true,
 		default: null,

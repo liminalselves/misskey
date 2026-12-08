@@ -45,9 +45,11 @@ export * as 'admin/agents/governance/messages/list' from './endpoints/admin/agen
 export * as 'admin/agents/governance/model-reports/list' from './endpoints/admin/agents/governance/model-reports/list.js';
 export * as 'admin/agents/governance/model-reports/pending-exists' from './endpoints/admin/agents/governance/model-reports/pending-exists.js';
 export * as 'admin/agents/governance/model-reports/resolve' from './endpoints/admin/agents/governance/model-reports/resolve.js';
+export * as 'admin/agents/governance/review/ai-review' from './endpoints/admin/agents/governance/review/ai-review.js';
 export * as 'admin/agents/governance/review/detail' from './endpoints/admin/agents/governance/review/detail.js';
 export * as 'admin/agents/governance/review/list' from './endpoints/admin/agents/governance/review/list.js';
 export * as 'admin/agents/governance/review/resolve' from './endpoints/admin/agents/governance/review/resolve.js';
+export * as 'admin/agents/governance/review/set-auto-ai' from './endpoints/admin/agents/governance/review/set-auto-ai.js';
 export * as 'admin/agents/governance/review/set-character-banned' from './endpoints/admin/agents/governance/review/set-character-banned.js';
 export * as 'admin/agents/governance/session-review/byok-models' from './endpoints/admin/agents/governance/session-review/byok-models.js';
 export * as 'admin/agents/governance/session-review/character' from './endpoints/admin/agents/governance/session-review/character.js';
@@ -229,6 +231,7 @@ export * as 'agents/proactive-schedules/set-status' from './endpoints/agents/pro
 export * as 'agents/proactive-schedules/delete' from './endpoints/agents/proactive-schedules/delete.js';
 export * as 'agents/proactive-schedules/import' from './endpoints/agents/proactive-schedules/import.js';
 export * as 'agents/models/success-rates' from './endpoints/agents/models/success-rates.js';
+export * as 'agents/models/usage-stats' from './endpoints/agents/models/usage-stats.js';
 export * as 'agents/models/free-quota' from './endpoints/agents/models/free-quota.js';
 export * as 'agents/model-announcements/unread' from './endpoints/agents/model-announcements/unread.js';
 export * as 'agents/model-announcements/read' from './endpoints/agents/model-announcements/read.js';
