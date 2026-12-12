@@ -32,61 +32,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 
-		<!-- 全局搜索 / 使用量窗口 / 筛选 / 排序工具栏 -->
-		<div :class="$style.filterPanel">
-			<div :class="$style.toolbarRow">
-				<MkInput v-model="modelSearch" type="search" placeholder="搜索模型（名称 / 简介 / 分组）" :class="$style.searchInput">
-					<template #prefix><i class="ti ti-search"></i></template>
-				</MkInput>
-				<div :class="$style.windowSeg" role="tablist" aria-label="统计时间窗口">
-					<button
-						v-for="w in usageWindowOptions"
-						:key="w.value"
-						type="button"
-						role="tab"
-						class="_button"
-						:aria-selected="usageWindow === w.value"
-						:title="w.label"
-						:class="[$style.windowSegItem, usageWindow === w.value ? $style.windowSegItemActive : '']"
-						@click="setUsageWindow(w.value)"
-					>
-						{{ w.shortLabel }}
-					</button>
-				</div>
-				<button
-					type="button"
-					class="_button"
-					:class="[$style.sortBtn, modelSortKey !== 'default' ? $style.sortBtnActive : '']"
-					:title="`排序：${currentModelSortLabel}`"
-					@click="openModelSortMenu"
-				>
-					<i class="ti ti-arrows-sort"></i>
-					<span :class="$style.sortBtnLabel">{{ currentModelSortLabel }}</span>
-				</button>
-			</div>
-			<div :class="$style.filterChipsRow" role="tablist" aria-label="模型筛选">
-				<button
-					v-for="f in filterChipOptions"
-					:key="f.key"
-					type="button"
-					role="tab"
-					class="_button"
-					:aria-selected="modelFilter === f.key"
-					:class="[$style.filterChip, modelFilter === f.key ? $style.filterChipActive : '']"
-					@click="modelFilter = f.key"
-				>
-					{{ f.label }}
-				</button>
-				<button
-					v-if="modelFiltersActive"
-					type="button"
-					class="_textButton"
-					:class="$style.resetFilterBtn"
-					@click="resetModelFilters"
-				>
-					清除筛选
-				</button>
-			</div>
+		<!-- 全局搜索 / 排序工具栏 -->
+		<div :class="$style.toolbarRow">
+			<MkInput v-model="modelSearch" type="search" placeholder="搜索模型（名称 / 简介 / 分组）" :class="$style.searchInput">
+				<template #prefix><i class="ti ti-search"></i></template>
+			</MkInput>
+			<button
+				type="button"
+				class="_button"
+				:class="[$style.sortBtn, modelSortKey !== 'default' ? $style.sortBtnActive : '']"
+				:title="`排序：${currentModelSortLabel}`"
+				@click="openModelSortMenu"
+			>
+				<i class="ti ti-arrows-sort"></i>
+				<span :class="$style.sortBtnLabel">{{ currentModelSortLabel }}</span>
+			</button>
 		</div>
 
 		<!-- 对话模型分区 -->
@@ -107,12 +67,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<!-- 分组筛选 + 添加自定义模型入口 -->
 		<div v-if="modelGroupTabs.length > 1 || byokEnabled" :class="$style.tabsRow">
-			<div v-if="modelGroupTabs.length > 1" :class="$style.modelGroupTabs" role="tablist">
+			<MkChipScroller v-if="modelGroupTabs.length > 1" :class="$style.modelGroupScroller" :activeKey="modelGroupFilter" role="tablist" aria-label="模型分组">
 				<button
 					v-for="t in modelGroupTabs"
 					:key="t.key"
 					type="button"
 					role="tab"
+					class="_button"
 					:aria-selected="modelGroupFilter === t.key"
 					:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
 					@click="modelGroupFilter = t.key"
@@ -120,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
 					<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
 				</button>
-			</div>
+			</MkChipScroller>
 			<MkButton v-if="byokEnabled" primary rounded small :disabled="userModels.length >= byokMaxUserModels" :class="$style.tabsAction" @click="openCreateModel">
 				<i class="ti ti-plus"></i> {{ i18n.ts._agents.byokAddModel }}
 			</MkButton>
@@ -222,18 +183,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</template>
 									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 								</span>
-								<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-									<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-									<span :class="[$style.modelMetaChipVal, (siteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-										{{ formatUsageCountCompact(siteUsage[m.id] ?? 0) }}
-									</span>
-								</span>
-								<span v-if="(myUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-									<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">我用过</span>
-									<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValAccent]">{{ formatUsageCountCompact(myUsage[m.id]) }} 次</span>
-								</span>
 								<span v-if="freeQuota[m.id] && freeQuota[m.id].total > 0" :class="$style.modelMetaChip" role="listitem">
 									<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 									<span :class="$style.modelMetaChipKicker">{{ i18n.ts._agents.modelChipFreeQuota }}</span>
@@ -261,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<!-- 自定义模型为空时的引导（自定义模型均归入「其他」分组） -->
 			<button
-				v-if="byokEnabled && userModels.length === 0 && (modelGroupFilter === '__all__' || modelGroupFilter === '__none__') && modelFilter === 'all' && modelSearch.trim() === ''"
+				v-if="byokEnabled && userModels.length === 0 && (modelGroupFilter === '__all__' || modelGroupFilter === '__none__') && modelSearch.trim() === ''"
 				type="button"
 				class="_button"
 				:class="$style.emptyState"
@@ -338,18 +287,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</template>
 									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 								</span>
-								<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-									<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-									<span :class="[$style.modelMetaChipVal, (siteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-										{{ formatUsageCountCompact(siteUsage[m.id] ?? 0) }}
-									</span>
-								</span>
-								<span v-if="(myUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-									<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">我用过</span>
-									<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValAccent]">{{ formatUsageCountCompact(myUsage[m.id]) }} 次</span>
-								</span>
 								<span v-if="m.supportsReferenceImage" :class="$style.modelMetaChip" role="listitem">
 									<i class="ti ti-photo" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 									<span :class="$style.modelMetaChipVal">{{ i18n.ts._agents.imageModelReferenceImage }}</span>
@@ -412,18 +349,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</template>
 									<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 								</span>
-								<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-									<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-									<span :class="[$style.modelMetaChipVal, (siteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-										{{ formatUsageCountCompact(siteUsage[m.id] ?? 0) }}
-									</span>
-								</span>
-								<span v-if="(myUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-									<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-									<span :class="$style.modelMetaChipKicker">我用过</span>
-									<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValAccent]">{{ formatUsageCountCompact(myUsage[m.id]) }} 次</span>
-								</span>
 							</div>
 						</div>
 					</div>
@@ -452,19 +377,10 @@ import { useStream } from '@/stream.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
 import { useRouter } from '@/router.js';
-import {
-	filterModels,
-	formatUsageCountCompact,
-	matchesModelSearch,
-	sortModels,
-} from '@/utility/agent-model-sort.js';
-import type { AgentModelFilterKey, AgentModelSortKey } from '@/utility/agent-model-sort.js';
-import {
-	AGENT_MODEL_USAGE_WINDOW_OPTIONS,
-	fetchAgentModelUsageStats,
-	normalizeAgentModelUsageWindow,
-} from '@/utility/agent-model-usage.js';
-import type { AgentModelUsageWindow } from '@/utility/agent-model-usage.js';
+import { matchesModelSearch, sortModels } from '@/utility/agent-model-sort.js';
+import type { AgentModelSortKey } from '@/utility/agent-model-sort.js';
+import { fetchAgentModelHotUsage } from '@/utility/agent-model-usage.js';
+import MkChipScroller from '@/components/MkChipScroller.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { AgentsByokModelsListResponse } from 'misskey-js/entities.js';
 
@@ -545,8 +461,8 @@ const userModels = ref<UserModel[]>([]);
 const imageModels = ref<AgentImageModel[]>([]);
 const visionModels = ref<AgentVisionModel[]>([]);
 const successRates = ref<Record<string, SuccessRateRow>>({});
-const siteUsage = ref<Record<string, number>>({});
-const myUsage = ref<Record<string, number>>({});
+/** 「热门」排序用的全站近 24 小时调用次数（不在界面展示） */
+const hotUsage = ref<Record<string, number>>({});
 const creditBalance = ref<number | null>(null);
 // 等待提供商弹窗关闭后再打开表单弹窗时暂存的选择；undefined 表示未选择
 let pendingProvider: ByokProvider | null | undefined = undefined;
@@ -588,16 +504,12 @@ const allModels = computed<ModelRow[]>(() => {
 /** 分组筛选：'__all__' 全部、'__none__' 其他（无分组）、其余为分组名 */
 const modelGroupFilter = ref<string>('__all__');
 const modelSearch = ref('');
-const modelFilter = ref<AgentModelFilterKey>('all');
 
 const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
-const MODEL_USAGE_WINDOW_STORAGE_KEY = 'agentModelUsageWindow';
 
 const sortOptions: ReadonlyArray<{ value: AgentModelSortKey; label: string }> = [
 	{ value: 'default', label: '默认排序' },
-	{ value: 'siteUsageDesc', label: '全站使用量：高到低' },
-	{ value: 'siteUsageAsc', label: '全站使用量：低到高' },
-	{ value: 'myUsageDesc', label: '我的使用量：高到低' },
+	{ value: 'hotDesc', label: '热门' },
 	{ value: 'successDesc', label: '成功率(1h)' },
 	{ value: 'priceAsc', label: '价格：低到高' },
 	{ value: 'priceDesc', label: '价格：高到低' },
@@ -614,50 +526,12 @@ function loadStoredSortKey(): AgentModelSortKey {
 	return 'default';
 }
 
-function loadStoredUsageWindow(): AgentModelUsageWindow {
-	try {
-		return normalizeAgentModelUsageWindow(window.localStorage.getItem(MODEL_USAGE_WINDOW_STORAGE_KEY));
-	} catch {
-		return '24h';
-	}
-}
-
 const modelSortKey = ref<AgentModelSortKey>(loadStoredSortKey());
-const usageWindow = ref<AgentModelUsageWindow>(loadStoredUsageWindow());
-const usageWindowOptions = AGENT_MODEL_USAGE_WINDOW_OPTIONS;
 
 watch(modelSortKey, (v) => {
 	try {
 		window.localStorage.setItem(MODEL_SORT_STORAGE_KEY, v);
 	} catch { /* ignore */ }
-});
-
-watch(usageWindow, (v) => {
-	try {
-		window.localStorage.setItem(MODEL_USAGE_WINDOW_STORAGE_KEY, v);
-	} catch { /* ignore */ }
-});
-
-const usageWindowLabel = computed(() => usageWindowOptions.find(o => o.value === usageWindow.value)?.label ?? '近 24 小时');
-const usageWindowShortLabel = computed(() => usageWindowOptions.find(o => o.value === usageWindow.value)?.shortLabel ?? '24h');
-
-const filterChipOptions = computed<ReadonlyArray<{ key: AgentModelFilterKey; label: string }>>(() => {
-	const items: Array<{ key: AgentModelFilterKey; label: string }> = [
-		{ key: 'all', label: '全部' },
-		{ key: 'mineUsed', label: '我用过' },
-		{ key: 'sitePopular', label: '有调用' },
-		{ key: 'freeQuota', label: '免费额度' },
-	];
-	if (byokEnabled.value || userModels.value.length > 0) {
-		items.push({ key: 'byok', label: 'BYOK' });
-	}
-	return items;
-});
-
-watch([byokEnabled, () => userModels.value.length], () => {
-	if (!byokEnabled.value && userModels.value.length === 0 && modelFilter.value === 'byok') {
-		modelFilter.value = 'all';
-	}
 });
 
 const currentModelSortLabel = computed(() => sortOptions.find(o => o.value === modelSortKey.value)?.label ?? '默认排序');
@@ -671,12 +545,11 @@ function openModelSortMenu(ev: MouseEvent) {
 }
 
 const modelFiltersActive = computed(() =>
-	modelSearch.value.trim() !== '' || modelFilter.value !== 'all' || modelGroupFilter.value !== '__all__',
+	modelSearch.value.trim() !== '' || modelGroupFilter.value !== '__all__',
 );
 
 function resetModelFilters() {
 	modelSearch.value = '';
-	modelFilter.value = 'all';
 	modelGroupFilter.value = '__all__';
 }
 
@@ -699,23 +572,12 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 	return tabs;
 });
 
-const modelFilterContext = computed(() => ({
-	siteUsage: siteUsage.value,
-	myUsage: myUsage.value,
-	freeQuota: freeQuota.value,
-}));
-
-const modelUsageOptions = computed(() => ({
-	siteUsage: siteUsage.value,
-	myUsage: myUsage.value,
-}));
-
 /** 绘图与识图区没有上下文/输出维度，这两个排序键在其视图下退回默认排序 */
 const effectiveNonChatSortKey = computed<AgentModelSortKey>(() =>
 	modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc' ? 'default' : modelSortKey.value,
 );
 
-/** 按分组、属性、搜索词筛选并排序后的对话模型列表 */
+/** 按分组、搜索词筛选并排序后的对话模型列表 */
 const visibleModels = computed(() => {
 	const models = allModels.value;
 	const grouped = modelGroupFilter.value === '__all__'
@@ -723,21 +585,18 @@ const visibleModels = computed(() => {
 		: modelGroupFilter.value === '__none__'
 			? models.filter(m => !m.group)
 			: models.filter(m => m.group === modelGroupFilter.value);
-	const filtered = filterModels(grouped, modelFilter.value, modelFilterContext.value)
-		.filter(m => matchesModelSearch(m, modelSearch.value));
-	return sortModels(filtered, modelSortKey.value, successRates.value, modelUsageOptions.value);
+	const filtered = grouped.filter(m => matchesModelSearch(m, modelSearch.value));
+	return sortModels(filtered, modelSortKey.value, successRates.value, hotUsage.value);
 });
 
 const visibleImageModels = computed(() => {
-	const filtered = filterModels(imageModels.value, modelFilter.value, modelFilterContext.value)
-		.filter(m => matchesModelSearch(m, modelSearch.value));
-	return sortModels(filtered, effectiveNonChatSortKey.value, successRates.value, modelUsageOptions.value);
+	const filtered = imageModels.value.filter(m => matchesModelSearch(m, modelSearch.value));
+	return sortModels(filtered, effectiveNonChatSortKey.value, successRates.value, hotUsage.value);
 });
 
 const visibleVisionModels = computed(() => {
-	const filtered = filterModels(visionModels.value, modelFilter.value, modelFilterContext.value)
-		.filter(m => matchesModelSearch(m, modelSearch.value));
-	return sortModels(filtered, effectiveNonChatSortKey.value, successRates.value, modelUsageOptions.value);
+	const filtered = visionModels.value.filter(m => matchesModelSearch(m, modelSearch.value));
+	return sortModels(filtered, effectiveNonChatSortKey.value, successRates.value, hotUsage.value);
 });
 
 /** 模型列表行内展示用（无单位后缀，缩短数字） */
@@ -852,25 +711,9 @@ function openByokHint() {
 }
 
 let loadAllSeq = 0;
-let usageStatsSeq = 0;
-
-async function refreshUsageStats() {
-	const seq = ++usageStatsSeq;
-	const stats = await fetchAgentModelUsageStats({ window: usageWindow.value, includeMine: true });
-	if (seq !== usageStatsSeq) return;
-	siteUsage.value = stats.siteUsage;
-	myUsage.value = stats.myUsage;
-}
-
-function setUsageWindow(next: AgentModelUsageWindow) {
-	if (usageWindow.value === next) return;
-	usageWindow.value = next;
-	void refreshUsageStats();
-}
 
 async function loadAll(opts: { silent?: boolean } = {}) {
 	const seq = ++loadAllSeq;
-	const uSeq = ++usageStatsSeq;
 	if (!opts.silent && !hasLoadedOnce.value) {
 		loading.value = true;
 	}
@@ -884,7 +727,7 @@ async function loadAll(opts: { silent?: boolean } = {}) {
 			visionRes,
 			rateRes,
 			quotaRes,
-			usageRes,
+			hotRes,
 		] = await Promise.all([
 			fetchInstance(true),
 			initialByokEnabled
@@ -894,7 +737,7 @@ async function loadAll(opts: { silent?: boolean } = {}) {
 			misskeyApi('agents/vision-models/list' as Parameters<typeof misskeyApi>[0], {} as any).catch(() => null as { models: AgentVisionModel[] } | null) as Promise<{ models: AgentVisionModel[] } | null>,
 			misskeyApi('agents/models/success-rates', { windowMs: 60 * 60 * 1000 }).catch(() => null as { rates: { modelId: string; total: number; success: number; failed: number; aborted: number }[] } | null),
 			misskeyApi('agents/models/free-quota', {}).catch(() => null as { modelId: string; freeQuotaUsed: number; freeQuotaTotal: number }[] | null),
-			fetchAgentModelUsageStats({ window: usageWindow.value, includeMine: true }),
+			fetchAgentModelHotUsage(),
 			loadCreditBalance(),
 		]);
 		if (seq !== loadAllSeq) return;
@@ -916,10 +759,7 @@ async function loadAll(opts: { silent?: boolean } = {}) {
 			for (const q of quotaRes) quotaMap[q.modelId] = { used: q.freeQuotaUsed, total: q.freeQuotaTotal };
 			freeQuota.value = quotaMap;
 		}
-		if (uSeq === usageStatsSeq) {
-			siteUsage.value = usageRes.siteUsage;
-			myUsage.value = usageRes.myUsage;
-		}
+		hotUsage.value = hotRes;
 		hasLoadedOnce.value = true;
 	} catch (e) {
 		if (seq !== loadAllSeq) return;
@@ -935,13 +775,12 @@ async function loadAll(opts: { silent?: boolean } = {}) {
 
 async function refreshImageModelsOnly() {
 	try {
-		const [rows, usageRes] = await Promise.all([
+		const [rows, hotRes] = await Promise.all([
 			misskeyApi('agents/images/models/list' as Parameters<typeof misskeyApi>[0], {} as any) as Promise<AgentImageModel[]>,
-			fetchAgentModelUsageStats({ window: usageWindow.value, includeMine: true }),
+			fetchAgentModelHotUsage(),
 		]);
 		if (Array.isArray(rows)) imageModels.value = rows;
-		siteUsage.value = usageRes.siteUsage;
-		myUsage.value = usageRes.myUsage;
+		hotUsage.value = hotRes;
 	} catch { /* ignore */ }
 }
 
@@ -1167,12 +1006,16 @@ onBeforeUnmount(() => {
 	flex-shrink: 0;
 }
 
-/* 分组筛选行：pills 在左，主操作按钮在右 */
+/* 分组筛选行：标签单行横向滚动占满剩余宽度，主操作按钮固定在右 */
 .tabsRow {
 	display: flex;
 	align-items: center;
-	gap: 0.5em 0.75em;
-	flex-wrap: wrap;
+	gap: 0.75em;
+	min-width: 0;
+}
+
+.modelGroupScroller {
+	flex: 1;
 }
 
 .tabsAction {
@@ -1180,53 +1023,15 @@ onBeforeUnmount(() => {
 	flex-shrink: 0;
 }
 
-.filterPanel {
-	display: flex;
-	flex-direction: column;
-	gap: 0.55em;
-}
-
 .toolbarRow {
 	display: flex;
 	align-items: center;
 	gap: 0.5em;
-	flex-wrap: wrap;
 }
 
 .searchInput {
-	flex: 1 1 200px;
+	flex: 1 1 0;
 	min-width: 0;
-}
-
-.windowSeg {
-	display: inline-flex;
-	flex-shrink: 0;
-	padding: 3px;
-	border-radius: 999px;
-	background: var(--MI_THEME-panel);
-	border: solid 1px var(--MI_THEME-divider);
-}
-
-.windowSegItem {
-	padding: 4px 10px;
-	border-radius: 999px;
-	font-size: 0.84em;
-	white-space: nowrap;
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:hover {
-		color: var(--MI_THEME-fg);
-	}
-}
-
-.windowSegItemActive {
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-	font-weight: 600;
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-	}
 }
 
 .sortBtn {
@@ -1262,51 +1067,10 @@ onBeforeUnmount(() => {
 	white-space: nowrap;
 }
 
-.filterChipsRow {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.4em;
-}
-
-.filterChip {
-	display: inline-flex;
-	align-items: center;
-	padding: 0.28em 0.78em;
-	border-radius: 999px;
-	border: solid 1px var(--MI_THEME-divider);
-	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
-	font-size: 0.85em;
-	white-space: nowrap;
-	transition: border-color 0.15s, background 0.15s, color 0.15s;
-
-	&:hover {
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
-	}
-}
-
-.filterChipActive {
-	border-color: var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-accent);
-	font-weight: 600;
-}
-
-.resetFilterBtn {
-	margin-left: 0.25em;
-	font-size: 0.85em;
-}
-
 /* 分组筛选导航：全部 / 各分组 / 其他 */
-.modelGroupTabs {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4em;
-}
-
 .modelGroupTab {
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 0.45em;
 	padding: 0.32em 0.8em;
