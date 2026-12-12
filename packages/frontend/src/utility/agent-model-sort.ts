@@ -10,13 +10,9 @@ export type ModelSortKey =
 	| 'successDesc'
 	| 'contextDesc'
 	| 'outputDesc'
-	| 'siteUsageDesc'
-	| 'siteUsageAsc'
-	| 'myUsageDesc';
+	| 'hotDesc';
 
 export type AgentModelSortKey = ModelSortKey;
-
-export type AgentModelFilterKey = 'all' | 'mineUsed' | 'sitePopular' | 'freeQuota' | 'byok';
 
 export type SortableModel = {
 	id: string;
@@ -30,23 +26,6 @@ export type SortableModel = {
 export type SuccessRates = Partial<Record<string, { success: number; total: number }>>;
 
 export type UsageMap = Partial<Record<string, number>>;
-
-export type SortModelsOptions = {
-	siteUsage?: UsageMap;
-	myUsage?: UsageMap;
-};
-
-export type FilterableModel = {
-	id: string;
-	isUserModel?: boolean;
-	freeQuotaTotal?: number;
-};
-
-export type ModelFilterContext = {
-	siteUsage?: UsageMap;
-	myUsage?: UsageMap;
-	freeQuota?: Partial<Record<string, { used: number; total: number }>>;
-};
 
 function usageCount(usage: UsageMap | undefined, id: string): number {
 	const raw = usage?.[id];
@@ -71,12 +50,12 @@ function successRatio(rates: SuccessRates, id: string): { rate: number; total: n
 	return { rate: r.success / r.total, total: r.total };
 }
 
-/** 稳定排序，不修改入参；默认顺序保持后端/分组给出的原序。 */
+/** 稳定排序，不修改入参；默认顺序保持后端/分组给出的原序。siteUsage 为「热门」所用的全站调用次数。 */
 export function sortModels<T extends SortableModel>(
 	list: T[],
 	key: ModelSortKey,
 	rates: SuccessRates = {},
-	usage?: SortModelsOptions,
+	siteUsage: UsageMap = {},
 ): T[] {
 	if (key === 'default') return list;
 	const sorted = [...list];
@@ -105,67 +84,12 @@ export function sortModels<T extends SortableModel>(
 		case 'outputDesc':
 			sorted.sort((a, b) => (Number(b.maxOutputTokensPerCall) || 0) - (Number(a.maxOutputTokensPerCall) || 0));
 			break;
-		case 'siteUsageDesc':
-			sorted.sort((a, b) => usageCount(usage?.siteUsage, b.id) - usageCount(usage?.siteUsage, a.id));
-			break;
-		case 'siteUsageAsc':
-			sorted.sort((a, b) => usageCount(usage?.siteUsage, a.id) - usageCount(usage?.siteUsage, b.id));
-			break;
-		case 'myUsageDesc':
-			sorted.sort((a, b) => usageCount(usage?.myUsage, b.id) - usageCount(usage?.myUsage, a.id));
+		case 'hotDesc':
+			// 全站调用次数高到低；没有调用的模型保持原序排在最后
+			sorted.sort((a, b) => usageCount(siteUsage, b.id) - usageCount(siteUsage, a.id));
 			break;
 	}
 	return sorted;
-}
-
-/** 判断单个模型是否命中属性/使用量筛选 */
-export function matchesModelFilter(
-	m: FilterableModel,
-	filter: AgentModelFilterKey,
-	ctx: ModelFilterContext = {},
-): boolean {
-	switch (filter) {
-		case 'all':
-			return true;
-		case 'mineUsed':
-			return usageCount(ctx.myUsage, m.id) > 0;
-		case 'sitePopular':
-			return usageCount(ctx.siteUsage, m.id) > 0;
-		case 'freeQuota':
-			return (Number(ctx.freeQuota?.[m.id]?.total ?? m.freeQuotaTotal) || 0) > 0;
-		case 'byok':
-			return m.isUserModel === true;
-	}
-}
-
-/** 按属性/使用量筛选模型列表（选择「全部」时原样返回入参引用） */
-export function filterModels<T extends FilterableModel>(
-	list: T[],
-	filter: AgentModelFilterKey,
-	ctx: ModelFilterContext = {},
-): T[] {
-	if (filter === 'all') return list;
-	return list.filter(m => matchesModelFilter(m, filter, ctx));
-}
-
-/** 紧凑展示调用次数（如 1200 -> 1.2k、1500000 -> 1.5M） */
-export function formatUsageCountCompact(value: unknown): string {
-	if (value == null || value === '') return '—';
-	const n = typeof value === 'number' ? value : Number(value);
-	if (!Number.isFinite(n) || n < 0) return '—';
-	const t = Math.trunc(n);
-	if (t >= 1_000_000) {
-		const m = t / 1_000_000;
-		const s = m >= 10 ? String(Math.round(m)) : String(Math.round(m * 10) / 10).replace(/\.0$/, '');
-		return `${s}M`;
-	}
-	if (t >= 1000) {
-		const k = t / 1000;
-		const rounded = k >= 100 ? Math.round(k) : Math.round(k * 10) / 10;
-		const s = String(rounded).replace(/\.0$/, '');
-		return `${s}k`;
-	}
-	return String(t);
 }
 
 /** 空白分词，每个词都须命中名称、简介或分组（不区分大小写） */

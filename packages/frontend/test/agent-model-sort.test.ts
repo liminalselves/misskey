@@ -5,13 +5,10 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-	filterModels,
-	formatUsageCountCompact,
-	matchesModelFilter,
 	matchesModelSearch,
 	sortModels,
 } from '@/utility/agent-model-sort.js';
-import type { FilterableModel, SortableModel, SuccessRates } from '@/utility/agent-model-sort.js';
+import type { SortableModel, SuccessRates } from '@/utility/agent-model-sort.js';
 
 const m = (id: string, extra: Partial<SortableModel> = {}): SortableModel => ({ id, costPerCall: 0, ...extra });
 const ids = (list: SortableModel[]) => list.map(x => x.id);
@@ -62,7 +59,7 @@ describe('sortModels', () => {
 		expect(ids(sortModels(list, 'priceAsc', {}))).toEqual(['a', 'b', 'c']);
 	});
 
-	test('siteUsageDesc and siteUsageAsc sort by site usage and treat missing/zero stably', () => {
+	test('hotDesc sorts by site usage descending; missing/zero keep original order at the end', () => {
 		const list = [m('missing'), m('tie1'), m('low'), m('high'), m('zero'), m('tie2')];
 		const siteUsage = {
 			low: 5,
@@ -71,7 +68,7 @@ describe('sortModels', () => {
 			tie1: 42,
 			tie2: 42,
 		};
-		expect(ids(sortModels(list, 'siteUsageDesc', {}, { siteUsage }))).toEqual([
+		expect(ids(sortModels(list, 'hotDesc', {}, siteUsage))).toEqual([
 			'high',
 			'tie1',
 			'tie2',
@@ -79,100 +76,11 @@ describe('sortModels', () => {
 			'missing',
 			'zero',
 		]);
-		expect(ids(sortModels(list, 'siteUsageAsc', {}, { siteUsage }))).toEqual([
-			'missing',
-			'zero',
-			'low',
-			'tie1',
-			'tie2',
-			'high',
-		]);
 	});
 
-	test('myUsageDesc sorts by personal usage descending, tolerating missing usage map and ties', () => {
-		const list = [m('unused'), m('t1'), m('used-10'), m('t2'), m('used-50')];
-		const myUsage = {
-			'used-10': 10,
-			'used-50': 50,
-			t1: 3,
-			t2: 3,
-		};
-		expect(ids(sortModels(list, 'myUsageDesc', {}, { myUsage }))).toEqual([
-			'used-50',
-			'used-10',
-			't1',
-			't2',
-			'unused',
-		]);
-		expect(ids(sortModels(list, 'myUsageDesc'))).toEqual([
-			'unused',
-			't1',
-			'used-10',
-			't2',
-			'used-50',
-		]);
-	});
-
-	test('usage sorting works for minimal vision/image models without context/output fields', () => {
-		const visionOrImage = [
-			{ id: 'img-a', costPerCall: 10 },
-			{ id: 'img-b', costPerCall: 5 },
-		];
-		expect(visionOrImage.map(x => x.id)).toEqual(['img-a', 'img-b']);
-		expect(sortModels(visionOrImage, 'siteUsageDesc', {}, { siteUsage: { 'img-b': 99, 'img-a': 12 } }).map(x => x.id)).toEqual([
-			'img-b',
-			'img-a',
-		]);
-	});
-});
-
-describe('filterModels & matchesModelFilter', () => {
-	const items: Array<FilterableModel & { name: string }> = [
-		{ id: 'official-popular', name: 'A' },
-		{ id: 'official-mine', name: 'B' },
-		{ id: 'official-free', name: 'C' },
-		{ id: 'image-free', name: 'D', freeQuotaTotal: 5 },
-		{ id: 'byok-1', name: 'E', isUserModel: true },
-	];
-	const ctx = {
-		siteUsage: { 'official-popular': 300, 'official-mine': 12 },
-		myUsage: { 'official-mine': 4 },
-		freeQuota: { 'official-free': { used: 1, total: 10 } },
-	};
-
-	test('all returns exact input reference', () => {
-		expect(filterModels(items, 'all', ctx)).toBe(items);
-	});
-
-	test('mineUsed filters by personal usage > 0', () => {
-		expect(filterModels(items, 'mineUsed', ctx).map(x => x.id)).toEqual(['official-mine']);
-		expect(matchesModelFilter({ id: 'missing' }, 'mineUsed', ctx)).toBe(false);
-	});
-
-	test('sitePopular filters by site usage > 0', () => {
-		expect(filterModels(items, 'sitePopular', ctx).map(x => x.id)).toEqual(['official-popular', 'official-mine']);
-	});
-
-	test('freeQuota matches either freeQuota map or model.freeQuotaTotal', () => {
-		expect(filterModels(items, 'freeQuota', ctx).map(x => x.id)).toEqual(['official-free', 'image-free']);
-	});
-
-	test('byok matches only user models', () => {
-		expect(filterModels(items, 'byok', ctx).map(x => x.id)).toEqual(['byok-1']);
-	});
-});
-
-describe('formatUsageCountCompact', () => {
-	test('formats small, thousands, millions, and invalid values cleanly', () => {
-		expect(formatUsageCountCompact(0)).toBe('0');
-		expect(formatUsageCountCompact(42)).toBe('42');
-		expect(formatUsageCountCompact(1000)).toBe('1k');
-		expect(formatUsageCountCompact(1240)).toBe('1.2k');
-		expect(formatUsageCountCompact(150_000)).toBe('150k');
-		expect(formatUsageCountCompact(1_500_000)).toBe('1.5M');
-		expect(formatUsageCountCompact(null)).toBe('—');
-		expect(formatUsageCountCompact(undefined)).toBe('—');
-		expect(formatUsageCountCompact(-5)).toBe('—');
+	test('hotDesc without usage data keeps the original order', () => {
+		const list = [m('b'), m('a'), m('c')];
+		expect(ids(sortModels(list, 'hotDesc', {}))).toEqual(['b', 'a', 'c']);
 	});
 });
 

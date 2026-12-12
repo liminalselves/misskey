@@ -308,52 +308,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkInput v-model="drawModelSearch" type="search" placeholder="搜索生图模型" :class="$style.modelSearchInput">
 								<template #prefix><i class="ti ti-search"></i></template>
 							</MkInput>
-							<div :class="$style.usageWindowSeg" role="tablist" aria-label="统计时间窗口">
-								<button
-									v-for="w in usageWindowOptions"
-									:key="w.value"
-									type="button"
-									role="tab"
-									class="_button"
-									:aria-selected="modelUsageWindow === w.value"
-									:title="w.label"
-									:class="[$style.usageWindowSegItem, modelUsageWindow === w.value ? $style.usageWindowSegItemActive : '']"
-									@click="setModelUsageWindow(w.value)"
-								>
-									{{ w.shortLabel }}
-								</button>
-							</div>
 							<button
 								type="button"
 								class="_button"
-								:class="[$style.modelSortBtn, effectiveDrawSortKey !== 'default' ? $style.modelSortBtnActive : '']"
+								:class="[$style.modelSortBtn, drawSortKey !== 'default' ? $style.modelSortBtnActive : '']"
 								:title="`排序：${currentDrawSortLabel}`"
 								@click="openDrawSortMenu"
 							>
 								<i class="ti ti-arrows-sort"></i><span :class="$style.modelSortBtnLabel">{{ currentDrawSortLabel }}</span>
-							</button>
-						</div>
-						<div v-if="drawImageModels.length > 0" :class="$style.modelFilterChips" role="tablist" aria-label="生图模型筛选">
-							<button
-								v-for="f in drawFilterChipOptions"
-								:key="f.key"
-								type="button"
-								role="tab"
-								class="_button"
-								:aria-selected="drawModelFilter === f.key"
-								:class="[$style.modelFilterChip, drawModelFilter === f.key ? $style.modelFilterChipActive : '']"
-								@click="drawModelFilter = f.key"
-							>
-								{{ f.label }}
-							</button>
-							<button
-								v-if="drawModelFiltersActive"
-								type="button"
-								class="_textButton"
-								:class="$style.modelFilterResetBtn"
-								@click="resetDrawModelFilters"
-							>
-								清除筛选
 							</button>
 						</div>
 						<div :class="$style.selectCardList">
@@ -433,18 +395,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 														</span>
 													</template>
 													<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
-												</span>
-												<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-													<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-													<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-													<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-														{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
-													</span>
-												</span>
-												<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-													<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-													<span :class="$style.modelMetaChipKicker">我用过</span>
-													<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
 												</span>
 												<span v-if="m.supportsReferenceImage" :class="$style.modelMetaChip" role="listitem">
 													<i class="ti ti-photo" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
@@ -835,7 +785,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="moderationLockNoticeVisible" warn>{{ moderationBlockUserMessage }}</MkInfo>
 						<MkInfo v-if="sessionModelUnavailable" warn>{{ i18n.ts._agents.sessionModelUnavailable }}</MkInfo>
 						<MkInfo v-if="activeModelKind === 'vision' && sessionVisionModelUnavailable" warn>{{ i18n.ts._agents.sessionVisionModelUnavailable }}</MkInfo>
-				<!-- 工具栏一行：对话 / 识图切换、搜索、时间窗口、排序 -->
+				<!-- 工具栏一行：对话 / 识图切换、搜索、排序 -->
 				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelToolbar">
 					<div v-if="visionModels.length > 0" :class="$style.modelKindSeg" role="tablist">
 						<button type="button" role="tab" class="_button" :aria-selected="activeModelKind === 'chat'" :class="[$style.modelKindSegItem, activeModelKind === 'chat' ? $style.modelKindSegItemActive : '']" @click="modelKind = 'chat'">对话</button>
@@ -844,47 +794,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInput v-model="modelSearch" type="search" placeholder="搜索模型" :class="$style.modelSearchInput">
 						<template #prefix><i class="ti ti-search"></i></template>
 					</MkInput>
-					<div :class="$style.usageWindowSeg" role="tablist" aria-label="统计时间窗口">
-						<button
-							v-for="w in usageWindowOptions"
-							:key="w.value"
-							type="button"
-							role="tab"
-							class="_button"
-							:aria-selected="modelUsageWindow === w.value"
-							:title="w.label"
-							:class="[$style.usageWindowSegItem, modelUsageWindow === w.value ? $style.usageWindowSegItemActive : '']"
-							@click="setModelUsageWindow(w.value)"
-						>
-							{{ w.shortLabel }}
-						</button>
-					</div>
 					<button type="button" class="_button" :class="[$style.modelSortBtn, effectiveModelSortKey !== 'default' ? $style.modelSortBtnActive : '']" :title="`排序：${currentModelSortLabel}`" @click="openModelSortMenu">
 						<i class="ti ti-arrows-sort"></i><span :class="$style.modelSortBtnLabel">{{ currentModelSortLabel }}</span>
-					</button>
-				</div>
-				<!-- 使用量/属性筛选胶囊 -->
-				<div v-if="agentModels.length > 0 || visionModels.length > 0" :class="$style.modelFilterChips" role="tablist" aria-label="模型筛选">
-					<button
-						v-for="f in modelFilterChipOptions"
-						:key="f.key"
-						type="button"
-						role="tab"
-						class="_button"
-						:aria-selected="effectiveModelFilter === f.key"
-						:class="[$style.modelFilterChip, effectiveModelFilter === f.key ? $style.modelFilterChipActive : '']"
-						@click="modelFilter = f.key"
-					>
-						{{ f.label }}
-					</button>
-					<button
-						v-if="modelFiltersActive"
-						type="button"
-						class="_textButton"
-						:class="$style.modelFilterResetBtn"
-						@click="resetModelFilters"
-					>
-						清除筛选
 					</button>
 				</div>
 				<!-- 辅助信息一行：余额与单次费用为灰色小字，上报入口靠右 -->
@@ -933,18 +844,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 												</template>
 												<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 											</span>
-											<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-												<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-												<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-													{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
-												</span>
-											</span>
-											<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-												<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">我用过</span>
-												<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
-											</span>
 										</div>
 									</div>
 									<MkButton
@@ -962,13 +861,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<template v-else>
 					<div v-if="agentModels.length > 0" class="_gaps_s">
-						<!-- 分组只在确有两个以上分组时显示，「全部 / 其他」两项相同时不出现 -->
-						<div v-if="modelGroupTabs.length > 2" :class="$style.modelGroupTabs" role="tablist">
+						<!-- 分组只在确有两个以上分组时显示，「全部 / 其他」两项相同时不出现；标签多时单行横向滚动 -->
+						<MkChipScroller v-if="modelGroupTabs.length > 2" :activeKey="modelGroupFilter" role="tablist" aria-label="模型分组">
 							<button
 								v-for="t in modelGroupTabs"
 								:key="t.key"
 								type="button"
 								role="tab"
+								class="_button"
 								:aria-selected="modelGroupFilter === t.key"
 								:class="[$style.modelGroupTab, modelGroupFilter === t.key ? $style.modelGroupTabActive : '']"
 								@click="modelGroupFilter = t.key"
@@ -976,7 +876,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.modelGroupTabLabel">{{ t.label }}</span>
 								<span :class="$style.modelGroupTabCount">{{ t.count }}</span>
 							</button>
-						</div>
+						</MkChipScroller>
 						<MkInfo v-if="visibleAgentModels.length === 0">没有符合条件的模型<template v-if="modelFiltersActive">，<button type="button" class="_textButton" @click="resetModelFilters">清除筛选</button></template></MkInfo>
 						<div :class="$style.selectCardList">
 							<div
@@ -1065,18 +965,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 												</template>
 												<span v-else :class="[$style.modelMetaChipVal, $style.modelMetaChipValMuted]">{{ i18n.ts._agents.noDataAvailable }}</span>
 											</span>
-											<span :class="$style.modelMetaChip" :title="`${usageWindowLabel}全站调用次数`" role="listitem">
-												<i class="ti ti-activity" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">{{ usageWindowShortLabel }} 调用</span>
-												<span :class="[$style.modelMetaChipVal, (modelSiteUsage[m.id] ?? 0) === 0 ? $style.modelMetaChipValMuted : '']">
-													{{ formatUsageCountCompact(modelSiteUsage[m.id] ?? 0) }}
-												</span>
-											</span>
-											<span v-if="!isReviewMode && (modelMyUsage[m.id] ?? 0) > 0" :class="$style.modelMetaChip" :title="`${usageWindowLabel}我的调用次数`" role="listitem">
-												<i class="ti ti-user-check" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
-												<span :class="$style.modelMetaChipKicker">我用过</span>
-												<span :class="[$style.modelMetaChipVal, $style.modelMetaChipValHighlight]">{{ formatUsageCountCompact(modelMyUsage[m.id]) }} 次</span>
-											</span>
 											<span v-if="modelFreeQuota[m.id] && modelFreeQuota[m.id].total > 0" :class="$style.modelMetaChip" role="listitem">
 												<i class="ti ti-gift" :class="$style.modelMetaChipIcon" aria-hidden="true"></i>
 												<span :class="$style.modelMetaChipKicker">今日免费</span>
@@ -1142,14 +1030,10 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import type { DateSeparetedTimelineItem } from '@/utility/timeline-date-separate.js';
 import type { AgentsStylesListUsableResponse, DriveFile, UserLite } from 'misskey-js/entities.js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
-import { filterModels, formatUsageCountCompact, matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
-import type { AgentModelFilterKey, ModelSortKey } from '@/utility/agent-model-sort.js';
-import {
-	AGENT_MODEL_USAGE_WINDOW_OPTIONS,
-	fetchAgentModelUsageStats,
-	normalizeAgentModelUsageWindow,
-} from '@/utility/agent-model-usage.js';
-import type { AgentModelUsageWindow } from '@/utility/agent-model-usage.js';
+import { matchesModelSearch as matchModelSearch, sortModels as sortModelList } from '@/utility/agent-model-sort.js';
+import type { ModelSortKey } from '@/utility/agent-model-sort.js';
+import { fetchAgentModelHotUsage } from '@/utility/agent-model-usage.js';
+import MkChipScroller from '@/components/MkChipScroller.vue';
 import type { MenuItem } from '@/types/menu.js';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkAvatar from '@/components/global/MkAvatar.vue';
@@ -1848,8 +1732,8 @@ const editSaving = ref(false);
 
 const modelSuccessRates = ref<Record<string, { success: number; total: number }>>({});
 const modelFreeQuota = ref<Record<string, { used: number; total: number }>>({});
-const modelSiteUsage = ref<Record<string, number>>({});
-const modelMyUsage = ref<Record<string, number>>({});
+/** 「热门」排序用的全站近 24 小时调用次数（不在界面展示） */
+const modelHotUsage = ref<Record<string, number>>({});
 
 const editingForForm = computed(() => {
 	if (editingMessage.value == null) return null;
@@ -2134,35 +2018,8 @@ const modelGroupTabs = computed<ModelGroupTab[]>(() => {
 
 /** 模型 tab 搜索词：对话 / 识图两个子视图共用 */
 const modelSearch = ref('');
-const modelFilter = ref<AgentModelFilterKey>('all');
 
 const MODEL_SORT_STORAGE_KEY = 'agentModelSortKey';
-const MODEL_USAGE_WINDOW_STORAGE_KEY = 'agentModelUsageWindow';
-const usageWindowOptions = AGENT_MODEL_USAGE_WINDOW_OPTIONS;
-
-function loadModelUsageWindow(): AgentModelUsageWindow {
-	try {
-		return normalizeAgentModelUsageWindow(window.localStorage.getItem(MODEL_USAGE_WINDOW_STORAGE_KEY));
-	} catch {
-		return '24h';
-	}
-}
-
-const modelUsageWindow = ref<AgentModelUsageWindow>(loadModelUsageWindow());
-watch(modelUsageWindow, (v) => {
-	try {
-		window.localStorage.setItem(MODEL_USAGE_WINDOW_STORAGE_KEY, v);
-	} catch { /* ignore */ }
-});
-
-const usageWindowLabel = computed(() => usageWindowOptions.find(o => o.value === modelUsageWindow.value)?.label ?? '近 24 小时');
-const usageWindowShortLabel = computed(() => usageWindowOptions.find(o => o.value === modelUsageWindow.value)?.shortLabel ?? '24h');
-
-function setModelUsageWindow(next: AgentModelUsageWindow) {
-	if (modelUsageWindow.value === next) return;
-	modelUsageWindow.value = next;
-	void loadModelUsageStats();
-}
 
 function matchesModelSearch(m: { name: string; description?: string | null; group?: string | null }): boolean {
 	return matchModelSearch(m, modelSearch.value);
@@ -2170,47 +2027,20 @@ function matchesModelSearch(m: { name: string; description?: string | null; grou
 
 const byokEnabledInInstance = computed(() => (instance as Record<string, unknown>).agentByokEnabled === true);
 
-const modelFilterChipOptions = computed<ReadonlyArray<{ key: AgentModelFilterKey; label: string }>>(() => {
-	const items: Array<{ key: AgentModelFilterKey; label: string }> = [
-		{ key: 'all', label: '全部' },
-	];
-	if (!isReviewMode.value) {
-		items.push({ key: 'mineUsed', label: '我用过' });
-	}
-	items.push({ key: 'sitePopular', label: '热门(有调用)' });
-	if (activeModelKind.value === 'chat') {
-		items.push({ key: 'freeQuota', label: '免费额度' });
-		if (byokEnabledInInstance.value || userModels.value.length > 0) {
-			items.push({ key: 'byok', label: 'BYOK' });
-		}
-	}
-	return items;
-});
-
-const effectiveModelFilter = computed<AgentModelFilterKey>(() => {
-	if (isReviewMode.value && modelFilter.value === 'mineUsed') return 'all';
-	if (activeModelKind.value === 'vision' && (modelFilter.value === 'freeQuota' || modelFilter.value === 'byok')) return 'all';
-	return modelFilter.value;
-});
-
-/** 搜索词、属性或分组筛选生效中；用于无结果时提供「清除筛选」 */
+/** 搜索词或分组筛选生效中；用于无结果时提供「清除筛选」 */
 const modelFiltersActive = computed(() =>
 	modelSearch.value.trim() !== ''
-	|| (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__')
-	|| effectiveModelFilter.value !== 'all',
+	|| (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__'),
 );
 
 function resetModelFilters() {
 	modelSearch.value = '';
-	modelFilter.value = 'all';
 	modelGroupFilter.value = '__all__';
 }
 
 const allChatModelSortOptions: ReadonlyArray<{ value: ModelSortKey; label: string }> = [
 	{ value: 'default', label: '默认排序' },
-	{ value: 'siteUsageDesc', label: '全站使用量：高到低' },
-	{ value: 'siteUsageAsc', label: '全站使用量：低到高' },
-	{ value: 'myUsageDesc', label: '我的使用量：高到低' },
+	{ value: 'hotDesc', label: '热门' },
 	{ value: 'successDesc', label: '成功率最高' },
 	{ value: 'priceAsc', label: '价格最低' },
 	{ value: 'priceDesc', label: '价格最高' },
@@ -2218,11 +2048,10 @@ const allChatModelSortOptions: ReadonlyArray<{ value: ModelSortKey; label: strin
 	{ value: 'outputDesc', label: '输出最长' },
 ];
 
-const chatModelSortItems = computed<MkSelectItem[]>(() =>
-	allChatModelSortOptions.filter(i => !(isReviewMode.value && i.value === 'myUsageDesc')),
-);
-const visionModelSortItems = computed<MkSelectItem[]>(() =>
-	allChatModelSortOptions.filter(i => i.value !== 'contextDesc' && i.value !== 'outputDesc' && !(isReviewMode.value && i.value === 'myUsageDesc')),
+const chatModelSortItems = computed<MkSelectItem[]>(() => [...allChatModelSortOptions]);
+/** 识图 / 生图没有上下文、输出两个维度 */
+const nonChatModelSortItems = computed<MkSelectItem[]>(() =>
+	allChatModelSortOptions.filter(i => i.value !== 'contextDesc' && i.value !== 'outputDesc'),
 );
 
 const modelSortKeys = new Set<string>(allChatModelSortOptions.map(i => i.value));
@@ -2250,7 +2079,6 @@ watch(modelSortKey, v => {
 /** 当前视图实际生效的排序键：识图视图没有上下文/输出两个维度，对话专属键在其中按默认顺序处理 */
 const effectiveModelSortKey = computed<ModelSortKey>({
 	get: () => {
-		if (isReviewMode.value && modelSortKey.value === 'myUsageDesc') return 'default';
 		if (activeModelKind.value === 'vision' && (modelSortKey.value === 'contextDesc' || modelSortKey.value === 'outputDesc')) {
 			return 'default';
 		}
@@ -2260,7 +2088,7 @@ const effectiveModelSortKey = computed<ModelSortKey>({
 });
 
 const currentModelSortLabel = computed(() => {
-	const items = activeModelKind.value === 'vision' ? visionModelSortItems.value : chatModelSortItems.value;
+	const items = activeModelKind.value === 'vision' ? nonChatModelSortItems.value : chatModelSortItems.value;
 	const hit = items.find(i => 'value' in i && i.value === effectiveModelSortKey.value) as { label: string } | undefined;
 	return hit?.label ?? '默认排序';
 });
@@ -2270,7 +2098,7 @@ const currentModelSortLabel = computed(() => {
  * 不用 radioOption：它点选后不关闭菜单，且 active 传普通布尔值时选中态不随点选刷新。
  */
 function openModelSortMenu(ev: MouseEvent) {
-	const items = activeModelKind.value === 'vision' ? visionModelSortItems.value : chatModelSortItems.value;
+	const items = activeModelKind.value === 'vision' ? nonChatModelSortItems.value : chatModelSortItems.value;
 	os.popupMenu(items.map(i => {
 		const item = i as { value: ModelSortKey; label: string };
 		return {
@@ -2283,19 +2111,10 @@ function openModelSortMenu(ev: MouseEvent) {
 
 /** 稳定排序；默认顺序保持后端/分组给出的原序（排序逻辑与单测见 utility/agent-model-sort.ts） */
 function sortModels<T extends Parameters<typeof sortModelList>[0][number]>(list: T[], sortKey: ModelSortKey = effectiveModelSortKey.value): T[] {
-	return sortModelList(list, sortKey, modelSuccessRates.value, {
-		siteUsage: modelSiteUsage.value,
-		myUsage: isReviewMode.value ? {} : modelMyUsage.value,
-	});
+	return sortModelList(list, sortKey, modelSuccessRates.value, modelHotUsage.value);
 }
 
-const modelFilterContext = computed(() => ({
-	siteUsage: modelSiteUsage.value,
-	myUsage: isReviewMode.value ? {} : modelMyUsage.value,
-	freeQuota: modelFreeQuota.value,
-}));
-
-/** 按当前分组、属性筛选、搜索过滤并排序后的模型列表 */
+/** 按当前分组、搜索过滤并排序后的模型列表 */
 const visibleAgentModels = computed(() => {
 	const models = agentModels.value;
 	const grouped = modelGroupFilter.value === '__all__'
@@ -2303,72 +2122,41 @@ const visibleAgentModels = computed(() => {
 		: modelGroupFilter.value === '__none__'
 			? models.filter(m => !m.group)
 			: models.filter(m => m.group === modelGroupFilter.value);
-	const filtered = filterModels(grouped, effectiveModelFilter.value, modelFilterContext.value).filter(matchesModelSearch);
-	return sortModels(filtered);
+	return sortModels(grouped.filter(matchesModelSearch));
 });
 
-const visibleVisionModels = computed(() => {
-	const filtered = filterModels(visionModels.value, effectiveModelFilter.value, modelFilterContext.value).filter(matchesModelSearch);
-	return sortModels(filtered);
-});
+const visibleVisionModels = computed(() => sortModels(visionModels.value.filter(matchesModelSearch)));
 
-/** 生图页模型搜索、筛选与排序 */
+/** 生图页模型搜索与排序 */
 const drawModelSearch = ref('');
-const drawModelFilter = ref<AgentModelFilterKey>('all');
 const drawSortKey = ref<ModelSortKey>('default');
 
-const drawSortItems = computed<MkSelectItem[]>(() =>
-	allChatModelSortOptions.filter(i => i.value !== 'contextDesc' && i.value !== 'outputDesc' && !(isReviewMode.value && i.value === 'myUsageDesc')),
-);
-
-const effectiveDrawSortKey = computed<ModelSortKey>(() =>
-	isReviewMode.value && drawSortKey.value === 'myUsageDesc' ? 'default' : drawSortKey.value,
-);
-
 const currentDrawSortLabel = computed(() => {
-	const hit = drawSortItems.value.find(i => 'value' in i && i.value === effectiveDrawSortKey.value) as { label: string } | undefined;
+	const hit = nonChatModelSortItems.value.find(i => 'value' in i && i.value === drawSortKey.value) as { label: string } | undefined;
 	return hit?.label ?? '默认排序';
 });
 
 function openDrawSortMenu(ev: MouseEvent) {
-	os.popupMenu(drawSortItems.value.map(i => {
+	os.popupMenu(nonChatModelSortItems.value.map(i => {
 		const item = i as { value: ModelSortKey; label: string };
 		return {
 			text: item.label,
-			active: effectiveDrawSortKey.value === item.value,
+			active: drawSortKey.value === item.value,
 			action: () => { drawSortKey.value = item.value; },
 		};
 	}), ev.currentTarget ?? ev.target);
 }
 
-const drawFilterChipOptions = computed<ReadonlyArray<{ key: AgentModelFilterKey; label: string }>>(() => {
-	const items: Array<{ key: AgentModelFilterKey; label: string }> = [
-		{ key: 'all', label: '全部' },
-	];
-	if (!isReviewMode.value) {
-		items.push({ key: 'mineUsed', label: '我用过' });
-	}
-	items.push(
-		{ key: 'sitePopular', label: '热门(有调用)' },
-		{ key: 'freeQuota', label: '免费额度' },
-	);
-	return items;
-});
-
-const drawModelFiltersActive = computed(() =>
-	drawModelSearch.value.trim() !== '' || drawModelFilter.value !== 'all',
-);
+const drawModelFiltersActive = computed(() => drawModelSearch.value.trim() !== '');
 
 function resetDrawModelFilters() {
 	drawModelSearch.value = '';
-	drawModelFilter.value = 'all';
 }
 
-const visibleDrawImageModels = computed(() => {
-	const filtered = filterModels(drawImageModels.value, drawModelFilter.value, modelFilterContext.value)
-		.filter(m => matchModelSearch(m, drawModelSearch.value));
-	return sortModels(filtered, effectiveDrawSortKey.value);
-});
+const visibleDrawImageModels = computed(() => sortModels(
+	drawImageModels.value.filter(m => matchModelSearch(m, drawModelSearch.value)),
+	drawSortKey.value,
+));
 
 /** 上报模型异常：对话框内可选对话 + 绘图全部模型 */
 function openModelReportDialog() {
@@ -2787,13 +2575,13 @@ function refreshPanelLiveData(panel: AgentControlPanel | 'chat' | 'search', mode
 			}
 			void loadModelSuccessRates();
 			void loadModelFreeQuota();
-			void loadModelUsageStats();
+			void loadModelHotUsage();
 			void loadAgentCreditBalance();
 			break;
 		case 'draw': {
 			void loadAgentCreditBalance();
 			void loadModelSuccessRates();
-			void loadModelUsageStats();
+			void loadModelHotUsage();
 			// 配置未落库（防抖等待或保存在途）时跳过列表重载：水合会用会话值覆盖正在编辑的输入
 			if (!drawConfigDirty.value && drawAutoSaveTimer == null && !drawSaving.value) {
 				void loadDrawImageModels();
@@ -3529,17 +3317,13 @@ async function loadUsableStyles() {
 	}
 }
 
-let modelUsageStatsSeq = 0;
+let modelHotUsageSeq = 0;
 
-async function loadModelUsageStats() {
-	const seq = ++modelUsageStatsSeq;
-	const stats = await fetchAgentModelUsageStats({
-		window: modelUsageWindow.value,
-		includeMine: !isReviewMode.value,
-	});
-	if (seq !== modelUsageStatsSeq) return;
-	modelSiteUsage.value = stats.siteUsage;
-	modelMyUsage.value = stats.myUsage;
+async function loadModelHotUsage() {
+	const seq = ++modelHotUsageSeq;
+	const usage = await fetchAgentModelHotUsage();
+	if (seq !== modelHotUsageSeq) return;
+	modelHotUsage.value = usage;
 }
 
 async function loadModelSuccessRates() {
@@ -4232,7 +4016,7 @@ function onAgentModelsChanged(payload: { kind: 'chat' | 'image' }) {
 	if (payload.kind === 'chat') {
 		if (tab.value === 'model') {
 			void loadModelFreeQuota();
-			void loadModelUsageStats();
+			void loadModelHotUsage();
 		}
 		return;
 	}
@@ -4375,7 +4159,7 @@ async function loadEmbeddedPanelResources(panel: AgentControlPanel): Promise<voi
 			loadVisionModels(),
 			loadModelSuccessRates(),
 			loadModelFreeQuota(),
-			loadModelUsageStats(),
+			loadModelHotUsage(),
 			loadAgentCreditBalance(),
 		]);
 	} else if (panel === 'draw') {
@@ -4383,7 +4167,7 @@ async function loadEmbeddedPanelResources(panel: AgentControlPanel): Promise<voi
 			loadDrawArtistPresets(),
 			loadDrawImageModels(),
 			loadModelSuccessRates(),
-			loadModelUsageStats(),
+			loadModelHotUsage(),
 		]);
 	} else if (panel === 'style') {
 		await loadUsableStyles();
@@ -6517,18 +6301,6 @@ async function onAbortRequest() {
 	gap: 0.75em;
 }
 
-/* 模型 tab 分组胶囊：单行横向滚动 */
-.modelGroupTabs {
-	display: flex;
-	gap: 0.4em;
-	overflow-x: auto;
-	scrollbar-width: none;
-
-	&::-webkit-scrollbar {
-		display: none;
-	}
-}
-
 /* 模型 tab 工具栏：切换、搜索、排序固定一行；吸顶便于长列表里随时改条件 */
 .modelToolbar {
 	position: sticky;
@@ -6602,78 +6374,10 @@ async function onAbortRequest() {
 	}
 }
 
-.usageWindowSeg {
-	display: inline-flex;
-	flex-shrink: 0;
-	padding: 3px;
-	border-radius: 999px;
-	background: var(--MI_THEME-panel);
-	border: solid 1px var(--MI_THEME-divider);
-}
-
-.usageWindowSegItem {
-	padding: 4px 9px;
-	border-radius: 999px;
-	font-size: 0.82em;
-	white-space: nowrap;
-	color: var(--MI_THEME-fgTransparentWeak);
-
-	&:hover {
-		color: var(--MI_THEME-fg);
-	}
-}
-
-.usageWindowSegItemActive {
-	color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-	font-weight: 600;
-
-	&:hover {
-		color: var(--MI_THEME-accent);
-	}
-}
-
-.modelFilterChips {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.4em;
-}
-
-.modelFilterChip {
-	display: inline-flex;
-	align-items: center;
-	padding: 0.26em 0.72em;
-	border-radius: 999px;
-	border: solid 1px var(--MI_THEME-divider);
-	background: var(--MI_THEME-panel);
-	color: var(--MI_THEME-fg);
-	font-size: 0.84em;
-	white-space: nowrap;
-	transition: border-color 0.15s, background 0.15s, color 0.15s;
-
-	&:hover {
-		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
-	}
-}
-
-.modelFilterChipActive {
-	border-color: var(--MI_THEME-accent);
-	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, var(--MI_THEME-panel));
-	color: var(--MI_THEME-accent);
-	font-weight: 600;
-}
-
-.modelFilterResetBtn {
-	margin-left: 0.2em;
-	font-size: 0.84em;
-}
-
 .drawToolbar {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex-wrap: wrap;
 }
 
 .modelMetaLine {
@@ -6722,6 +6426,7 @@ async function onAbortRequest() {
 
 .modelGroupTab {
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 0.45em;
 	padding: 0.32em 0.8em;
