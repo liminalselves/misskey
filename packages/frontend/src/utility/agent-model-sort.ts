@@ -3,11 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export type ModelSortKey = 'default' | 'priceAsc' | 'priceDesc' | 'successDesc' | 'contextDesc' | 'outputDesc';
+export type ModelSortKey =
+	| 'default'
+	| 'priceAsc'
+	| 'priceDesc'
+	| 'successDesc'
+	| 'contextDesc'
+	| 'outputDesc'
+	| 'hotDesc';
+
+export type AgentModelSortKey = ModelSortKey;
 
 export type SortableModel = {
 	id: string;
-	costPerCall: number;
+	costPerCall?: number;
 	billingMode?: 'per_call' | 'usage';
 	pricePerMillionOutputTokens?: number;
 	maxContextTokens?: number;
@@ -15,6 +24,15 @@ export type SortableModel = {
 };
 
 export type SuccessRates = Partial<Record<string, { success: number; total: number }>>;
+
+export type UsageMap = Partial<Record<string, number>>;
+
+function usageCount(usage: UsageMap | undefined, id: string): number {
+	const raw = usage?.[id];
+	if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+	const n = Number(raw);
+	return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
 
 /**
  * 价格排序键：先按次计费（单次点数，免费=0），按量计费的模型单价口径不同、无法与单次点数直接比较，
@@ -32,8 +50,13 @@ function successRatio(rates: SuccessRates, id: string): { rate: number; total: n
 	return { rate: r.success / r.total, total: r.total };
 }
 
-/** 稳定排序，不修改入参；默认顺序保持后端/分组给出的原序。 */
-export function sortModels<T extends SortableModel>(list: T[], key: ModelSortKey, rates: SuccessRates): T[] {
+/** 稳定排序，不修改入参；默认顺序保持后端/分组给出的原序。siteUsage 为「热门」所用的全站调用次数。 */
+export function sortModels<T extends SortableModel>(
+	list: T[],
+	key: ModelSortKey,
+	rates: SuccessRates = {},
+	siteUsage: UsageMap = {},
+): T[] {
 	if (key === 'default') return list;
 	const sorted = [...list];
 	switch (key) {
@@ -60,6 +83,10 @@ export function sortModels<T extends SortableModel>(list: T[], key: ModelSortKey
 			break;
 		case 'outputDesc':
 			sorted.sort((a, b) => (Number(b.maxOutputTokensPerCall) || 0) - (Number(a.maxOutputTokensPerCall) || 0));
+			break;
+		case 'hotDesc':
+			// 全站调用次数高到低；没有调用的模型保持原序排在最后
+			sorted.sort((a, b) => usageCount(siteUsage, b.id) - usageCount(siteUsage, a.id));
 			break;
 	}
 	return sorted;

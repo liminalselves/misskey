@@ -6,9 +6,11 @@
 import { Entity, Index, JoinColumn, Column, PrimaryColumn, ManyToOne } from 'typeorm';
 import { id } from './util/id.js';
 import { MiUser } from './User.js';
+import type { AgentReviewAiSuggestion } from './AgentReviewAiSuggestion.js';
 
 @Entity('agent_dialogue_style')
 @Index('IDX_agent_dialogue_style_published_updated', ['isPublished', 'updatedAt'])
+@Index('IDX_agent_dialogue_style_reviewStatus_updatedAt_id', ['reviewStatus', 'updatedAt', 'id'])
 export class MiAgentDialogueStyle {
 	@PrimaryColumn(id())
 	public id: string;
@@ -90,4 +92,11 @@ export class MiAgentDialogueStyle {
 		default: false,
 	})
 	public promptOpenSourced: boolean;
+
+	@Column('jsonb', {
+		nullable: true,
+		default: null,
+		comment: '待审条目 AI 初审建议',
+	})
+	public reviewAiSuggestion: AgentReviewAiSuggestion | null;
 }

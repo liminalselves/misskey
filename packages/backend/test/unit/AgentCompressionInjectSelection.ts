@@ -224,10 +224,10 @@ describe('Compression overview preview mirrors', () => {
 		const row = { id: 's1', userId: 'owner', dialogueStyleId: 'style', agentLongMemoryProvider: 'compression', agentCompressionInjectMaxChars: 50000 };
 		const instance = { agentCompressionInjectMaxChars: 400 };
 		const sessions = { findOneBy: async () => row };
-		const resource = { findOneByOrFail: async () => ({}) };
+		const resource = { findOneBy: async () => ({}), findOneByOrFail: async () => ({}) };
 		const agent = {
-			assertAgentsEnabled: () => {}, assertAgentUserSessionChatAllowed: () => {}, assertSessionStylePolicy: () => {},
-			effectiveCharacterForLlm: () => ({}), effectiveStyleForSession: () => ({}),
+			assertAgentsEnabled: () => {}, loadCharacterForAgentSessionOrThrow: async () => ({}), assertAgentUserSessionChatAllowed: () => {}, assertCanUseDialogueStyle: async () => {}, assertSessionStylePolicy: () => {},
+			resolveEffectiveCharacterForSession: async () => ({}), effectiveCharacterForLlm: () => ({}), effectiveStyleForSession: () => ({}), reapDeadDialogueStyle: async () => {},
 		};
 		const Endpoint = kind === 'user' ? UserOverview : ReviewOverview;
 		const endpoint = new Endpoint(sessions as never, resource as never, resource as never, agent as never,

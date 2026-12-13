@@ -48,16 +48,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.agentService.assertAgentsEnabled();
 
 			const instance = await this.metaService.fetch(true);
-			const models = getActiveLlmModels(instance);
+			const models = getActiveLlmModels(instance).filter(m => (m.dailyFreeQuota ?? 0) > 0);
+			const usedMap = await this.agentModelUsageService.getFreeQuotaUsedBatch(me.id, models.map(m => m.id));
 
-			const out: { modelId: string; freeQuotaUsed: number; freeQuotaTotal: number }[] = [];
-			for (const m of models) {
-				const total = m.dailyFreeQuota ?? 0;
-				if (total <= 0) continue;
-				const used = await this.agentModelUsageService.getFreeQuotaUsed(me.id, m.id);
-				out.push({ modelId: m.id, freeQuotaUsed: used, freeQuotaTotal: total });
-			}
-			return out;
+			return models.map(m => ({
+				modelId: m.id,
+				freeQuotaUsed: usedMap.get(m.id) ?? 0,
+				freeQuotaTotal: m.dailyFreeQuota ?? 0,
+			}));
 		});
 	}
 }

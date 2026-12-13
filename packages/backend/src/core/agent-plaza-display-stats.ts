@@ -3,9 +3,49 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type * as Redis from 'ioredis';
 import type { AgentMessagesRepository, AgentPlazaReviewsRepository, AgentSessionsRepository } from '@/models/_.js';
 
 export type PlazaRatingAggregate = { average: number | null; count: number };
+
+/**
+ * 广场公共查询的短时 Redis 缓存 + 同进程并发合并（只缓存非用户态公共数据，禁止包含 UserLite 等私有字段）。
+ */
+export async function cachedPlazaQuery<T>(
+	redisClient: Redis.Redis | null | undefined,
+	inflight: Map<string, Promise<unknown>>,
+	key: string,
+	ttlSec: number,
+	fn: () => Promise<T>,
+): Promise<T> {
+	const running = inflight.get(key);
+	if (running != null) return running as Promise<T>;
+	const task = (async () => {
+		if (redisClient) {
+			try {
+				const hit = await redisClient.get(key);
+				if (hit != null) return JSON.parse(hit) as T;
+			} catch {
+				// 缓存读取失败时回退查库，不阻断广场列表
+			}
+		}
+		const value = await fn();
+		if (redisClient) {
+			try {
+				await redisClient.set(key, JSON.stringify(value), 'EX', ttlSec);
+			} catch {
+				// 缓存写入失败忽略
+			}
+		}
+		return value;
+	})();
+	inflight.set(key, task);
+	try {
+		return await task;
+	} finally {
+		inflight.delete(key);
+	}
+}
 
 function parseAggregateRow(avg: string | null, cnt: string | null): PlazaRatingAggregate {
 	const count = cnt != null ? parseInt(cnt, 10) : 0;

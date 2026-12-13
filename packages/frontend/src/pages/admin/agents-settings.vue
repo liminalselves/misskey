@@ -367,6 +367,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<template #label>启用智能体回复外部审核</template>
 						<template #caption>审核发生在 AI 回复生成后、返回前；拦截时用户会看到拦截提示并恢复输入，原对话调用仍正常扣费。</template>
 					</MkSwitch>
+					<MkSwitch v-model="form.state.agentReviewAutoAiEnabled">
+						<template #label>自动 AI 初审待审角色与风格</template>
+						<template #caption>开启后，新提交到「智能体治理 → 待处理」的角色或风格将自动调用外审模型生成简短审核建议，仅作参考，不会自动通过或拒绝。</template>
+					</MkSwitch>
 					<MkInfo warn>外部审核模型只用于安全判断，不展示给用户，也不设置额度。优先级数字越小越优先；模型失败会自动尝试下一个。</MkInfo>
 
 					<div v-if="form.state.agentExternalAuditModelRows.length === 0" :class="$style.emptyModels">当前没有外审模型。启用开关打开后也会按 fail-open 放行。</div>
@@ -1637,6 +1641,7 @@ const initialFormState = {
 	agentImagePromptSuffix: typeof imageParams.promptSuffix === 'string' ? imageParams.promptSuffix : 'masterpiece,best quality,very aesthetic,highres,absurdres',
 	agentVisionModelRows: initAgentVisionModelRows(),
 	agentExternalAuditEnabled: Boolean(meta.agentExternalAuditEnabled),
+	agentReviewAutoAiEnabled: Boolean(meta.agentReviewAutoAiEnabled),
 	agentExternalAuditModelRows: initAgentExternalAuditModelRows(),
 	agentExternalAuditTimeoutMs: String(numFromMeta(meta.agentExternalAuditTimeoutMs, 10000)),
 	agentExternalAuditFailureThresholdPercent: String(numFromMeta(meta.agentExternalAuditFailureThresholdPercent, 60)),
@@ -2053,6 +2058,7 @@ function buildExternalAuditPayload(state: FormState): Record<string, unknown> {
 
 	return {
 		agentExternalAuditEnabled: state.agentExternalAuditEnabled,
+		agentReviewAutoAiEnabled: state.agentReviewAutoAiEnabled,
 		agentExternalAuditModels: models,
 		agentExternalAuditTimeoutMs: intField('externalAudit', state.agentExternalAuditTimeoutMs, 1000, 120000, '超时时间（毫秒）', 'audit-params'),
 		agentExternalAuditFailureThresholdPercent: intField('externalAudit', state.agentExternalAuditFailureThresholdPercent, 1, 100, '自动禁用失败率', 'audit-params'),
@@ -2234,6 +2240,9 @@ const configIssues = computed((): ConfigIssue[] => {
 	}
 	if (s.agentExternalAuditEnabled && !s.agentExternalAuditModelRows.some(r => r.enabled && !r.autoDisabledAt)) {
 		issues.push({ key: 'auditModel', level: 'warn', text: '外审已开启，但没有可用的外审模型（将按 fail-open 全部放行）。', leaf: 'externalAudit' });
+	}
+	if (s.agentReviewAutoAiEnabled && !s.agentExternalAuditModelRows.some(r => r.enabled && !r.autoDisabledAt)) {
+		issues.push({ key: 'reviewAutoAiModel', level: 'warn', text: '内容库自动 AI 初审已开启，但没有可用的外审模型（提交时将无法自动生成建议）。', leaf: 'externalAudit' });
 	}
 	for (const r of s.agentExternalAuditModelRows) {
 		if (r.autoDisabledAt) issues.push({ key: `auditAuto:${r.id}`, level: 'warn', text: `外审模型「${r.name || '未命名'}」已被自动禁用。`, leaf: 'externalAudit', anchor: `audit:${r.id}` });

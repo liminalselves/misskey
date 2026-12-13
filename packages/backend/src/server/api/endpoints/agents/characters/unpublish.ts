@@ -38,7 +38,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				} else {
 					row.reviewStatus = 'draft';
 					row.publishedVersion = null;
-					row.publishedSnapshot = null;
+					// 保留 publishedSnapshot：已创建的社区会话继续按最后发布快照运行，
+					// 不影响既有用户，也不泄漏后续草稿修改。
 				}
 				row.updatedAt = new Date();
 				this.agentService.syncCharacterListedFlag(row);

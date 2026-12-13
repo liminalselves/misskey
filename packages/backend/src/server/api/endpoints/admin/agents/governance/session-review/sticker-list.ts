@@ -55,7 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: 'dec80bd7-fa3b-47f0-9af2-1642fd8f4b19' });
 			}
 			const instance = await this.metaService.fetch(true);
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const list = await this.agentStickerService.listForSession(instance, session, character);
 			return { siteEnabled: instance.agentStickerEnabled === true, ...list };
 		});

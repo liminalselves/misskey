@@ -65,7 +65,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: '5f4d3193-df65-461b-b5b1-c1f9ea880fc5' });
 			}
 
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, session.sessionKind === 'community');
+			const character = await this.agentService.resolveEffectiveCharacterForSession(characterRow, session);
 			const rules = this.agentService.normalizeRules(character.rules);
 			const activeRules = this.agentService.resolveActiveRules(rules, session.ruleOverrides);
 			// Only expose metadata, never the rule content.

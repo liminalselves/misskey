@@ -4,7 +4,10 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { matchesModelSearch, sortModels } from '@/utility/agent-model-sort.js';
+import {
+	matchesModelSearch,
+	sortModels,
+} from '@/utility/agent-model-sort.js';
 import type { SortableModel, SuccessRates } from '@/utility/agent-model-sort.js';
 
 const m = (id: string, extra: Partial<SortableModel> = {}): SortableModel => ({ id, costPerCall: 0, ...extra });
@@ -54,6 +57,30 @@ describe('sortModels', () => {
 	test('the sort is stable for equal keys', () => {
 		const list = [m('a'), m('b'), m('c')];
 		expect(ids(sortModels(list, 'priceAsc', {}))).toEqual(['a', 'b', 'c']);
+	});
+
+	test('hotDesc sorts by site usage descending; missing/zero keep original order at the end', () => {
+		const list = [m('missing'), m('tie1'), m('low'), m('high'), m('zero'), m('tie2')];
+		const siteUsage = {
+			low: 5,
+			high: 1200,
+			zero: 0,
+			tie1: 42,
+			tie2: 42,
+		};
+		expect(ids(sortModels(list, 'hotDesc', {}, siteUsage))).toEqual([
+			'high',
+			'tie1',
+			'tie2',
+			'low',
+			'missing',
+			'zero',
+		]);
+	});
+
+	test('hotDesc without usage data keeps the original order', () => {
+		const list = [m('b'), m('a'), m('c')];
+		expect(ids(sortModels(list, 'hotDesc', {}))).toEqual(['b', 'a', 'c']);
 	});
 });
 

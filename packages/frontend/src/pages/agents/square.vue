@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="rootEl" class="_gaps">
+<div class="_gaps">
 	<MkInput v-model="searchQuery" type="search" :placeholder="i18n.ts._agents.plazaSearchPlaceholder" @enter="onSearchEnter">
 		<template #prefix><i class="ti ti-search"></i></template>
 	</MkInput>
@@ -280,8 +280,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
-import { getScrollContainer } from '@@/js/scroll.js';
+import { computed, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import type { AgentsCharactersPublicListResponse, AgentsStylesPublicListResponse } from 'misskey-js/entities.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
@@ -393,10 +392,10 @@ const sortStyles = ref<SortKey>('recommended');
 
 type CharacterPublicListItem = AgentsCharactersPublicListResponse[number] & { hasWorldbook?: boolean };
 const list = ref<CharacterPublicListItem[]>([]);
-const loadingCh = ref(true);
+const loadingCh = ref(false);
 const plazaStyles = ref<AgentsStylesPublicListResponse>([]);
 const usableById = ref<Map<string, { isMine: boolean; subscribed: boolean }>>(new Map());
-const loadingPlaza = ref(true);
+const loadingPlaza = ref(false);
 
 // Sorting is handled server-side for correct pagination.
 
@@ -406,13 +405,9 @@ const canLoadMoreCharacters = ref(true);
 const canLoadMoreStyles = ref(true);
 const loadingMoreCharacters = ref(false);
 const loadingMoreStyles = ref(false);
-const rootEl = useTemplateRef('rootEl');
 const isActivated = ref(true);
-let scrollTicking = false;
-let scrollContainer: HTMLElement | null = null;
-let scrollEventTarget: HTMLElement | Window | null = null;
-let scrollRafId: number | null = null;
-const SCROLL_NEAR_BOTTOM_PX = 420;
+let charactersLoadedOnce = false;
+let stylesLoadedOnce = false;
 
 // 分页竞态控制：排序切换（reset）会使旧请求失效，避免旧排序数据混入新列表
 let charactersSeq = 0;
@@ -466,6 +461,7 @@ async function loadCharacters(reset = true) {
 		else list.value = [...list.value, ...newItems];
 		if (sortCharacters.value !== 'recommended') charactersOffset.value += next.length;
 		canLoadMoreCharacters.value = next.length === 30 && (reset || newItems.length > 0);
+		charactersLoadedOnce = true;
 	} catch (err) {
 		if (seq !== charactersSeq) return;
 		if (sortCharacters.value !== 'latest') {
@@ -482,6 +478,7 @@ async function loadCharacters(reset = true) {
 				else list.value = [...list.value, ...newItems];
 				charactersOffset.value += next.length;
 				canLoadMoreCharacters.value = next.length === 30 && (reset || newItems.length > 0);
+				charactersLoadedOnce = true;
 				os.toast(i18n.ts._agents.recommendedSortFailedFallback);
 				return;
 			} catch {
@@ -534,6 +531,7 @@ async function loadPlaza(reset = true) {
 			m.set(u.id, { isMine: u.isMine, subscribed: u.subscribed });
 		}
 		usableById.value = m;
+		stylesLoadedOnce = true;
 	} catch (err) {
 		if (seq !== stylesSeq) return;
 		if (sortStyles.value !== 'latest') {
@@ -558,6 +556,7 @@ async function loadPlaza(reset = true) {
 					m.set(u.id, { isMine: u.isMine, subscribed: u.subscribed });
 				}
 				usableById.value = m;
+				stylesLoadedOnce = true;
 				os.toast(i18n.ts._agents.recommendedSortFailedFallback);
 				return;
 			} catch {
@@ -595,28 +594,12 @@ async function maybeLoadMoreByScroll() {
 	}
 }
 
-function onContainerScroll() {
-	if (!isActivated.value || scrollTicking) return;
-	scrollTicking = true;
-	scrollRafId = window.requestAnimationFrame(() => {
-		scrollRafId = null;
-		scrollTicking = false;
-		if (!isActivated.value) return;
-		const remain = scrollContainer != null
-			? scrollContainer.scrollHeight - (scrollContainer.scrollTop + scrollContainer.clientHeight)
-			: window.document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
-		if (remain <= SCROLL_NEAR_BOTTOM_PX) {
-			void maybeLoadMoreByScroll();
-		}
-	});
-}
-
 onMounted(() => {
-	loadCharacters(true);
-	loadPlaza(true);
-	scrollContainer = getScrollContainer(rootEl.value);
-	scrollEventTarget = scrollContainer ?? window;
-	scrollEventTarget.addEventListener('scroll', onContainerScroll, { passive: true });
+	if (sub.value === 'stylesPlaza') {
+		void loadPlaza(true);
+	} else {
+		void loadCharacters(true);
+	}
 });
 
 onActivated(() => {
@@ -627,18 +610,12 @@ onDeactivated(() => {
 	isActivated.value = false;
 });
 
-onBeforeUnmount(() => {
-	scrollEventTarget?.removeEventListener('scroll', onContainerScroll);
-	scrollEventTarget = null;
-	scrollContainer = null;
-	if (scrollRafId != null) {
-		window.cancelAnimationFrame(scrollRafId);
-		scrollRafId = null;
-	}
-});
-
 watch(sub, (t) => {
-	if (t === 'stylesPlaza') loadPlaza(true);
+	if (t === 'stylesPlaza') {
+		if (!stylesLoadedOnce) void loadPlaza(true);
+	} else {
+		if (!charactersLoadedOnce) void loadCharacters(true);
+	}
 });
 
 watch(sortCharacters, () => {

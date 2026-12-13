@@ -69,6 +69,7 @@ export async function resolveAgentReview(
 				row.reviewRejectReason = null;
 				row.reviewRejectMessage = null;
 				row.reviewInternalNote = params.internalNote;
+				row.reviewAiSuggestion = null;
 				agentService.syncCharacterListedFlag(row);
 				row.updatedAt = now;
 				await manager.save(MiAgentCharacter, row);
@@ -86,6 +87,7 @@ export async function resolveAgentReview(
 				row.reviewRejectReason = params.rejectReason;
 				row.reviewRejectMessage = params.rejectMessage;
 				row.reviewInternalNote = params.internalNote;
+				row.reviewAiSuggestion = null;
 				agentService.syncCharacterListedFlag(row);
 				row.updatedAt = now;
 				await manager.save(MiAgentCharacter, row);
@@ -110,6 +112,7 @@ export async function resolveAgentReview(
 			row.reviewRejectReason = null;
 			row.reviewRejectMessage = null;
 			row.reviewInternalNote = params.internalNote;
+			row.reviewAiSuggestion = null;
 			agentService.syncStyleListedFlag(row);
 			row.updatedAt = now;
 			await manager.save(MiAgentDialogueStyle, row);
@@ -127,6 +130,7 @@ export async function resolveAgentReview(
 			row.reviewRejectReason = params.rejectReason;
 			row.reviewRejectMessage = params.rejectMessage;
 			row.reviewInternalNote = params.internalNote;
+			row.reviewAiSuggestion = null;
 			agentService.syncStyleListedFlag(row);
 			row.updatedAt = now;
 			await manager.save(MiAgentDialogueStyle, row);

@@ -248,6 +248,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await this.agentService.assertCanUseDialogueStyle(me.id, styleRow, {
 					forNewSession: false,
 					sessionDialogueStyleId: session.dialogueStyleId,
+					sessionKind: session.sessionKind,
 				});
 			} catch (e) {
 				if (e instanceof ApiError && e.code === 'STYLE_NOT_AVAILABLE') {
@@ -269,7 +270,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			this.agentService.assertSessionStylePolicy({ sessionKind: session.sessionKind, style: styleRow, userId: me.id });
 
 			const usePublishedFace = session.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
+			const character = typeof this.agentService.resolveEffectiveCharacterForSession === 'function'
+				? await this.agentService.resolveEffectiveCharacterForSession(characterRow, session)
+				: this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
 			const style = this.agentService.effectiveStyleForSession(styleRow, session);
 
 			// 关于「并发互斥」与「失败状态清理」的设计契约（修改前必读）：

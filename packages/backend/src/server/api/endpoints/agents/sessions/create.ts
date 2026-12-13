@@ -99,7 +99,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (!style) {
 					throw new ApiError({ message: 'No such style.', code: 'NO_SUCH_STYLE', id: 'b0c1d2e3-f4a5-6789-3456-890123456789' });
 				}
-				await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true });
+				await this.agentService.assertCanUseDialogueStyle(me.id, style, { forNewSession: true, sessionKind });
 				this.agentService.assertSessionStylePolicy({ sessionKind, style, userId: me.id });
 				styleId = style.id;
 			}
@@ -132,13 +132,15 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 			}
 
+			const usePublishedFace = sessionKind === 'community';
+			const characterForGreeting = this.agentService.effectiveCharacterForLlm(character, usePublishedFace);
 			const now = new Date();
 			const row = await this.agentSessionsRepository.insertOne({
 				id: this.agentService.newId(),
 				createdAt: now,
 				updatedAt: now,
 				userId: me.id,
-				name: (ps.name?.trim() || character.name).slice(0, 256),
+				name: (ps.name?.trim() || characterForGreeting.name).slice(0, 256),
 				characterId: character.id,
 				dialogueStyleId: styleId,
 				plazaStatsDialogueStyleId: styleId,
@@ -152,8 +154,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				lastMessageAt: null,
 			});
 
-			const usePublishedFace = sessionKind === 'community';
-			const characterForGreeting = this.agentService.effectiveCharacterForLlm(character, usePublishedFace);
 			const greeting = characterForGreeting.greeting.trim();
 			if (greeting.length > 0) {
 				const greetAt = new Date();

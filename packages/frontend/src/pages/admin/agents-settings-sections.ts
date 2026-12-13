@@ -92,6 +92,7 @@ export const settingsGroups: GroupDef[] = [
 export const leafKeys: LeafKey[] = settingsGroups.flatMap(g => g.leaves.map(l => l.key));
 
 export function resolveLeaf(view: string | null | undefined): LeafKey {
+	if (view === 'audit') return 'externalAudit';
 	return leafKeys.includes(view as LeafKey) ? view as LeafKey : 'overview';
 }
 
@@ -141,6 +142,7 @@ const sectionPrefixes: [string, SaveSection][] = [
 	['agentCompression', 'compression'],
 	['agentExternalAudit', 'externalAudit'],
 	['agentReviewTriggerRules', 'externalAudit'],
+	['agentReviewAutoAiEnabled', 'externalAudit'],
 	['agentImage', 'images'],
 	['agentSticker', 'sticker'],
 	['agentEmojiPrompt', 'sticker'],

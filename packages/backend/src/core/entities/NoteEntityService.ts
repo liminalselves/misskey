@@ -241,6 +241,8 @@ export class NoteEntityService implements OnModuleInit {
 	@bindThis
 	public hideNote(packedNote: Packed<'Note'>): void {
 		packedNote.visibleUserIds = undefined;
+		packedNote.mentions = undefined;
+		packedNote.tags = undefined;
 		packedNote.fileIds = [];
 		packedNote.files = [];
 		packedNote.text = null;

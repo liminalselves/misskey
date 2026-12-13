@@ -467,6 +467,8 @@ export class AgentImageService {
 		sessionId?: string | null;
 		characterId?: string | null;
 		dialogueStyleId?: string | null;
+		referenceImageFileIds?: readonly string[] | null;
+		usePublishedSnapshot?: boolean;
 		tag: string;
 		size: AgentImageSize;
 		imageModelId?: string | null;
@@ -496,7 +498,10 @@ export class AgentImageService {
 			usageKind: 'image_generation',
 		});
 		const referenceImages = imageModel.supportsReferenceImage === true
-			? await this.resolveCharacterReferenceImages(params.characterId)
+			? await this.resolveCharacterReferenceImages(params.characterId, {
+				referenceImageFileIds: params.referenceImageFileIds,
+				usePublishedSnapshot: params.usePublishedSnapshot,
+			})
 			: [];
 
 		try {
@@ -897,12 +902,34 @@ export class AgentImageService {
 		return await this.storeGeneratedImage(params, buf, contentType);
 	}
 
-	private async resolveCharacterReferenceImages(characterId: string | null | undefined): Promise<AgentReferenceImage[]> {
+	private async resolveCharacterReferenceImages(
+		characterId: string | null | undefined,
+		opts?: { referenceImageFileIds?: readonly string[] | null; usePublishedSnapshot?: boolean },
+	): Promise<AgentReferenceImage[]> {
 		if (!characterId) return [];
 		const character = await this.agentCharactersRepository.findOneBy({ id: characterId });
-		const ids = [...new Set((Array.isArray(character?.referenceImageFileIds)
-			? character.referenceImageFileIds
-			: character?.referenceImageFileId ? [character.referenceImageFileId] : [])
+		if (!character || character.moderationBanned === true) return [];
+		let rawIds: unknown;
+		if (opts?.referenceImageFileIds !== undefined && opts.referenceImageFileIds !== null) {
+			rawIds = opts.referenceImageFileIds;
+		} else if (opts?.usePublishedSnapshot) {
+			const snap = character.publishedSnapshot as Record<string, unknown> | null | undefined;
+			if (!snap || typeof snap !== 'object') {
+				rawIds = [];
+			} else if (Array.isArray(snap.referenceImageFileIds)) {
+				rawIds = snap.referenceImageFileIds;
+			} else {
+				// 兼容旧版未将参考图写入 publishedSnapshot 的历史快照
+				rawIds = Array.isArray(character.referenceImageFileIds)
+					? character.referenceImageFileIds
+					: character.referenceImageFileId ? [character.referenceImageFileId] : [];
+			}
+		} else {
+			rawIds = Array.isArray(character.referenceImageFileIds)
+				? character.referenceImageFileIds
+				: character.referenceImageFileId ? [character.referenceImageFileId] : [];
+		}
+		const ids = [...new Set((Array.isArray(rawIds) ? rawIds : [])
 			.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(0, 5);
 		return (await Promise.all(ids.map(async (id): Promise<AgentReferenceImage | null> => {
 			const file = await this.driveFilesRepository.findOneBy({ id });

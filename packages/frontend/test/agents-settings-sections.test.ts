@@ -4,13 +4,14 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { dirtyLeaves, dirtySections, groupOfLeaf, leafKeys, resolveLeaf, saveSectionHomeLeaf, sectionOfField, settingsGroups } from '@/pages/admin/agents-settings-sections.js';
+import { dirtyLeaves, dirtySections, groupOfLeaf, leafKeys, leafOfField, resolveLeaf, saveSectionHomeLeaf, sectionOfField, settingsGroups } from '@/pages/admin/agents-settings-sections.js';
 
 describe('agents-settings sections', () => {
 	test('old ?view links still resolve to a sub page', () => {
 		for (const view of ['overview', 'basic', 'models', 'compression', 'externalAudit', 'images', 'sticker', 'pet', 'knowledge', 'vision', 'credits', 'migration', 'checkin', 'proactive', 'reports']) {
 			expect(resolveLeaf(view)).toBe(view);
 		}
+		expect(resolveLeaf('audit')).toBe('externalAudit');
 		expect(resolveLeaf('memory')).toBe('overview');
 		expect(resolveLeaf('unknown')).toBe('overview');
 		expect(resolveLeaf(undefined)).toBe('overview');
@@ -25,6 +26,8 @@ describe('agents-settings sections', () => {
 		expect(sectionOfField('agentLlmModelRows')).toBe('models');
 		expect(sectionOfField('agentByokProviderRows')).toBe('models');
 		expect(sectionOfField('agentReviewTriggerRules')).toBe('externalAudit');
+		expect(sectionOfField('agentReviewAutoAiEnabled')).toBe('externalAudit');
+		expect(leafOfField('agentReviewAutoAiEnabled')).toBe('externalAudit');
 		expect(sectionOfField('agentImageTokenRows')).toBe('images');
 		expect(sectionOfField('agentEmojiPromptMaxCount')).toBe('sticker');
 		expect(sectionOfField('checkinMakeupBaseCost')).toBe('checkin');

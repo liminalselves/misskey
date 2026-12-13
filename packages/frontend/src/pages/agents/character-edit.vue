@@ -399,6 +399,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.card" class="_gaps_s">
 							<div :class="$style.sectionSubtitle">草稿与发布版差异</div>
 							<MkLoading v-if="diffLoading"/>
+							<div v-else-if="diffError" :class="$style.captionText">
+								差异加载失败。
+								<MkButton small rounded inline @click="loadVersionsAndDiff">重试</MkButton>
+							</div>
 							<div v-else-if="versionDiffFields.length === 0" :class="$style.captionText">当前草稿与发布版没有差异，或尚未发布过版本。</div>
 							<div v-else class="_gaps_s">
 								<div v-for="item in versionDiffFields" :key="item.key" :class="$style.diffCard">
@@ -408,7 +412,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									</button>
 									<div v-if="expandedDiffKeys.includes(item.key)" :class="$style.diffLines">
 										<div
-											v-for="(line, idx) in computeDiffLines(item.key, item.publishedPreview, item.draftPreview)"
+											v-for="(line, idx) in computedDiffLinesByKey[item.key] ?? []"
 											:key="idx"
 											:class="[$style.diffLine, line.type === 'add' ? $style.diffAdd : line.type === 'del' ? $style.diffDel : $style.diffSame]"
 										>
@@ -426,6 +430,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<!-- Version list -->
 						<MkLoading v-if="versionsLoading"/>
+						<div v-else-if="versionsError" :class="$style.captionText">
+							版本记录加载失败。
+							<MkButton small rounded inline @click="loadVersionsAndDiff">重试</MkButton>
+						</div>
 						<div v-else-if="versionItems.length" class="_gaps_s">
 							<div v-for="(item, idx) in versionItems" :key="item.version + '-' + idx" :class="$style.card">
 								<div :class="$style.versionRow">
@@ -495,9 +503,11 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
-const loading = ref(true);
+const loading = ref(false);
 const avatarUrl = ref<string | null>(null);
 const referenceImagePreviews = ref<Array<{ id: string; url: string | null }>>([]);
+const knownDriveFiles = new Map<string, string | null>();
+let hydrating = false;
 
 function agentText(key: keyof typeof i18n.ts._agents, fallback: string): string {
 	return agentI18nText(`_agents.${key}`, fallback);
@@ -562,9 +572,12 @@ type CharacterVersionItem = {
 };
 
 const versionsLoading = ref(false);
+const versionsLoaded = ref(false);
+const versionsError = ref(false);
 const rollbackPending = ref(false);
 const versionItems = ref<CharacterVersionItem[]>([]);
 const diffLoading = ref(false);
+const diffError = ref(false);
 const versionDiffFields = ref<Array<{ key: string; draftPreview: string; publishedPreview: string }>>([]);
 const reviewStatus = ref<string>('draft');
 const reviewRejectReason = ref<string | null>(null);
@@ -832,7 +845,10 @@ const form = useForm(empty(), async (state) => {
 			text: '新增的参考图不可用。请选择自己网盘中不大于 5 MiB 的图片；文件若已被删除，请移除后重新上传。',
 		},
 	});
-	await Promise.all([loadVersions(), loadCharacterDiff()]);
+	versionsLoaded.value = false;
+	if (activeTab.value === 'versions') {
+		await loadVersionsAndDiff();
+	}
 });
 
 function addExampleTurn() {
@@ -1034,34 +1050,51 @@ async function generateEmptyStickerDescriptions() {
 
 //#endregion
 
+let avatarSeq = 0;
+let refImageSeq = 0;
+
 async function refreshAvatarPreview(fileId: string | null) {
+	const seq = ++avatarSeq;
 	if (!fileId) {
 		avatarUrl.value = null;
 		return;
 	}
+	if (knownDriveFiles.has(fileId)) {
+		avatarUrl.value = knownDriveFiles.get(fileId) ?? null;
+		return;
+	}
 	try {
 		const f = await misskeyApi('drive/files/show', { fileId });
-		avatarUrl.value = f.thumbnailUrl ?? f.url;
+		if (seq !== avatarSeq) return;
+		const url = f.thumbnailUrl ?? f.url ?? null;
+		knownDriveFiles.set(fileId, url);
+		avatarUrl.value = url;
 	} catch {
+		if (seq !== avatarSeq) return;
 		avatarUrl.value = null;
 	}
 }
 
 watch(() => form.state.avatarFileId, (id) => {
+	if (hydrating) return;
 	void refreshAvatarPreview(id);
 });
 
 watch(() => form.state.referenceImageFileIds.join('\u0000'), () => {
+	if (hydrating) return;
 	void refreshReferenceImagePreviews(form.state.referenceImageFileIds);
 });
 
 async function load() {
 	loading.value = true;
+	versionsLoaded.value = false;
+	versionsError.value = false;
+	diffError.value = false;
+	versionItems.value = [];
+	versionDiffFields.value = [];
 	try {
 		const [rawRow] = await Promise.all([
 			misskeyApi('agents/characters/show', { characterId: props.characterId }),
-			loadVersions(),
-			loadCharacterDiff(),
 			loadKnowledgeConfig(),
 		]);
 		const row = rawRow as any;
@@ -1121,10 +1154,39 @@ async function load() {
 			publishedVersion: row.publishedVersion ?? null,
 			draftRevision: row.draftRevision ?? 1,
 		};
-		Object.assign(form.state, next);
-		Object.assign(form.savedState, JSON.parse(JSON.stringify(next)));
-		await refreshAvatarPreview(row.avatarFileId);
-		await refreshReferenceImagePreviews(next.referenceImageFileIds);
+		if (row.avatar && typeof row.avatar.id === 'string') {
+			knownDriveFiles.set(row.avatar.id, row.avatar.thumbnailUrl ?? row.avatar.url ?? null);
+		} else if (row.avatarFileId && row.avatar === null) {
+			knownDriveFiles.set(row.avatarFileId, null);
+		}
+		if (Array.isArray(row.referenceImages)) {
+			const packedIds = new Set<string>();
+			for (const file of row.referenceImages) {
+				if (file && typeof file.id === 'string') {
+					knownDriveFiles.set(file.id, file.thumbnailUrl ?? file.url ?? null);
+					packedIds.add(file.id);
+				}
+			}
+			for (const fid of next.referenceImageFileIds) {
+				if (!packedIds.has(fid)) {
+					knownDriveFiles.set(fid, null);
+				}
+			}
+		}
+		hydrating = true;
+		try {
+			Object.assign(form.state, next);
+			Object.assign(form.savedState, JSON.parse(JSON.stringify(next)));
+		} finally {
+			hydrating = false;
+		}
+		await Promise.all([
+			refreshAvatarPreview(row.avatarFileId),
+			refreshReferenceImagePreviews(next.referenceImageFileIds),
+		]);
+		if (activeTab.value === 'versions') {
+			void loadVersionsAndDiff();
+		}
 	} catch {
 		os.alert({ type: 'error', text: i18n.ts.somethingHappened });
 		router.push('/agents');
@@ -1133,26 +1195,39 @@ async function load() {
 	}
 }
 
-async function loadVersions() {
+let versionsSeq = 0;
+
+async function loadVersionsAndDiff() {
+	const seq = ++versionsSeq;
 	versionsLoading.value = true;
-	try {
-		const rows = await misskeyApi('agents/characters/versions', { characterId: props.characterId });
-		versionItems.value = Array.isArray(rows) ? rows : [];
-		return rows;
-	} finally {
-		versionsLoading.value = false;
+	diffLoading.value = true;
+	versionsError.value = false;
+	diffError.value = false;
+	const [versionsRes, diffRes] = await Promise.allSettled([
+		misskeyApi('agents/characters/versions', { characterId: props.characterId }),
+		misskeyApi('agents/characters/diff', { characterId: props.characterId }),
+	]);
+	if (seq !== versionsSeq) return;
+	if (versionsRes.status === 'fulfilled') {
+		versionItems.value = Array.isArray(versionsRes.value) ? versionsRes.value : [];
+	} else {
+		versionsError.value = true;
 	}
+	if (diffRes.status === 'fulfilled') {
+		versionDiffFields.value = Array.isArray(diffRes.value?.fields) ? diffRes.value.fields : [];
+	} else {
+		diffError.value = true;
+	}
+	versionsLoaded.value = versionsRes.status === 'fulfilled' && diffRes.status === 'fulfilled';
+	versionsLoading.value = false;
+	diffLoading.value = false;
 }
 
-async function loadCharacterDiff() {
-	diffLoading.value = true;
-	try {
-		const row = await misskeyApi('agents/characters/diff', { characterId: props.characterId });
-		versionDiffFields.value = Array.isArray(row?.fields) ? row.fields : [];
-	} finally {
-		diffLoading.value = false;
+watch(activeTab, (tab) => {
+	if (tab === 'versions' && !versionsLoaded.value) {
+		void loadVersionsAndDiff();
 	}
-}
+});
 
 onMounted(() => {
 	void load();
@@ -1180,6 +1255,7 @@ async function pickAvatarFromPc() {
 	if (files.length === 0) return;
 	try {
 		const [df] = await os.launchUploader(files, { multiple: false });
+		knownDriveFiles.set(df.id, df.thumbnailUrl ?? df.url ?? null);
 		form.state.avatarFileId = df.id;
 	} catch {
 		// user cancelled uploader
@@ -1194,6 +1270,7 @@ async function pickAvatarFromDrive() {
 		await os.alert({ type: 'error', text: i18n.ts._agents.characterReferenceImageInvalid });
 		return;
 	}
+	knownDriveFiles.set(df.id, df.thumbnailUrl ?? df.url ?? null);
 	form.state.avatarFileId = df.id;
 }
 
@@ -1227,6 +1304,9 @@ async function pickReferenceImagesFromPc() {
 	}
 	try {
 		const uploaded = await os.launchUploader(selected, { multiple: true });
+		for (const file of uploaded) {
+			knownDriveFiles.set(file.id, file.thumbnailUrl ?? file.url ?? null);
+		}
 		form.state.referenceImageFileIds = [...new Set([...form.state.referenceImageFileIds, ...uploaded.map(file => file.id)])].slice(0, 5);
 	} catch {
 		// user cancelled uploader
@@ -1242,6 +1322,9 @@ async function pickReferenceImagesFromDrive() {
 	if (selected.some(file => file.type == null || !file.type.startsWith('image/') || file.size > 5 * 1024 * 1024)) {
 		os.alert({ type: 'error', text: i18n.ts._agents.characterReferenceImageInvalid });
 		return;
+	}
+	for (const file of selected) {
+		knownDriveFiles.set(file.id, file.thumbnailUrl ?? file.url ?? null);
 	}
 	form.state.referenceImageFileIds = [...new Set([...form.state.referenceImageFileIds, ...selected.map(file => file.id)])].slice(0, 5);
 }
@@ -1293,14 +1376,23 @@ async function rollbackToVersion(version: number, isCurrentPublished: boolean) {
 }
 
 async function refreshReferenceImagePreviews(fileIds: string[]) {
-	referenceImagePreviews.value = await Promise.all(fileIds.slice(0, 5).map(async (fileId) => {
+	const seq = ++refImageSeq;
+	const targetIds = fileIds.slice(0, 5);
+	const results = await Promise.all(targetIds.map(async (fileId) => {
+		if (knownDriveFiles.has(fileId)) {
+			return { id: fileId, url: knownDriveFiles.get(fileId) ?? null };
+		}
 		try {
 			const file = await misskeyApi('drive/files/show', { fileId });
-			return { id: fileId, url: file.thumbnailUrl ?? file.url };
+			const url = file.thumbnailUrl ?? file.url ?? null;
+			knownDriveFiles.set(fileId, url);
+			return { id: fileId, url };
 		} catch {
 			return { id: fileId, url: null };
 		}
 	}));
+	if (seq !== refImageSeq) return;
+	referenceImagePreviews.value = results;
 }
 
 const manualWorldbookEntries = computed(() => form.state.worldbook
@@ -1343,9 +1435,21 @@ async function remove() {
 		text: i18n.ts._agents.deleteCharacterConfirm,
 	});
 	if (canceled) return;
-	await misskeyApi('agents/characters/delete', { characterId: props.characterId });
-	os.toast(i18n.ts._agents.deleteDone);
-	router.push('/agents');
+	try {
+		await misskeyApi('agents/characters/delete', { characterId: props.characterId });
+		os.toast(i18n.ts._agents.deleteDone);
+		router.push('/agents');
+	} catch (err) {
+		const code = err && typeof err === 'object' ? (err as { code?: string }).code : undefined;
+		if (code === 'AGENT_CHARACTER_IN_USE') {
+			await os.alert({
+				type: 'warning',
+				text: '该角色已被现有会话使用，无法直接删除。如果不再希望对外提供，请先在「我的创作」中将其下架（下架不会影响其他用户已创建的会话，仅停止对外展示并禁止创建新会话）。',
+			});
+			return;
+		}
+		await os.alert({ type: 'error', text: formatApiError(err) });
+	}
 }
 
 function summarizeDiffText(s: string): string {
@@ -1424,6 +1528,14 @@ function computeDiffLines(key: string, publishedText: string, draftText: string)
 	while (j < m) { out.push({ type: 'add', text: bLines[j] }); j++; }
 	return out;
 }
+
+const computedDiffLinesByKey = computed<Record<string, DiffLine[]>>(() => {
+	const map: Record<string, DiffLine[]> = {};
+	for (const item of versionDiffFields.value) {
+		map[item.key] = computeDiffLines(item.key, item.publishedPreview, item.draftPreview);
+	}
+	return map;
+});
 </script>
 
 <style lang="scss" module>

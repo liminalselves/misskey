@@ -231,7 +231,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: r.userId,
 					name: d.name,
 					summary: d.summary,
-					bodyPreview: previewBody(d.body),
+					bodyPreview: r.promptOpenSourced === true ? previewBody(d.body) : '',
 					createdAt: r.createdAt.toISOString(),
 					updatedAt: r.updatedAt.toISOString(),
 					publishedVersion: r.publishedVersion,
@@ -304,6 +304,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			.select('s.id', 'id')
 			.addSelect('s.userId', 'userId');
 
+		const nameExpr = `COALESCE(s."publishedSnapshot"->>'name', s.name)`;
+		const summaryExpr = `COALESCE(s."publishedSnapshot"->>'summary', s.summary)`;
 		const params: Record<string, string> = {};
 		let scoreExpr = '0';
 
@@ -311,10 +313,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const pName = `kw${i}`;
 			params[pName] = `%${escapeIlikePattern(keywords[i])}%`;
 			qb.andWhere(
-				`(s.name ILIKE :${pName} ESCAPE '\\' OR s.summary ILIKE :${pName} ESCAPE '\\' OR u.name ILIKE :${pName} ESCAPE '\\' OR u.username ILIKE :${pName} ESCAPE '\\')`,
+				`(${nameExpr} ILIKE :${pName} ESCAPE '\\' OR ${summaryExpr} ILIKE :${pName} ESCAPE '\\' OR u.name ILIKE :${pName} ESCAPE '\\' OR u.username ILIKE :${pName} ESCAPE '\\')`,
 			);
-			scoreExpr += ` + (CASE WHEN s.name ILIKE :${pName} ESCAPE '\\' THEN 10 ELSE 0 END)`;
-			scoreExpr += ` + (CASE WHEN s.summary ILIKE :${pName} ESCAPE '\\' THEN 5 ELSE 0 END)`;
+			scoreExpr += ` + (CASE WHEN ${nameExpr} ILIKE :${pName} ESCAPE '\\' THEN 10 ELSE 0 END)`;
+			scoreExpr += ` + (CASE WHEN ${summaryExpr} ILIKE :${pName} ESCAPE '\\' THEN 5 ELSE 0 END)`;
 			scoreExpr += ` + (CASE WHEN u.name ILIKE :${pName} ESCAPE '\\' OR u.username ILIKE :${pName} ESCAPE '\\' THEN 3 ELSE 0 END)`;
 		}
 

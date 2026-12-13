@@ -278,6 +278,7 @@ export class AgentProactiveMessageService {
 				await this.agentService.assertCanUseDialogueStyle(session.userId, styleRow, {
 					forNewSession: false,
 					sessionDialogueStyleId: session.dialogueStyleId,
+					sessionKind: session.sessionKind,
 				});
 			} catch (e) {
 				if (e instanceof ApiError && e.code === 'STYLE_NOT_AVAILABLE') {
@@ -289,7 +290,9 @@ export class AgentProactiveMessageService {
 			if (!user) throw new Error('No user.');
 
 			const usePublishedFace = session.sessionKind === 'community';
-			const character = this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
+			const character = typeof this.agentService.resolveEffectiveCharacterForSession === 'function'
+				? await this.agentService.resolveEffectiveCharacterForSession(characterRow, session)
+				: this.agentService.effectiveCharacterForLlm(characterRow, usePublishedFace);
 			const style = this.agentService.effectiveStyleForSession(styleRow, session);
 			const internal = await this.messagesRepository.insertOne({
 				id: this.agentService.newId(),

@@ -15,7 +15,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkButton small rounded @click="goBack"><i class="ti ti-arrow-left"></i> 返回列表</MkButton>
 		</div>
 		<MkLoading v-if="loading && detail == null"/>
-		<MkInfo v-else-if="loadError != null">{{ loadError }}</MkInfo>
+		<MkResult v-else-if="loadError != null" type="error" :text="loadError">
+			<MkButton rounded @click="load">重试</MkButton>
+		</MkResult>
 		<template v-else-if="detail != null">
 			<section :class="$style.headCard">
 				<div :class="$style.headMain">
@@ -42,10 +44,54 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 
-			<section v-if="detail.reviewRejectReason || detail.reviewRejectMessage" :class="$style.noteCard">
+			<section v-if="detail.reviewStatus === 'pending' || detail.reviewAiSuggestion != null" :class="$style.aiCard">
+				<div :class="$style.aiHead">
+					<div :class="$style.aiHeadText">
+						<b><i class="ti ti-sparkles"></i> AI 审核建议</b>
+						<span :class="$style.aiCaption">仅供参考，不会自动通过或拒绝</span>
+					</div>
+					<MkButton
+						v-if="iAmModerator && detail.reviewStatus === 'pending'"
+						small
+						rounded
+						:disabled="aiReviewing"
+						@click="runAiReview"
+					>
+						<i class="ti ti-sparkles"></i> {{ aiReviewing ? '审查中…' : detail.reviewAiSuggestion ? '重新生成建议' : 'AI 审查' }}
+					</MkButton>
+				</div>
+				<p v-if="aiReviewing || detail.reviewAiSuggestion?.status === 'pending'" :class="$style.aiPendingText">
+					<i class="ti ti-loader-2"></i> AI 正在生成审核建议…
+				</p>
+				<p v-else-if="detail.reviewAiSuggestion == null" :class="$style.blockHint">尚未生成 AI 审核建议。</p>
+				<p v-else-if="detail.reviewAiSuggestion.status === 'failed'" :class="$style.aiErrorText">
+					AI 审查失败：{{ detail.reviewAiSuggestion.errorMessage || '未知错误' }}
+				</p>
+				<div v-else :class="$style.aiBody">
+					<div :class="$style.aiBadgeRow">
+						<!-- 生产构建会剥离运行时 __cssModules，严禁 $style[动态键] -->
+						<span :class="detail.reviewAiSuggestion.riskLevel === 'high' ? $style.aiRiskHigh : detail.reviewAiSuggestion.riskLevel === 'medium' ? $style.aiRiskMedium : $style.aiRiskLow">
+							{{ riskLevelLabel(detail.reviewAiSuggestion.riskLevel) }}
+						</span>
+						<span :class="$style.aiRecBadge">{{ recommendationLabel(detail.reviewAiSuggestion.recommendation) }}</span>
+						<span v-for="rule in detail.reviewAiSuggestion.matchedRules" :key="rule" :class="$style.aiRuleChip">{{ rule }}</span>
+					</div>
+					<p :class="$style.aiSummary">{{ detail.reviewAiSuggestion.summary || '—' }}</p>
+					<div :class="$style.aiMetaRow">
+						<span>模型：{{ detail.reviewAiSuggestion.modelName || detail.reviewAiSuggestion.modelId || '—' }}</span>
+						<span>审查时间：{{ formatTime(detail.reviewAiSuggestion.reviewedAt) }}</span>
+					</div>
+				</div>
+			</section>
+
+			<section v-if="detail.reviewRejectReason || detail.reviewRejectMessage || detail.reviewInternalNote" :class="$style.noteCard">
 				<b>最近拒绝/备注</b>
-				<p :class="$style.noteLine">原因：{{ detail.reviewRejectReason ?? '—' }}</p>
-				<pre :class="$style.pre">{{ detail.reviewRejectMessage ?? '—' }}</pre>
+				<p v-if="detail.reviewRejectReason || detail.reviewRejectMessage" :class="$style.noteLine">原因：{{ detail.reviewRejectReason ?? '—' }}</p>
+				<pre v-if="detail.reviewRejectReason || detail.reviewRejectMessage" :class="$style.pre">{{ detail.reviewRejectMessage ?? '—' }}</pre>
+				<template v-if="detail.reviewInternalNote">
+					<p :class="$style.noteLine">内部备注</p>
+					<pre :class="$style.pre">{{ detail.reviewInternalNote }}</pre>
+				</template>
 			</section>
 
 			<section :class="$style.block">
@@ -107,10 +153,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import MkButton from '@/components/MkButton.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
-import MkInfo from '@/components/MkInfo.vue';
 import MkDriveFileThumbnail from '@/components/MkDriveFileThumbnail.vue';
 import MkUserAcctInline from '@/components/MkUserAcctInline.vue';
 import { misskeyApi, formatApiError } from '@/utility/misskey-api.js';
@@ -122,6 +167,7 @@ import { iAmModerator } from '@/i.js';
 import { useRouter } from '@/router.js';
 import { goBackInApp } from '@/utility/router-history.js';
 import { postGovernanceEvent } from '@/utility/agent-governance-events.js';
+import type { ReviewAiSuggestion } from '@/utility/agent-governance-events.js';
 
 type Kind = 'character' | 'style';
 type WorldbookEntry = { id: string; title: string; content: string; keywords: string[]; triggerMode: 'keyword' | 'manual' | 'always'; priority: number; enabled: boolean; revision: number };
@@ -139,6 +185,8 @@ type ReviewDetailRow = {
 	riskTags: string[];
 	reviewRejectReason: string | null;
 	reviewRejectMessage: string | null;
+	reviewInternalNote: string | null;
+	reviewAiSuggestion?: ReviewAiSuggestion | null;
 	createdAt: string;
 	updatedAt: string;
 	user: any | null;
@@ -165,6 +213,39 @@ const detail = ref<ReviewDetailRow | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
 const acting = ref(false);
+const aiReviewing = ref(false);
+let loadSeq = 0;
+let aiPollTimer: number | null = null;
+
+function stopAiPoll() {
+	if (aiPollTimer != null) {
+		window.clearTimeout(aiPollTimer);
+		aiPollTimer = null;
+	}
+}
+
+function scheduleAiPollIfPending() {
+	stopAiPoll();
+	const current = detail.value;
+	if (current == null || current.reviewStatus !== 'pending' || current.reviewAiSuggestion?.status !== 'pending') return;
+	const targetKind = current.kind;
+	const targetId = current.id;
+	aiPollTimer = window.setTimeout(async () => {
+		aiPollTimer = null;
+		if (detail.value?.kind !== targetKind || detail.value?.id !== targetId) return;
+		try {
+			const fresh = await api<ReviewDetailRow>('admin/agents/governance/review/detail', { kind: targetKind, id: targetId });
+			if (detail.value?.kind !== targetKind || detail.value?.id !== targetId) return;
+			detail.value = fresh;
+			if (fresh.reviewAiSuggestion?.status !== 'pending') {
+				postGovernanceEvent({ type: 'reviewAiUpdated', kind: targetKind, id: targetId, reviewAiSuggestion: fresh.reviewAiSuggestion ?? null });
+			}
+		} catch {
+			// 轮询静默失败，下次或手动刷新即可
+		}
+		scheduleAiPollIfPending();
+	}, 4000);
+}
 
 // 有站内历史原路返回（移动端跳转），否则回内容库列表（桌面新标签页无历史）
 function goBack() {
@@ -172,18 +253,52 @@ function goBack() {
 }
 
 async function load() {
+	stopAiPoll();
 	if (props.kind !== 'character' && props.kind !== 'style') {
 		loadError.value = '无效的内容类型。';
 		return;
 	}
+	const mySeq = ++loadSeq;
 	loading.value = true;
 	loadError.value = null;
 	try {
-		detail.value = await api<ReviewDetailRow>('admin/agents/governance/review/detail', { kind: props.kind, id: props.id });
+		const res = await api<ReviewDetailRow>('admin/agents/governance/review/detail', { kind: props.kind, id: props.id });
+		if (mySeq !== loadSeq) return;
+		detail.value = res;
+		scheduleAiPollIfPending();
 	} catch (err) {
+		if (mySeq !== loadSeq) return;
 		loadError.value = formatApiError(err);
 	} finally {
-		loading.value = false;
+		if (mySeq === loadSeq) loading.value = false;
+	}
+}
+
+async function runAiReview() {
+	const current = detail.value;
+	if (current == null || aiReviewing.value || current.reviewStatus !== 'pending') return;
+	const targetKind = current.kind;
+	const targetId = current.id;
+	aiReviewing.value = true;
+	try {
+		const res = await api<{ reviewAiSuggestion: ReviewAiSuggestion }>('admin/agents/governance/review/ai-review', {
+			kind: targetKind,
+			id: targetId,
+		});
+		if (detail.value?.kind === targetKind && detail.value?.id === targetId) {
+			detail.value = { ...detail.value, reviewAiSuggestion: res.reviewAiSuggestion };
+			scheduleAiPollIfPending();
+		}
+		postGovernanceEvent({ type: 'reviewAiUpdated', kind: targetKind, id: targetId, reviewAiSuggestion: res.reviewAiSuggestion });
+		if (res.reviewAiSuggestion.status === 'failed') {
+			os.alert({ type: 'error', text: res.reviewAiSuggestion.errorMessage || 'AI 审查失败' });
+		} else {
+			os.toast('AI 审核建议已更新');
+		}
+	} catch (err) {
+		os.alert({ type: 'error', text: formatApiError(err) });
+	} finally {
+		aiReviewing.value = false;
 	}
 }
 
@@ -227,9 +342,8 @@ async function resolveReview(decision: 'approve' | 'reject', extra: Record<strin
 		const { kind, id } = detail.value;
 		await api('admin/agents/governance/review/resolve', { kind, id, decision, ...extra });
 		os.toast(decision === 'approve' ? '已通过' : '已拒绝');
-		await load();
+		await Promise.all([load(), refreshNextPending()]);
 		postGovernanceEvent({ type: 'reviewResolved', kind, id, reviewStatus: detail.value?.reviewStatus ?? (decision === 'approve' ? 'published' : 'rejected') });
-		await refreshNextPending();
 	} catch (err) {
 		os.alert({ type: 'error', text: formatApiError(err) });
 	} finally {
@@ -315,6 +429,20 @@ function statusLabel(status: string) {
 	return status;
 }
 
+function riskLevelLabel(level: ReviewAiSuggestion['riskLevel']) {
+	if (level === 'low') return '低风险';
+	if (level === 'medium') return '需关注';
+	if (level === 'high') return '高风险';
+	return '未评级';
+}
+
+function recommendationLabel(rec: ReviewAiSuggestion['recommendation']) {
+	if (rec === 'approve_suggested') return '建议通过';
+	if (rec === 'caution') return '建议复核';
+	if (rec === 'reject_suggested') return '建议拒绝';
+	return '暂无倾向';
+}
+
 function reviewFieldLabel(key: string) {
 	const labels: Record<string, string> = {
 		name: '名称',
@@ -379,8 +507,10 @@ definePage(() => ({
 }));
 
 onMounted(load);
+onUnmounted(stopAiPoll);
 
 watch(() => [props.kind, props.id], () => {
+	stopAiPoll();
 	detail.value = null;
 	nextPending.value = null;
 	void load();
@@ -389,12 +519,108 @@ watch(() => [props.kind, props.id], () => {
 
 <style lang="scss" module>
 .headCard,
+.aiCard,
 .noteCard,
 .block {
 	padding: 14px 16px;
 	border-radius: 10px;
 	background: var(--MI_THEME-panel);
 	border: 1px solid var(--MI_THEME-divider);
+}
+.aiHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+.aiHeadText {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.aiHeadText b {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.96em;
+}
+.aiCaption {
+	font-size: 0.82em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+.aiBody {
+	display: grid;
+	gap: 8px;
+}
+.aiBadgeRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.aiRiskLow,
+.aiRiskMedium,
+.aiRiskHigh,
+.aiRecBadge,
+.aiRuleChip {
+	display: inline-flex;
+	align-items: center;
+	min-height: 22px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 0.82em;
+	font-weight: 600;
+}
+.aiRiskLow {
+	background: var(--MI_THEME-accentedBg);
+	color: var(--MI_THEME-accent);
+}
+.aiRiskMedium {
+	background: var(--MI_THEME-infoWarnBg);
+	color: var(--MI_THEME-infoWarnFg);
+}
+.aiRiskHigh {
+	background: var(--MI_THEME-errorBg);
+	color: var(--MI_THEME-error);
+}
+.aiRecBadge {
+	background: var(--MI_THEME-bg);
+	border: 1px solid var(--MI_THEME-divider);
+	color: var(--MI_THEME-fg);
+}
+.aiRuleChip {
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-weight: 400;
+}
+.aiSummary {
+	margin: 0;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.aiMetaRow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	font-size: 0.84em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+.aiPendingText {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	color: var(--MI_THEME-infoWarnFg);
+	font-size: 0.9em;
+}
+.aiErrorText {
+	margin: 0;
+	color: var(--MI_THEME-error);
+	font-size: 0.9em;
+	line-height: 1.45;
 }
 .headMain {
 	display: flex;
@@ -585,6 +811,7 @@ watch(() => [props.kind, props.id], () => {
 }
 @media (max-width: 600px) {
 	.headCard,
+	.aiCard,
 	.noteCard,
 	.block {
 		padding: 12px;

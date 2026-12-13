@@ -58,7 +58,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const packedUser = user ? await this.userEntityService.pack(user, me, { schema: 'UserLite' }) : null;
 				const avatar = row.avatarFileId ? (await this.driveFileEntityService.packManyByIdsMap([row.avatarFileId], {})).get(row.avatarFileId) ?? null : null;
 				const stickerIds = Array.isArray(row.stickers) ? row.stickers.map(sticker => sticker?.fileId).filter((id): id is string => typeof id === 'string') : [];
-				const stickerFiles = stickerIds.length > 0 ? await this.driveFileEntityService.packManyByIdsMap(stickerIds, {}) : new Map<string, unknown>();
+				const stickerFiles = stickerIds.length > 0 ? await this.driveFileEntityService.packManyByIdsMap(stickerIds, { withDeleted: true }) : new Map<string, unknown>();
 				return packCharacterGovernanceDetail(this.agentService, row, packedUser, avatar, stickerFiles);
 			}
 

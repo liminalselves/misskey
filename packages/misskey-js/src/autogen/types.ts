@@ -374,6 +374,16 @@ export type paths = {
          */
         post: operations['admin___agents___governance___quick-action'];
     };
+    '/admin/agents/governance/review/ai-review': {
+        /**
+         * admin/agents/governance/review/ai-review
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin*
+         */
+        post: operations['admin___agents___governance___review___ai-review'];
+    };
     '/admin/agents/governance/review/detail': {
         /**
          * admin/agents/governance/review/detail
@@ -403,6 +413,16 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *write:admin*
          */
         post: operations['admin___agents___governance___review___resolve'];
+    };
+    '/admin/agents/governance/review/set-auto-ai': {
+        /**
+         * admin/agents/governance/review/set-auto-ai
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin*
+         */
+        post: operations['admin___agents___governance___review___set-auto-ai'];
     };
     '/admin/agents/governance/review/set-character-banned': {
         /**
@@ -960,6 +980,7 @@ export type paths = {
          * admin/captcha/current
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
          */
         post: operations['admin___captcha___current'];
@@ -969,6 +990,7 @@ export type paths = {
          * admin/captcha/save
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *write:admin:meta*
          */
         post: operations['admin___captcha___save'];
@@ -1313,6 +1335,7 @@ export type paths = {
          * admin/meta
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
          */
         post: operations['admin___meta'];
@@ -1503,6 +1526,7 @@ export type paths = {
          * admin/reset-password
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *write:admin:reset-password*
          */
         post: operations['admin___reset-password'];
@@ -1716,6 +1740,7 @@ export type paths = {
          * admin/unset-mfa
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *write:admin:unset-mfa*
          */
         post: operations['admin___unset-mfa'];
@@ -1761,6 +1786,7 @@ export type paths = {
          * admin/update-meta
          * @description No description provided.
          *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
          *     **Credential required**: *Yes* / **Permission**: *write:admin:meta*
          */
         post: operations['admin___update-meta'];
@@ -2290,6 +2316,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:account*
          */
         post: operations['agents___models___success-rates'];
+    };
+    '/agents/models/usage-stats': {
+        /**
+         * agents/models/usage-stats
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['agents___models___usage-stats'];
     };
     '/agents/plaza-reviews/create': {
         /**
@@ -10902,6 +10937,87 @@ export interface operations {
             };
         };
     };
+    'admin___agents___governance___review___ai-review': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @enum {string} */
+                    kind: 'character' | 'style';
+                    /** Format: misskey:id */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        reviewAiSuggestion: {
+                            [key: string]: unknown;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     admin___agents___governance___review___detail: {
         requestBody: {
             content: {
@@ -11100,6 +11216,83 @@ export interface operations {
                         reviewStatus: string;
                         publishedVersion: number | null;
                         isPublished: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___agents___governance___review___set-auto-ai': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        ok: boolean;
+                        autoAiReviewEnabled: boolean;
                     };
                 };
             };
@@ -19034,6 +19227,7 @@ export interface operations {
                             blockThreshold: number;
                             enabled: boolean;
                         }[];
+                        agentReviewAutoAiEnabled: boolean;
                         agentCheckinSettings: {
                             [key: string]: unknown;
                         } | null;
@@ -22929,6 +23123,7 @@ export interface operations {
                         blockThreshold: number;
                         enabled: boolean;
                     }[];
+                    agentReviewAutoAiEnabled?: boolean;
                     agentCheckinSettings?: {
                         [key: string]: unknown;
                     } | null;
@@ -25075,6 +25270,8 @@ export interface operations {
                         } | null;
                         conversationCount: number;
                         aiReplyCount: number;
+                        user?: components['schemas']['UserLite'] | null;
+                        avatar?: components['schemas']['DriveFile'] | null;
                     };
                 };
             };
@@ -28402,6 +28599,95 @@ export interface operations {
             };
         };
     };
+    'agents___models___usage-stats': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /**
+                     * @default 24h
+                     * @enum {string}
+                     */
+                    window?: '1h' | '24h' | '7d';
+                    /** @default true */
+                    includeMine?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @enum {string} */
+                        window: '1h' | '24h' | '7d';
+                        siteUsage: {
+                            [key: string]: number;
+                        };
+                        myUsage: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'agents___plaza-reviews___create': {
         requestBody: {
             content: {
@@ -29986,9 +30272,12 @@ export interface operations {
                         characterId: string;
                         /** Format: misskey:id */
                         dialogueStyleId: string | null;
+                        dialogueStyleUnavailable?: boolean;
                         /** @enum {string} */
                         sessionKind: 'draft_test' | 'community';
                         characterName: string;
+                        characterPublished?: boolean;
+                        characterRegexRules?: Record<string, never>[];
                         characterAvatar: components['schemas']['DriveFile'] | null;
                         characterStickers: {
                             key: string;
@@ -31007,6 +31296,7 @@ export interface operations {
                         } | null;
                         conversationCount: number;
                         aiReplyCount: number;
+                        user?: components['schemas']['UserLite'] | null;
                     };
                 };
             };

@@ -65,7 +65,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: '0f5772e2-9ab3-45f5-b6ee-97a950e6a722' });
 			}
 			const isOwner = row.userId === session.userId;
-			const display = isOwner ? row : this.agentService.effectiveCharacterForLlm(row, true);
+			let display = row;
+			if (!isOwner) {
+				try {
+					display = await this.agentService.resolveEffectiveCharacterForSession(row, { sessionKind: 'community' });
+				} catch {
+					throw new ApiError({ message: 'No such character.', code: 'NO_SUCH_CHARACTER', id: '0f5772e2-9ab3-45f5-b6ee-97a950e6a722' });
+				}
+			}
 			const avatar = display.avatarFileId
 				? await this.driveFileEntityService.pack(display.avatarFileId, {})
 					.catch(() => null)

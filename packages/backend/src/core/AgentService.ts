@@ -9,7 +9,7 @@ import Redis from 'ioredis';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import type { MiMeta } from '@/models/Meta.js';
-import type { AgentCharactersRepository, AgentMessagesRepository, AgentUserStyleSubscriptionsRepository } from '@/models/_.js';
+import type { AgentCharactersRepository, AgentMessagesRepository, AgentPublishedVersionsRepository, AgentSessionsRepository, AgentUserStyleSubscriptionsRepository } from '@/models/_.js';
 import { MiAgentCharacter, type MiAgentCharacterSticker } from '@/models/AgentCharacter.js';
 import { normalizeCharacterStickerList } from '@/core/agent-sticker-utils.js';
 import { MiAgentDialogueStyle } from '@/models/AgentDialogueStyle.js';
@@ -142,6 +142,7 @@ export type AgentCharacterPublishedSnapshot = {
 	regexRules: AgentRegexRule[];
 	rules: AgentCharacterRule[];
 	stickers: MiAgentCharacterSticker[];
+	referenceImageFileIds?: string[];
 	draftRevision: number;
 };
 
@@ -395,6 +396,12 @@ export class AgentService {
 		@Inject(DI.agentUserStyleSubscriptionsRepository)
 		private agentUserStyleSubscriptionsRepository: AgentUserStyleSubscriptionsRepository,
 
+		@Inject(DI.agentPublishedVersionsRepository)
+		private agentPublishedVersionsRepository: AgentPublishedVersionsRepository,
+
+		@Inject(DI.agentSessionsRepository)
+		private agentSessionsRepository: AgentSessionsRepository,
+
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
@@ -584,9 +591,16 @@ export class AgentService {
 	public async assertCanUseDialogueStyle(
 		meId: string,
 		style: MiAgentDialogueStyle,
-		opts: { forNewSession: boolean; sessionDialogueStyleId?: string | null },
+		opts: { forNewSession: boolean; sessionDialogueStyleId?: string | null; sessionKind?: AgentSessionKind },
 	): Promise<void> {
 		if (style.userId === meId) {
+			if (opts.sessionKind === 'community' && !this.isListedOnPlazaStyle(style)) {
+				throw new ApiError({
+					message: 'This dialogue style is not available.',
+					code: 'STYLE_NOT_AVAILABLE',
+					id: 'f2a3b4c5-d6e7-8901-f012-345678901234',
+				});
+			}
 			return;
 		}
 		if (!this.isListedOnPlazaStyle(style)) {
@@ -608,6 +622,21 @@ export class AgentService {
 			code: 'STYLE_NOT_SUBSCRIBED',
 			id: 'a3b4c5d6-e7f8-9012-3456-789012345678',
 		});
+	}
+
+	/**
+	 * 清空会话失效的 dialogueStyleId（文风已被删除或下架）；
+	 * 只清 dialogueStyleId，保留 plazaStatsDialogueStyleId 历史统计快照，
+	 * WHERE 带上 deadStyleId 防止覆盖并发切换的新文风。
+	 */
+	@bindThis
+	public async reapDeadDialogueStyle(sessionId: string, deadStyleId: string): Promise<void> {
+		if (!this.agentSessionsRepository) return;
+		await this.agentSessionsRepository.createQueryBuilder()
+			.update()
+			.set({ dialogueStyleId: null })
+			.where('id = :id AND "dialogueStyleId" = :deadStyleId', { id: sessionId, deadStyleId })
+			.execute();
 	}
 
 	/**
@@ -1487,6 +1516,10 @@ export class AgentService {
 
 	@bindThis
 	public buildCharacterSnapshotFromRow(row: MiAgentCharacter): AgentCharacterPublishedSnapshot {
+		const referenceImageFileIds = [...new Set((Array.isArray(row.referenceImageFileIds)
+			? row.referenceImageFileIds
+			: row.referenceImageFileId ? [row.referenceImageFileId] : [])
+			.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(0, 5);
 		return {
 			name: row.name,
 			summary: row.summary,
@@ -1501,6 +1534,7 @@ export class AgentService {
 			regexRules: this.normalizeRegexRules(row.regexRules),
 			rules: this.normalizeRules(row.rules),
 			stickers: normalizeCharacterStickerList(row.stickers),
+			referenceImageFileIds,
 			draftRevision: row.draftRevision ?? 1,
 		};
 	}
@@ -1533,6 +1567,10 @@ export class AgentService {
 		row.regexRules = snap.regexRules ?? [];
 		row.rules = snap.rules ?? [];
 		row.stickers = snap.stickers ?? [];
+		if (snap.referenceImageFileIds !== undefined) {
+			row.referenceImageFileIds = snap.referenceImageFileIds;
+			row.referenceImageFileId = snap.referenceImageFileIds[0] ?? null;
+		}
 		row.draftRevision = snap.draftRevision ?? (row.draftRevision ?? 1);
 		row.reviewStatus = row.publishedVersion == null ? 'draft' : 'published';
 		return true;
@@ -1582,7 +1620,8 @@ export class AgentService {
 			&& this.worldbookStableString(cur.worldbook) === this.worldbookStableString(pub.worldbook)
 			&& this.regexRulesStableString(cur.regexRules) === this.regexRulesStableString(pub.regexRules)
 			&& this.rulesStableString(cur.rules) === this.rulesStableString(pub.rules)
-			&& this.stickersStableString(cur.stickers) === this.stickersStableString(pub.stickers);
+			&& this.stickersStableString(cur.stickers) === this.stickersStableString(pub.stickers)
+			&& (pub.referenceImageFileIds === undefined || JSON.stringify(cur.referenceImageFileIds ?? []) === JSON.stringify(pub.referenceImageFileIds));
 	}
 
 	/** 稳定序列化表情库（key/fileId/description 按序比较），供发布一致性判断 */
@@ -1625,6 +1664,9 @@ export class AgentService {
 		}
 		const regexRules = this.normalizeRegexRules(o.regexRules);
 		const rules = this.normalizeRules(o.rules);
+		const referenceImageFileIds = Array.isArray(o.referenceImageFileIds)
+			? [...new Set(o.referenceImageFileIds.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(0, 5)
+			: undefined;
 		return {
 			name: o.name,
 			summary: typeof o.summary === 'string' ? o.summary : null,
@@ -1639,6 +1681,7 @@ export class AgentService {
 			regexRules,
 			rules,
 			stickers: normalizeCharacterStickerList(o.stickers),
+			...(referenceImageFileIds !== undefined ? { referenceImageFileIds } : {}),
 			draftRevision: typeof o.draftRevision === 'number' ? o.draftRevision : 1,
 		};
 	}
@@ -1690,8 +1733,59 @@ export class AgentService {
 			regexRules: snap.regexRules,
 			rules: snap.rules,
 			stickers: snap.stickers,
+			...(snap.referenceImageFileIds !== undefined ? {
+				referenceImageFileIds: snap.referenceImageFileIds,
+				referenceImageFileId: snap.referenceImageFileIds[0] ?? null,
+			} : {}),
 			draftRevision: snap.draftRevision,
 		});
+	}
+
+	/**
+	 * 解析角色最近一次已发布快照：优先读角色行上保留的 publishedSnapshot；
+	 * 若因历史版本下架时清空为 null，则回退查 AgentPublishedVersion 最新归档版本。
+	 */
+	@bindThis
+	public async resolvePublishedCharacterSnapshot(row: MiAgentCharacter): Promise<AgentCharacterPublishedSnapshot | null> {
+		const direct = row.publishedSnapshot != null ? this.parseCharacterSnapshot(row.publishedSnapshot) : null;
+		if (direct) return direct;
+		if (!this.agentPublishedVersionsRepository) return null;
+		const archived = await this.agentPublishedVersionsRepository.findOne({
+			where: { kind: 'character', targetId: row.id },
+			order: { version: 'DESC' },
+		});
+		if (!archived?.snapshot) return null;
+		return this.parseCharacterSnapshot(archived.snapshot);
+	}
+
+	/**
+	 * 按会话类型解析实际生效的角色视图：
+	 * - draft_test 使用作者当前草稿；
+	 * - community 使用已发布快照（含已下架角色保留的快照或归档回退，绝不泄漏未发布草稿）。
+	 */
+	@bindThis
+	public async resolveEffectiveCharacterForSession(
+		row: MiAgentCharacter,
+		session: Pick<MiAgentSession, 'sessionKind'>,
+	): Promise<MiAgentCharacter> {
+		if (session.sessionKind !== 'community') {
+			return row;
+		}
+		if (row.publishedSnapshot != null) {
+			return this.effectiveCharacterForLlm(row, true);
+		}
+		const snap = await this.resolvePublishedCharacterSnapshot(row);
+		if (!snap) {
+			throw new ApiError({
+				message: 'Published character snapshot is missing.',
+				code: 'AGENT_PUBLISHED_UNAVAILABLE',
+				id: '47df84e5-ae35-4099-98f3-60a48984c14b',
+			});
+		}
+		return this.effectiveCharacterForLlm(
+			Object.assign(new MiAgentCharacter(), row, { publishedSnapshot: snap as unknown as Record<string, unknown> }),
+			true,
+		);
 	}
 
 	@bindThis
@@ -1852,14 +1946,16 @@ export class AgentService {
 			}
 			return;
 		}
-		if (!this.isListedOnPlazaCharacter(params.character)) {
-			throw new Error('CHARACTER_NOT_PUBLISHED');
+		// 已有 community 会话在角色下架后允许继续使用（新会话创建拦截仍在 sessions/create.ts），
+		// 仅管理端封禁仍须拒绝。
+		if (params.character.moderationBanned === true) {
+			throw new Error('CHARACTER_MODERATION_BANNED');
 		}
 	}
 
 	/**
-	 * community 会话要求文风已上架；唯一例外是文风作者本人的自测（可用自己未发布的文风）。
-	 * draft_test 会话对文风无上架要求（文风可用性由 assertCanUseDialogueStyle 把关）。
+	 * community 会话要求文风已上架（即使作者本人也不能在 community 会话使用未发布/已下架文风）；
+	 * draft_test 会话允许作者测试自己的草稿文风（他人未发布文风由 assertCanUseDialogueStyle 拦截）。
 	 */
 	@bindThis
 	public assertSessionStylePolicy(params: {
@@ -1868,7 +1964,6 @@ export class AgentService {
 		userId: string;
 	}): void {
 		if (params.sessionKind !== 'community') return;
-		if (params.style.userId === params.userId) return;
 		if (!this.isListedOnPlazaStyle(params.style)) {
 			throw new ApiError(agentsErrors.styleNotPublished);
 		}

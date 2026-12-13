@@ -61,6 +61,7 @@ function setup(ids: string[], sending = false) {
 		playSegmentedReply: vi.fn(async (_message: { id: string }) => true),
 		watch,
 		isReviewMode: ref(false),
+		sessionDialogueStyleUnavailable: ref(false),
 		editingMessage: ref(null),
 		stopReplyPendingPoll: vi.fn(),
 		session: ref({ id: 'session1', dialogueStyleId: 'style1' }),

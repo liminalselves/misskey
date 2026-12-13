@@ -17,6 +17,7 @@ export const meta = {
 	tags: ['admin'],
 
 	requireCredential: true,
+	secure: true,
 	requireModerator: true,
 	kind: 'write:admin:reset-password',
 
