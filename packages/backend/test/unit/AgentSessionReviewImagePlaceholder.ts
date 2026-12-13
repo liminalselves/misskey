@@ -140,7 +140,10 @@ describe('Agent session review image status', () => {
 describe('Agent session review sticker tombstones', () => {
 	test('session-review/session and session-review/character pack stickers with { withDeleted: true }', async () => {
 		const deletedSticker = { id: 'sticker1', isDeleted: true, deletedAt: '2026-10-07T00:00:00.000Z', url: null };
-		const fileService = { pack: vi.fn(async () => deletedSticker) };
+		const fileService = {
+			pack: vi.fn(async () => deletedSticker),
+			packManyByIdsMap: vi.fn(async (ids: string[]) => new Map(ids.map(id => [id, deletedSticker]))),
+		};
 
 		const sessionEndpoint = new ReviewSessionShow(
 			{
@@ -179,6 +182,8 @@ describe('Agent session review sticker tombstones', () => {
 			{ findOneBy: async () => ({ id: 'owner1' }) } as never,
 			{
 				assertAgentsEnabled: vi.fn(),
+				isListedOnPlazaCharacter: () => false,
+				normalizeRegexRules: () => [],
 				loadCharacterForAgentSessionOrThrow: async () => ({
 					id: 'char1',
 					userId: 'owner1',
@@ -195,7 +200,7 @@ describe('Agent session review sticker tombstones', () => {
 
 		const sessionResult = await sessionEndpoint.exec({ sessionId: 'session1' }, moderator as never, null);
 		expect(sessionResult.characterStickers).toEqual([{ key: 'wave', file: deletedSticker }]);
-		expect(fileService.pack).toHaveBeenCalledWith('sticker1', { withDeleted: true });
+		expect(fileService.packManyByIdsMap).toHaveBeenCalledWith(['sticker1'], { withDeleted: true });
 
 		fileService.pack.mockClear();
 

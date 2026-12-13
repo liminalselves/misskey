@@ -56,7 +56,6 @@ export const meta = {
 				optional: false, nullable: false,
 				additionalProperties: {
 					type: 'integer',
-					optional: false, nullable: false,
 				},
 			},
 			myUsage: {
@@ -64,7 +63,6 @@ export const meta = {
 				optional: false, nullable: false,
 				additionalProperties: {
 					type: 'integer',
-					optional: false, nullable: false,
 				},
 			},
 		},
