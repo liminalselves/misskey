@@ -242,6 +242,12 @@ type AdminAgentsGovernanceQuickActionRequest = operations['admin___agents___gove
 type AdminAgentsGovernanceQuickActionResponse = operations['admin___agents___governance___quick-action']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminAgentsGovernanceReviewAiReviewRequest = operations['admin___agents___governance___review___ai-review']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsGovernanceReviewAiReviewResponse = operations['admin___agents___governance___review___ai-review']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminAgentsGovernanceReviewDetailRequest = operations['admin___agents___governance___review___detail']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -258,6 +264,12 @@ type AdminAgentsGovernanceReviewResolveRequest = operations['admin___agents___go
 
 // @public (undocumented)
 type AdminAgentsGovernanceReviewResolveResponse = operations['admin___agents___governance___review___resolve']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsGovernanceReviewSetAutoAiRequest = operations['admin___agents___governance___review___set-auto-ai']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsGovernanceReviewSetAutoAiResponse = operations['admin___agents___governance___review___set-auto-ai']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AdminAgentsGovernanceReviewSetCharacterBannedRequest = operations['admin___agents___governance___review___set-character-banned']['requestBody']['content']['application/json'];
@@ -1233,6 +1245,12 @@ type AgentsModelsSuccessRatesRequest = operations['agents___models___success-rat
 
 // @public (undocumented)
 type AgentsModelsSuccessRatesResponse = operations['agents___models___success-rates']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsModelsUsageStatsRequest = operations['agents___models___usage-stats']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsModelsUsageStatsResponse = operations['agents___models___usage-stats']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AgentsPlazaReviewsCreateRequest = operations['agents___plaza-reviews___create']['requestBody']['content']['application/json'];
@@ -2765,12 +2783,16 @@ declare namespace entities {
         AdminAgentsGovernanceModelReportsResolveResponse,
         AdminAgentsGovernanceQuickActionRequest,
         AdminAgentsGovernanceQuickActionResponse,
+        AdminAgentsGovernanceReviewAiReviewRequest,
+        AdminAgentsGovernanceReviewAiReviewResponse,
         AdminAgentsGovernanceReviewDetailRequest,
         AdminAgentsGovernanceReviewDetailResponse,
         AdminAgentsGovernanceReviewListRequest,
         AdminAgentsGovernanceReviewListResponse,
         AdminAgentsGovernanceReviewResolveRequest,
         AdminAgentsGovernanceReviewResolveResponse,
+        AdminAgentsGovernanceReviewSetAutoAiRequest,
+        AdminAgentsGovernanceReviewSetAutoAiResponse,
         AdminAgentsGovernanceReviewSetCharacterBannedRequest,
         AdminAgentsGovernanceReviewSetCharacterBannedResponse,
         AdminAgentsGovernanceSessionReviewByokModelsRequest,
@@ -3096,6 +3118,8 @@ declare namespace entities {
         AgentsModelsFreeQuotaResponse,
         AgentsModelsSuccessRatesRequest,
         AgentsModelsSuccessRatesResponse,
+        AgentsModelsUsageStatsRequest,
+        AgentsModelsUsageStatsResponse,
         AgentsPlazaReviewsCreateRequest,
         AgentsPlazaReviewsCreateResponse,
         AgentsPlazaReviewsListRequest,

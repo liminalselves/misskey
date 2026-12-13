@@ -67,12 +67,16 @@ import type {
 	AdminAgentsGovernanceModelReportsResolveResponse,
 	AdminAgentsGovernanceQuickActionRequest,
 	AdminAgentsGovernanceQuickActionResponse,
+	AdminAgentsGovernanceReviewAiReviewRequest,
+	AdminAgentsGovernanceReviewAiReviewResponse,
 	AdminAgentsGovernanceReviewDetailRequest,
 	AdminAgentsGovernanceReviewDetailResponse,
 	AdminAgentsGovernanceReviewListRequest,
 	AdminAgentsGovernanceReviewListResponse,
 	AdminAgentsGovernanceReviewResolveRequest,
 	AdminAgentsGovernanceReviewResolveResponse,
+	AdminAgentsGovernanceReviewSetAutoAiRequest,
+	AdminAgentsGovernanceReviewSetAutoAiResponse,
 	AdminAgentsGovernanceReviewSetCharacterBannedRequest,
 	AdminAgentsGovernanceReviewSetCharacterBannedResponse,
 	AdminAgentsGovernanceSessionReviewByokModelsRequest,
@@ -398,6 +402,8 @@ import type {
 	AgentsModelsFreeQuotaResponse,
 	AgentsModelsSuccessRatesRequest,
 	AgentsModelsSuccessRatesResponse,
+	AgentsModelsUsageStatsRequest,
+	AgentsModelsUsageStatsResponse,
 	AgentsPlazaReviewsCreateRequest,
 	AgentsPlazaReviewsCreateResponse,
 	AgentsPlazaReviewsListRequest,
@@ -1071,9 +1077,11 @@ export type Endpoints = {
 	'admin/agents/governance/model-reports/pending-exists': { req: EmptyRequest; res: AdminAgentsGovernanceModelReportsPendingExistsResponse };
 	'admin/agents/governance/model-reports/resolve': { req: AdminAgentsGovernanceModelReportsResolveRequest; res: AdminAgentsGovernanceModelReportsResolveResponse };
 	'admin/agents/governance/quick-action': { req: AdminAgentsGovernanceQuickActionRequest; res: AdminAgentsGovernanceQuickActionResponse };
+	'admin/agents/governance/review/ai-review': { req: AdminAgentsGovernanceReviewAiReviewRequest; res: AdminAgentsGovernanceReviewAiReviewResponse };
 	'admin/agents/governance/review/detail': { req: AdminAgentsGovernanceReviewDetailRequest; res: AdminAgentsGovernanceReviewDetailResponse };
 	'admin/agents/governance/review/list': { req: AdminAgentsGovernanceReviewListRequest; res: AdminAgentsGovernanceReviewListResponse };
 	'admin/agents/governance/review/resolve': { req: AdminAgentsGovernanceReviewResolveRequest; res: AdminAgentsGovernanceReviewResolveResponse };
+	'admin/agents/governance/review/set-auto-ai': { req: AdminAgentsGovernanceReviewSetAutoAiRequest; res: AdminAgentsGovernanceReviewSetAutoAiResponse };
 	'admin/agents/governance/review/set-character-banned': { req: AdminAgentsGovernanceReviewSetCharacterBannedRequest; res: AdminAgentsGovernanceReviewSetCharacterBannedResponse };
 	'admin/agents/governance/session-review/byok-models': { req: AdminAgentsGovernanceSessionReviewByokModelsRequest; res: AdminAgentsGovernanceSessionReviewByokModelsResponse };
 	'admin/agents/governance/session-review/character': { req: AdminAgentsGovernanceSessionReviewCharacterRequest; res: AdminAgentsGovernanceSessionReviewCharacterResponse };
@@ -1277,6 +1285,7 @@ export type Endpoints = {
 	'agents/model-reports/create': { req: AgentsModelReportsCreateRequest; res: AgentsModelReportsCreateResponse };
 	'agents/models/free-quota': { req: EmptyRequest; res: AgentsModelsFreeQuotaResponse };
 	'agents/models/success-rates': { req: AgentsModelsSuccessRatesRequest; res: AgentsModelsSuccessRatesResponse };
+	'agents/models/usage-stats': { req: AgentsModelsUsageStatsRequest; res: AgentsModelsUsageStatsResponse };
 	'agents/plaza-reviews/create': { req: AgentsPlazaReviewsCreateRequest; res: AgentsPlazaReviewsCreateResponse };
 	'agents/plaza-reviews/list': { req: AgentsPlazaReviewsListRequest; res: AgentsPlazaReviewsListResponse };
 	'agents/plaza-search': { req: AgentsPlazaSearchRequest; res: AgentsPlazaSearchResponse };

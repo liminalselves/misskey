@@ -8,7 +8,7 @@
 
 `POST /api/admin/agents/credits/issue-batch`
 
-- 需要登录及管理员/监察员权限，使用 `write:admin` 权限，沿用既有奖励接口的 `secure` 限制。
+- 需要登录及管理员权限（`requireAdmin`），使用 `write:admin` 权限，沿用既有奖励接口的 `secure` 限制。
 - 智能体总开关必须开启；每小时最多 20 次请求，每次 1～200 条。
 - `items` 按输入顺序执行；每条独立事务，不是整批原子提交。
 
