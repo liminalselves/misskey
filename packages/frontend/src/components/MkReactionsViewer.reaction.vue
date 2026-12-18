@@ -275,7 +275,7 @@ if (!mock) {
 			users,
 			count: props.count,
 			anchorElement: buttonEl.value,
-			noteId: props.noteId,
+			source: { noteId: props.noteId, reaction: props.reaction },
 		}, {
 			...events,
 			closed: () => dispose(),

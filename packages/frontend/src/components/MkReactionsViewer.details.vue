@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkUserName :user="u" :nowrap="true"/>
 			</MkA>
 			<template v-if="hidden > 0">
-				<button v-if="noteId != null" class="_button" :class="[$style.more, $style.moreButton]" @click="showAll">+{{ hidden }}</button>
+				<button v-if="source != null" class="_button" :class="[$style.more, $style.moreButton]" @click="showAll">+{{ hidden }}</button>
 				<div v-else :class="$style.more">+{{ hidden }}</div>
 			</template>
 		</div>
@@ -42,6 +42,7 @@ import { userPage } from '@@/js/user.js';
 import MkTooltip from './MkTooltip.vue';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import { openReactionUsersDialog } from '@/utility/reaction-users-menu.js';
+import type { ReactionUsersSource } from '@/utility/reaction-users-menu.js';
 
 const props = defineProps<{
 	showing: boolean;
@@ -49,8 +50,8 @@ const props = defineProps<{
 	users: Misskey.entities.UserLite[];
 	count: number;
 	anchorElement: HTMLElement;
-	/** the note whose reactors "+N" pages through; without it the hidden count is not clickable */
-	noteId?: string;
+	/** where "+N" lists every reactor from; without it the hidden count is not clickable */
+	source?: ReactionUsersSource;
 }>();
 
 const emit = defineEmits<{
@@ -63,8 +64,8 @@ const emit = defineEmits<{
 const hidden = computed(() => props.count - props.users.length);
 
 function showAll() {
-	if (props.noteId == null) return;
-	openReactionUsersDialog({ noteId: props.noteId, reaction: props.reaction }, props.count);
+	if (props.source == null) return;
+	openReactionUsersDialog(props.source, props.count);
 }
 
 function getReactionName(reaction: string): string {
