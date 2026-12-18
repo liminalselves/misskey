@@ -187,15 +187,18 @@ export class Paginator<
 
 	private getNewestId(): string | null | undefined {
 		// 様々な要因により並び順は保証されないのでソートが必要
-		if (this.aheadQueue.length > 0) {
-			return this.aheadQueue.map(x => x.id).sort().at(-1);
-		}
-		return this.items.value.map(x => x.id).sort().at(-1);
+		// 全件ソートせず一巡で最大値を取る（長いタイムラインでのポーリング負荷を抑える）
+		const source = this.aheadQueue.length > 0 ? this.aheadQueue : this.items.value;
+		let newest: string | undefined;
+		for (const item of source) if (newest === undefined || item.id > newest) newest = item.id;
+		return newest;
 	}
 
 	private getOldestId(): string | null | undefined {
-		// 様々な要因により並び順は保証されないのでソートが必要
-		return this.items.value.map(x => x.id).sort().at(0);
+		// 様々な要因により並び順は保証されないので一巡して最小値を取る
+		let oldest: string | undefined;
+		for (const item of this.items.value) if (oldest === undefined || item.id < oldest) oldest = item.id;
+		return oldest;
 	}
 
 	public async init(): Promise<void> {
