@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:class="$style.menu"
 		:style="{
 			width: (width && !asDrawer) ? `${width}px` : '',
-			maxHeight: maxHeight ? `min(${maxHeight}px, calc(100dvh - 32px))` : 'calc(100dvh - 32px)',
+			maxHeight: maxHeight ? `min(${maxHeight}px, calc(var(--MI-viewportHeight) - 32px))` : 'calc(var(--MI-viewportHeight) - 32px)',
 		}"
 		@keydown.stop="() => {}"
 		@contextmenu.self.prevent="() => {}"

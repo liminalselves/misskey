@@ -7,6 +7,13 @@
  */
 
 :root {
+	--MI-viewportHeight: 100vh;
+	--MI-smallViewportHeight: 100vh;
+	@supports (height: 100dvh) {
+		--MI-viewportHeight: 100dvh;
+		--MI-smallViewportHeight: 100svh;
+	}
+
 	--MI-radius: 12px;
 	--MI-marginFull: 16px;
 	--MI-marginHalf: 10px;

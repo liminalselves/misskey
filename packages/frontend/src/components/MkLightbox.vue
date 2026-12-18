@@ -280,7 +280,7 @@ defineExpose({
 	position: absolute;
 	display: flex;
 	width: calc(v-bind("screenWidth + 'px'") * v-bind("contents.length"));
-	height: 100dvh;
+	height: var(--MI-viewportHeight);
 	overflow: clip;
 	contain: strict;
 }
@@ -291,8 +291,9 @@ defineExpose({
 }
 
 .item {
+	width: 100vw;
 	width: 100dvw;
-	height: 100dvh;
+	height: var(--MI-viewportHeight);
 	overflow: clip;
 	contain: strict;
 	flex-shrink: 0;

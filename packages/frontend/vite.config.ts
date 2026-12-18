@@ -19,6 +19,7 @@ import pluginWatchLocales from './lib/vite-plugin-watch-locales.js';
 import pluginForkChangelog from './lib/vite-plugin-fork-changelog.js';
 import { pluginRemoveUnrefI18n } from '../frontend-builder/rollup-plugin-remove-unref-i18n.js';
 import { Features } from 'lightningcss';
+import { legacyBrowserTargets, overflowClipFallback } from '../frontend-builder/legacy-browser-css.js';
 
 const defaultConfig = process.env.NODE_ENV === 'development' ? loadYaml(await fsp.readFile('../../.config/default.yml', 'utf-8')) as { url?: string; port?: number | string } : null;
 const url = defaultConfig?.url ?? null;
@@ -200,6 +201,9 @@ export function getConfig(): UserConfig {
 		},
 
 		css: {
+			postcss: {
+				plugins: [overflowClipFallback()],
+			},
 			lightningcss: {
 				exclude: Features.LightDark,
 			},
@@ -226,11 +230,7 @@ export function getConfig(): UserConfig {
 		},
 
 		build: {
-			target: [
-				'chrome100',
-				'firefox104',
-				'safari15.4',
-			],
+			target: legacyBrowserTargets,
 			manifest: 'manifest.json',
 			rolldownOptions: {
 				experimental: {

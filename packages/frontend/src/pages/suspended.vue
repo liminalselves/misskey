@@ -228,7 +228,7 @@ definePage(() => ({
 
 <style lang="scss" module>
 .root {
-	min-height: 100dvh;
+	min-height: var(--MI-viewportHeight);
 	box-sizing: border-box;
 	padding: 32px 16px;
 	background: var(--MI_THEME-bg);

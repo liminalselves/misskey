@@ -3,25 +3,50 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-declaration-merging */
-
-// 以前使用していた broadcast-channel ライブラリはメッセージを { time, type, data } で包んで
-// 同名のネイティブ BroadcastChannel に送信していたため、更新前のタブと混線しないようチャンネル名を分ける
+// Keep the native channel name distinct from older clients using the broadcast-channel library.
 const CHANNEL_NAME_PREFIX = 'native:';
 
-// lib.dom の BroadcastChannel は型引数を持たず、グローバル宣言のマージでも型引数を追加できないため、
-// メッセージの型を付けた BroadcastChannel を別名で提供する
-export interface TypedBroadcastChannel<T> extends BroadcastChannel {
-	onmessage: ((this: TypedBroadcastChannel<T>, ev: MessageEvent<T>) => any) | null;
-	postMessage(message: T): void;
-	addEventListener(type: 'message', listener: (this: TypedBroadcastChannel<T>, ev: MessageEvent<T>) => any, options?: boolean | AddEventListenerOptions): void;
-	addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
-	removeEventListener(type: 'message', listener: (this: TypedBroadcastChannel<T>, ev: MessageEvent<T>) => any, options?: boolean | EventListenerOptions): void;
-	removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
-}
+export class TypedBroadcastChannel<T> {
+	private readonly channel: BroadcastChannel | null;
+	private readonly key: string;
 
-export class TypedBroadcastChannel<T> extends BroadcastChannel {
 	constructor(name: string) {
-		super(`${CHANNEL_NAME_PREFIX}${name}`);
+		this.key = `${CHANNEL_NAME_PREFIX}${name}`;
+		try {
+			this.channel = new BroadcastChannel(this.key);
+		} catch {
+			// Older WebKit and restricted WebViews may lack or deny BroadcastChannel.
+			this.channel = null;
+		}
+	}
+
+	public addEventListener(type: 'message', listener: (event: MessageEvent<T>) => void): void {
+		if (this.channel) {
+			this.channel.addEventListener(type, listener);
+			return;
+		}
+		window.addEventListener('storage', event => {
+			if (event.key !== this.key || event.newValue == null || event.storageArea !== localStorage) return;
+			let data: T;
+			try {
+				data = JSON.parse(event.newValue);
+			} catch {
+				return;
+			}
+			listener(new MessageEvent<T>(type, { data }));
+		});
+	}
+
+	public postMessage(message: T): void {
+		if (this.channel) {
+			this.channel.postMessage(message);
+			return;
+		}
+		try {
+			localStorage.setItem(this.key, JSON.stringify(message));
+			localStorage.removeItem(this.key);
+		} catch {
+			// Cross-tab sync is optional; local settings must still be saved.
+		}
 	}
 }
