@@ -118,37 +118,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			tag="div"
 			:class="$style.reactions"
 		>
-			<button
+			<XReaction
 				v-for="group in groupedReactions"
 				:key="group.reaction"
-				v-tooltip.noLongPress="reactionTooltip(group)"
-				type="button"
-				class="_button"
-				:class="[$style.reaction, group.meReacted ? $style.reactionMy : null]"
-				:aria-label="reactionTooltip(group)"
-				:aria-pressed="group.meReacted"
-				:aria-disabled="!canToggleReaction(group)"
-				@click="onReactionClick(group)"
-				@contextmenu.prevent.stop="onReactionContextmenu(group, $event)"
-			>
-				<span v-if="group.users.length > 0" :class="$style.reactionAvatars">
-					<MkAvatar
-						v-for="reactor in group.users.slice(0, 3)"
-						:key="reactor.id"
-						:user="reactor"
-						:link="false"
-						:preview="false"
-						:class="$style.reactionAvatar"
-					/>
-				</span>
-				<MkReactionIcon
-					:withTooltip="false"
-					:reaction="group.reaction.replace(/^:(\w+):$/, ':$1@.:')"
-					:noStyle="true"
-					:class="$style.reactionIcon"
-				/>
-				<span v-if="group.count > 1" :class="$style.reactionCount">{{ group.count }}</span>
-			</button>
+				:group="group"
+				:canToggle="canToggleReaction(group)"
+				@toggle="onReactionClick(group)"
+			/>
 		</TransitionGroup>
 	</div>
 </div>
@@ -295,12 +271,10 @@ import MkMediaList from '@/components/MkMediaList.vue';
 import MkUserName from '@/components/global/MkUserName.vue';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import * as sound from '@/utility/sound.js';
-import MkReactionIcon from '@/components/MkReactionIcon.vue';
+import XReaction from './XMessage.reaction.vue';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
-import { isTouchContextmenu, suppressClickAfterLongPress } from '@/utility/touch.js';
-import { REACTION_USERS_PREVIEW, reactionUsersMenuItems } from '@/utility/reaction-users-menu.js';
 
 const $i = ensureSignin();
 
@@ -349,25 +323,8 @@ const replyData = computed(() => ('reply' in props.message ? props.message.reply
 const urls = computed(() => props.message.text ? extractUrlFromMfm(mfm.parse(props.message.text)) : []);
 const groupedReactions = computed(() => groupMessageReactions(props.message.reactions, $i.id));
 
-function reactionTooltip(group: GroupedReaction): string {
-	const shown = group.users.slice(0, REACTION_USERS_PREVIEW);
-	const names = shown.map(u => u.name || u.username).join(', ');
-	if (!names) return group.reaction;
-	const rest = group.users.length - shown.length;
-	return `${group.reaction} — ${names}${rest > 0 ? ` +${rest}` : ''}`;
-}
-
-// Not a real `disabled`: disabled buttons receive no pointer events, which would also kill the
-// "who reacted" tooltip and its long-press substitute.
 function canToggleReaction(group: GroupedReaction): boolean {
 	return canInteract.value && (!isMe.value || group.meReacted);
-}
-
-// Long-press (touch) / right click: list who reacted, the substitute of the hover tooltip.
-function onReactionContextmenu(group: GroupedReaction, ev: MouseEvent) {
-	if (group.users.length === 0) return;
-	if (isTouchContextmenu(ev)) suppressClickAfterLongPress();
-	os.popupMenu(reactionUsersMenuItems(group.reaction, group.users, group.count, { users: group.users, reaction: group.reaction }), ev.currentTarget);
 }
 
 // 点击搜索结果时触发导航
@@ -814,55 +771,6 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	&:empty {
 		display: none;
 	}
-}
-
-.reaction {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	border: solid 1px var(--MI_THEME-divider);
-	border-radius: 999px;
-	padding: 4px 10px;
-	background: var(--MI_THEME-panel);
-	transition: border-color 0.15s ease, background-color 0.15s ease;
-
-	&:hover:not([aria-disabled="true"]) {
-		border-color: var(--MI_THEME-accent);
-	}
-
-	&[aria-disabled="true"] {
-		cursor: default;
-	}
-
-	&.reactionMy {
-		border-color: var(--MI_THEME-accent);
-		background: color-mix(in srgb, var(--MI_THEME-accent) 10%, var(--MI_THEME-panel));
-	}
-}
-
-.reactionAvatars {
-	display: inline-flex;
-	align-items: center;
-}
-
-.reactionAvatar {
-	width: 20px;
-	height: 20px;
-
-	&:not(:first-child) {
-		margin-left: -6px;
-	}
-}
-
-.reactionIcon {
-	width: 20px;
-	height: 20px;
-}
-
-.reactionCount {
-	font-size: 0.85em;
-	font-weight: 600;
-	color: var(--MI_THEME-fg);
 }
 
 // 引用消息预览样式
