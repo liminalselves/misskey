@@ -965,12 +965,18 @@ export class ChatService {
 		}
 
 		// 先获取所有有消息群组的真实最新消息 ID（不加 LIMIT/HAVING），避免把翻页前页已出现过的有消息群误判成 0 消息群
-		const rows = await this.chatMessagesRepository.createQueryBuilder('message')
-			.select('message.toRoomId', 'roomId')
-			.addSelect('MAX("message"."id")', 'messageId')
-			.where('message.toRoomId IN (:...roomIds)', { roomIds })
-			.groupBy('message.toRoomId')
-			.getRawMany<{ roomId: MiChatRoom['id']; messageId: MiChatMessage['id'] }>();
+		// 每个群组只在 IDX_chat_message_room_timeline ("toRoomId", "id" DESC) 上取一条；GROUP BY + MAX 会读完所有已加入群组的全部消息
+		const rows = await this.chatMessagesRepository.query(
+			`SELECT r."roomId", m."id" AS "messageId"
+			 FROM unnest($1::varchar[]) AS r("roomId")
+			 CROSS JOIN LATERAL (
+				SELECT "id" FROM "chat_message"
+				WHERE "toRoomId" = r."roomId"
+				ORDER BY "id" DESC
+				LIMIT 1
+			 ) AS m`,
+			[roomIds],
+		) as { roomId: MiChatRoom['id']; messageId: MiChatMessage['id'] }[];
 
 		const roomsWithMessages = new Set(rows.map(r => r.roomId));
 		const emptyRoomIds = roomIds.filter(id => !roomsWithMessages.has(id));

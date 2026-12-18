@@ -215,7 +215,12 @@ function createChatServiceHarness(overrides?: {
 			getRawManyResult: overrides?.historyRaw ?? [],
 			executeResult: { affected: overrides?.msgUpdateAffected ?? 1 },
 		})),
-		query: vi.fn(async (sql: string, params: any[]) => overrides?.queryMessagesImpl?.(sql, params) ?? []),
+		query: vi.fn(async (sql: string, params: any[]) => {
+			if (sql.includes('"toRoomId" = r."roomId"')) {
+				return (overrides?.historyRaw ?? []).filter(row => params[0].includes(row.roomId));
+			}
+			return overrides?.queryMessagesImpl?.(sql, params) ?? [];
+		}),
 	};
 
 	const usersRepository: any = {
