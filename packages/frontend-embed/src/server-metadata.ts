@@ -11,6 +11,6 @@ const providedMetaEl = window.document.getElementById('misskey_meta');
 const _serverMetadata: Misskey.entities.MetaDetailed | null = (providedMetaEl && providedMetaEl.textContent) ? JSON.parse(providedMetaEl.textContent) : null;
 
 // NOTE: devモードのときしか _serverMetadata が null になることは無い
-export const serverMetadata: Misskey.entities.MetaDetailed = _serverMetadata ?? await misskeyApi('meta', {
-	detail: true,
-});
+export async function getServerMetadata(): Promise<Misskey.entities.MetaDetailed> {
+	return _serverMetadata ?? misskeyApi('meta', { detail: true });
+}

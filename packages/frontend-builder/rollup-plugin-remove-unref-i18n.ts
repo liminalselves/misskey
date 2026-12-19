@@ -45,7 +45,8 @@ export function pluginRemoveUnrefI18n(
 				},
 			});
 
-			return magicString;
+			// Only pass native buffers back to the Rolldown instance that created them.
+			return meta.magicString ?? magicString.toString();
 		},
 	};
 }

@@ -94,6 +94,22 @@ function createEntityServiceHarness(overrides?: {
 }
 
 describe('ChatEntityService', () => {
+	test('packs repeated participants including me once and does not re-query missing replies', async () => {
+		const { service, chatMessagesFind, chatMessagesFindOne, userEntityService } = createEntityServiceHarness();
+		const me = { id: 'me' };
+		const messages = Array.from({ length: 30 }, (_, i) => ({
+			id: String(i), fromUserId: 'me', fromUser: i === 1 ? me : null, toUserId: 'other',
+			toRoomId: null, reactions: ['other/👍', 'third/🎉'], fileId: null, replyId: 'missing',
+		}));
+		const packed = await service.packMessagesDetailed(messages as any, me);
+		expect(chatMessagesFind).toHaveBeenCalledTimes(1);
+		expect(chatMessagesFindOne).not.toHaveBeenCalled();
+		expect(userEntityService.packMany).toHaveBeenCalledExactlyOnceWith([me, 'other', 'third'], me);
+		expect(userEntityService.pack).not.toHaveBeenCalled();
+		expect(packed).toHaveLength(30);
+		expect(packed.every(m => m.fromUser.id === me.id && m.reply === null && m.reactions.length === 2)).toBe(true);
+	});
+
 	test('packRooms filters pending invitations and computes memberCount/myRole/ban fields in batch', async () => {
 		const { service, chatRoomInvitationsFind } = createEntityServiceHarness({
 			memberships: [

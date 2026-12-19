@@ -65,8 +65,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img
 						v-if="(!originalContentLoaded || !thumbnailContentLoaded) && (content.thumbnailUrl != null)"
 						ref="thumbnailEl"
-						:class="[$style.content, $style.thumbnail]"
+						:class="$style.content"
 						:src="content.thumbnailUrl"
+						alt=""
 						draggable="false"
 						@load="thumbnailContentLoaded = true"
 					>

@@ -13,35 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts">
 import DrawBlurhash from '@/workers/draw-blurhash?worker';
 import TestWebGL2 from '@/workers/test-webgl2?worker';
-import { WorkerMultiDispatch } from '@@/js/worker-multi-dispatch.js';
+import { createBlurhashRenderer, getBlurhashCanvas } from '@@/js/blurhash-renderer.js';
 import { extractAvgColorFromBlurhash } from '@@/js/extract-avg-color-from-blurhash.js';
 
-const canvasPromise = new Promise<WorkerMultiDispatch | HTMLCanvasElement>(resolve => {
-	// テスト環境で Web Worker インスタンスは作成できない
-	if (import.meta.env.MODE === 'test') {
-		const canvas = window.document.createElement('canvas');
-		canvas.width = 64;
-		canvas.height = 64;
-		resolve(canvas);
-		return;
-	}
-	const testWorker = new TestWebGL2();
-	testWorker.addEventListener('message', event => {
-		if (event.data.result) {
-			const workers = new WorkerMultiDispatch(
-				() => new DrawBlurhash(),
-				Math.min(navigator.hardwareConcurrency - 1, 4),
-			);
-			resolve(workers);
-		} else {
-			const canvas = window.document.createElement('canvas');
-			canvas.width = 64;
-			canvas.height = 64;
-			resolve(canvas);
-		}
-		testWorker.terminate();
-	});
-});
+const canvasPromise = createBlurhashRenderer(() => new TestWebGL2(), () => new DrawBlurhash(), import.meta.env.MODE === 'test');
 </script>
 
 <script lang="ts" setup>
@@ -151,7 +126,7 @@ async function draw() {
 	if (props.onlyAvgColor) return;
 
 	const work = await canvasPromise;
-	if (work instanceof WorkerMultiDispatch) {
+	if (work && !work.isTerminated()) {
 		work.postMessage(
 			{
 				id: viewId,
@@ -160,9 +135,11 @@ async function draw() {
 			undefined,
 		);
 	} else {
+		const target = getBlurhashCanvas();
+		if (!target) return; // Keep the average color when WebGL2 is unavailable.
 		try {
-			render(props.hash, work);
-			drawImage(work);
+			render(props.hash, target);
+			drawImage(target);
 		} catch (error) {
 			console.error('Error occurred during drawing blurhash', error);
 		}
@@ -175,7 +152,7 @@ function workerOnMessage(event: MessageEvent) {
 }
 
 canvasPromise.then(work => {
-	if (work instanceof WorkerMultiDispatch) {
+	if (work) {
 		work.addListener(workerOnMessage);
 	}
 
@@ -200,7 +177,7 @@ onMounted(() => {
 
 onUnmounted(() => {
 	canvasPromise.then(work => {
-		if (work instanceof WorkerMultiDispatch) {
+		if (work) {
 			work.removeListener(workerOnMessage);
 		}
 	});

@@ -10,7 +10,7 @@ import packageInfo from './package.json' with { type: 'json' };
 import pluginJson5 from './lib/vite-plugin-json5.js';
 import { pluginRemoveUnrefI18n } from '../frontend-builder/rollup-plugin-remove-unref-i18n';
 import { Features } from 'lightningcss';
-import { legacyBrowserTargets, overflowClipFallback } from '../frontend-builder/legacy-browser-css.js';
+import { legacyBrowserCss, legacyBrowserTargets } from '../frontend-builder/legacy-browser-css.js';
 
 const defaultConfig = process.env.NODE_ENV === 'development' ? loadYaml(await fsp.readFile('../../.config/default.yml', 'utf-8')) as { url?: string; port?: number | string } : null;
 const url = defaultConfig?.url ?? null;
@@ -128,7 +128,7 @@ export function getConfig(): UserConfig {
 
 		css: {
 			postcss: {
-				plugins: [overflowClipFallback()],
+				plugins: [legacyBrowserCss()],
 			},
 			lightningcss: {
 				exclude: Features.LightDark,
@@ -208,7 +208,7 @@ export function getConfig(): UserConfig {
 		},
 
 		worker: {
-			format: 'es',
+			format: 'iife',
 		},
 	};
 }
