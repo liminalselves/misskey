@@ -6020,6 +6020,7 @@ async function onAbortRequest() {
 
 /* 会话封禁专用页：系统公告/平台处置风格，严肃端庄 */
 .bannedRoot {
+	min-height: var(--MI-smallViewportHeight);
 	min-height: 100cqh;
 	display: flex;
 	align-items: center;

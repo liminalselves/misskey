@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-else-if="page === 5" #header><i class="ti ti-eye-exclamation"></i> {{ i18n.ts._initialTutorial._howToMakeAttachmentsSensitive.title }}</template>
 	<template v-else #header>{{ i18n.ts._initialTutorial.title }}</template>
 
-	<div style="overflow-x: clip;">
+	<div :class="$style.pages">
 		<Transition
 			mode="out-in"
 			:enterActiveClass="$style.transition_x_enterActive"
@@ -41,7 +41,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
+				<div :class="$style.scrollPage">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
 							<XNote phase="aboutNote"/>
@@ -56,7 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
+				<div :class="$style.scrollPage">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
 							<div class="_gaps">
@@ -74,7 +74,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 3">
-				<div style="height: 100cqh; overflow: auto;">
+				<div :class="$style.scrollPage">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
 							<XTimeline/>
@@ -89,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 4">
-				<div style="height: 100cqh; overflow: auto;">
+				<div :class="$style.scrollPage">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
 							<XPostNote/>
@@ -104,7 +104,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</template>
 			<template v-else-if="page === 5">
-				<div style="height: 100cqh; overflow: auto;">
+				<div :class="$style.scrollPage">
 					<div :class="$style.pageRoot">
 						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
 							<div class="_gaps">
@@ -231,9 +231,21 @@ async function close(skip: boolean) {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	height: 100cqh;
+	min-height: 100%;
+	min-height: 100cqh;
 	padding-bottom: 30px;
 	box-sizing: border-box;
+}
+
+.pages {
+	height: 100%;
+	overflow-x: clip;
+}
+
+.scrollPage {
+	height: 100%;
+	height: 100cqh;
+	overflow: auto;
 }
 
 .pageRoot {

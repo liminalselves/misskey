@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div
 				ref="itemsEl"
 				:class="[$style.items, { [$style.itemsTransition]: enableSlideTransition }]"
-				:style="{ translate: `${contentsOffset}px 0` }"
+				:style="{ transform: `translateX(${contentsOffset}px)` }"
 				@transitionend.self="onSlideTransitionFinished"
 				@transitioncancel.self="onSlideTransitionFinished"
 			>
@@ -160,7 +160,7 @@ function close() {
 }
 
 function onSlideTransitionFinished(ev: TransitionEvent) {
-	if (ev.propertyName !== 'translate') return;
+	if (ev.propertyName !== 'transform') return;
 	enableSlideTransition.value = false;
 }
 
@@ -287,7 +287,7 @@ defineExpose({
 
 .itemsTransition {
 	pointer-events: none;
-	transition: translate v-bind("slideAnimDuration + 'ms'") cubic-bezier(0.45, 0, 0.55, 1);
+	transition: transform v-bind("slideAnimDuration + 'ms'") cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 .item {

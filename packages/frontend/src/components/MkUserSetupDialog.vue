@@ -19,112 +19,104 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-else-if="page === 5" #header>{{ i18n.ts.done }}</template>
 	<template v-else #header>{{ i18n.ts.initialAccountSetting }}</template>
 
-	<div style="overflow-x: clip;">
+	<div :class="[$style.pages, prefer.s.animation ? $style.animatePages : null]">
 		<div :class="$style.progressBar">
 			<div :class="$style.progressBarValue" :style="{ width: `${(page / 5) * 100}%` }"></div>
 		</div>
-		<Transition
-			mode="out-in"
-			:enterActiveClass="$style.transition_x_enterActive"
-			:leaveActiveClass="$style.transition_x_leaveActive"
-			:enterFromClass="$style.transition_x_enterFrom"
-			:leaveToClass="$style.transition_x_leaveTo"
-		>
-			<template v-if="page === 0">
-				<div :class="$style.centerPage">
-					<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-confetti" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.accountCreated }}</div>
-							<div>{{ i18n.ts._initialAccountSetting.letsStartAccountSetup }}</div>
-							<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" data-testid="user-setup-continue" @click="page++">{{ i18n.ts._initialAccountSetting.profileSetting }} <i class="ti ti-arrow-right"></i></MkButton>
-							<MkButton style="margin: 0 auto;" transparent rounded @click="later(true)">{{ i18n.ts.later }}</MkButton>
+		<template v-if="page === 0">
+			<div :class="$style.centerPage">
+				<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
+				<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
+					<div class="_gaps" style="text-align: center;">
+						<i class="ti ti-confetti" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
+						<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.accountCreated }}</div>
+						<div>{{ i18n.ts._initialAccountSetting.letsStartAccountSetup }}</div>
+						<MkButton primary rounded gradate style="margin: 16px auto 0 auto;" data-testid="user-setup-continue" @click="page++">{{ i18n.ts._initialAccountSetting.profileSetting }} <i class="ti ti-arrow-right"></i></MkButton>
+						<MkButton style="margin: 0 auto;" transparent rounded @click="later(true)">{{ i18n.ts.later }}</MkButton>
+					</div>
+				</div>
+			</div>
+		</template>
+		<template v-else-if="page === 1">
+			<div :class="$style.scrollPage">
+				<div :class="$style.pageRoot">
+					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
+						<XProfile/>
+					</div>
+					<div :class="$style.pageFooter">
+						<div class="_buttonsCenter">
+							<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+							<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 						</div>
 					</div>
 				</div>
-			</template>
-			<template v-else-if="page === 1">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XProfile/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
+			</div>
+		</template>
+		<template v-else-if="page === 2">
+			<div :class="$style.scrollPage">
+				<div :class="$style.pageRoot">
+					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
+						<XPrivacy/>
+					</div>
+					<div :class="$style.pageFooter">
+						<div class="_buttonsCenter">
+							<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+							<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 						</div>
 					</div>
 				</div>
-			</template>
-			<template v-else-if="page === 2">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XPrivacy/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
+			</div>
+		</template>
+		<template v-else-if="page === 3">
+			<div :class="$style.scrollPage">
+				<div :class="$style.pageRoot">
+					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
+						<XFollow/>
+					</div>
+					<div :class="$style.pageFooter">
+						<div class="_buttonsCenter">
+							<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+							<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 						</div>
 					</div>
 				</div>
-			</template>
-			<template v-else-if="page === 3">
-				<div style="height: 100cqh; overflow: auto;">
-					<div :class="$style.pageRoot">
-						<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;" :class="$style.pageMain">
-							<XFollow/>
-						</div>
-						<div :class="$style.pageFooter">
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate style="" data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-						</div>
-					</div>
-				</div>
-			</template>
-			<template v-else-if="page === 4">
-				<div :class="$style.centerPage">
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-bell-ringing-2" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts.pushNotification }}</div>
-							<div style="padding: 0 16px;">{{ i18n.tsx._initialAccountSetting.pushNotificationDescription({ name: instance.name ?? host }) }}</div>
-							<MkPushNotificationAllowButton primary showOnlyToRegister style="margin: 0 auto;"/>
-							<div class="_buttonsCenter" style="margin-top: 16px;">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton primary rounded gradate data-testid="user-setup-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
+			</div>
+		</template>
+		<template v-else-if="page === 4">
+			<div :class="$style.centerPage">
+				<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
+					<div class="_gaps" style="text-align: center;">
+						<i class="ti ti-bell-ringing-2" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
+						<div style="font-size: 120%;">{{ i18n.ts.pushNotification }}</div>
+						<div style="padding: 0 16px;">{{ i18n.tsx._initialAccountSetting.pushNotificationDescription({ name: instance.name ?? host }) }}</div>
+						<MkPushNotificationAllowButton primary showOnlyToRegister style="margin: 0 auto;"/>
+						<div class="_buttonsCenter" style="margin-top: 16px;">
+							<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+							<MkButton primary rounded gradate data-testid="user-setup-push-continue" @click="page++">{{ i18n.ts.continue }} <i class="ti ti-arrow-right"></i></MkButton>
 						</div>
 					</div>
 				</div>
-			</template>
-			<template v-else-if="page === 5">
-				<div :class="$style.centerPage">
-					<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
-					<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
-						<div class="_gaps" style="text-align: center;">
-							<i class="ti ti-check" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
-							<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.initialAccountSettingCompleted }}</div>
-							<div>{{ i18n.tsx._initialAccountSetting.youCanContinueTutorial({ name: instance.name ?? host }) }}</div>
-							<div class="_buttonsCenter" style="margin-top: 16px;">
-								<MkButton rounded primary gradate data-testid="user-setup-continue" @click="launchTutorial()">{{ i18n.ts._initialAccountSetting.startTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
-							</div>
-							<div class="_buttonsCenter">
-								<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
-								<MkButton rounded primary data-testid="user-setup-continue" @click="setupComplete()">{{ i18n.ts.close }}</MkButton>
-							</div>
+			</div>
+		</template>
+		<template v-else-if="page === 5">
+			<div :class="$style.centerPage">
+				<MkAnimBg style="position: absolute; top: 0;" :scale="1.5"/>
+				<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
+					<div class="_gaps" style="text-align: center;">
+						<i class="ti ti-check" style="display: block; margin: auto; font-size: 3em; color: var(--MI_THEME-accent);"></i>
+						<div style="font-size: 120%;">{{ i18n.ts._initialAccountSetting.initialAccountSettingCompleted }}</div>
+						<div>{{ i18n.tsx._initialAccountSetting.youCanContinueTutorial({ name: instance.name ?? host }) }}</div>
+						<div class="_buttonsCenter" style="margin-top: 16px;">
+							<MkButton rounded primary gradate data-testid="user-setup-continue" @click="launchTutorial()">{{ i18n.ts._initialAccountSetting.startTutorial }} <i class="ti ti-arrow-right"></i></MkButton>
+						</div>
+						<div class="_buttonsCenter">
+							<MkButton rounded data-testid="user-setup-back" @click="page--"><i class="ti ti-arrow-left"></i> {{ i18n.ts.goBack }}</MkButton>
+							<MkButton rounded primary data-testid="user-setup-finish" @click="setupComplete()">{{ i18n.ts.close }}</MkButton>
 						</div>
 					</div>
 				</div>
-			</template>
-		</Transition>
+			</div>
+		</template>
 	</div>
 </MkModalWindow>
 </template>
@@ -141,6 +133,7 @@ import MkAnimBg from '@/components/MkAnimBg.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkPushNotificationAllowButton from '@/components/MkPushNotificationAllowButton.vue';
+import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
 
@@ -200,17 +193,18 @@ async function later(later: boolean) {
 </script>
 
 <style lang="scss" module>
-.transition_x_enterActive,
-.transition_x_leaveActive {
-	transition: opacity 0.3s cubic-bezier(0,0,.35,1), transform 0.3s cubic-bezier(0,0,.35,1);
-}
-.transition_x_enterFrom {
-	opacity: 0;
-	transform: translateX(50px);
-}
-.transition_x_leaveTo {
-	opacity: 0;
-	transform: translateX(-50px);
+// Mount each step immediately. The entrance effect does not control navigation.
+@media (prefers-reduced-motion: no-preference) {
+	.animatePages > .centerPage,
+	.animatePages > .scrollPage {
+		animation: stepEnter 180ms ease-out;
+	}
+
+	@keyframes stepEnter {
+		from {
+			opacity: 0;
+		}
+	}
 }
 
 .progressBar {
@@ -232,31 +226,37 @@ async function later(later: boolean) {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	height: 100cqh;
+	min-height: 100%;
+	min-height: 100cqh;
 	padding-bottom: 30px;
 	box-sizing: border-box;
+}
+
+.pages {
+	height: 100%;
+	overflow-x: clip;
+}
+
+.scrollPage {
+	height: 100%;
+	height: 100cqh;
 }
 
 .pageRoot {
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
+	height: 100%;
 }
 
 .pageMain {
 	flex-grow: 1;
-	padding-bottom: 72px;
+	min-height: 0;
+	overflow: auto;
 }
 
 .pageFooter {
-	position: sticky;
-	z-index: 10;
-	bottom: 0;
-	left: 0;
 	flex-shrink: 0;
 	padding: 12px;
 	border-top: solid 0.5px var(--MI_THEME-divider);
-	-webkit-backdrop-filter: blur(15px);
-	backdrop-filter: blur(15px);
 }
 </style>

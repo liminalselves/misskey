@@ -88,6 +88,7 @@ const count = computed(() => medias.value.previewable.length);
 
 		// default but fallback (expand)
 		min-height: 64px;
+		max-height: max(64px, min(360px, calc(var(--MI-smallViewportHeight, 100vh) * 0.5)));
 		max-height: clamp(
 			64px,
 			50cqh,

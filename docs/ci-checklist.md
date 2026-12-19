@@ -30,6 +30,16 @@ pnpm --filter frontend test test/<affected-test>.test.ts
 
 构建验证不能代替 `typecheck`；嵌入页改动还须运行 `pnpm --filter frontend-embed typecheck`，CI 的类型检查矩阵包含该包。先完成依赖构建，再运行类型检查，避免并行重建 SDK 声明时读取不完整产物。前端构建及浏览器端到端测试以 [`test-frontend.yml`](../.github/workflows/test-frontend.yml) 为准。
 
+涉及浏览器兼容的改动可额外跑 Chromium、Firefox 和 WebKit。先完成生产构建并准备隔离的 PostgreSQL 和 Redis。`pnpm e2e` 会按 [前端测试配置](../.github/misskey/test-frontend.yml) 启动测试后端，测试会调用 `reset-db`。在 PowerShell 中执行：
+
+```powershell
+pnpm --filter frontend exec playwright install chromium firefox webkit
+$env:MISSKEY_E2E_ALL_BROWSERS = '1'
+pnpm e2e
+```
+
+这套测试覆盖 Playwright 提供的浏览器引擎版本。浏览器下限和移动端 WebView 需要用相应的历史版本和设备验收。
+
 ## 后端服务与依赖注入
 
 ```sh

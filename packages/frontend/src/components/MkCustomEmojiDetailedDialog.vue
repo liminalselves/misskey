@@ -84,6 +84,7 @@ function cancel() {
 <style lang="scss" module>
 .emojiImgWrapper {
   max-width: 100%;
+  height: calc(var(--MI-smallViewportHeight) * 0.4);
   height: 40cqh;
   background-image: repeating-linear-gradient(45deg, transparent, transparent 8px, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05)) 8px, light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05)) 14px);
   border-radius: var(--MI-radius);

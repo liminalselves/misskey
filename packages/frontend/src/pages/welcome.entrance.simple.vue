@@ -25,6 +25,7 @@ import { instance as meta } from '@/instance.js';
 
 <style lang="scss" module>
 .root {
+	height: var(--MI-smallViewportHeight);
 	height: 100cqh;
 	overflow: auto;
 	overscroll-behavior: contain;
