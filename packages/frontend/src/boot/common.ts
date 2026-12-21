@@ -248,7 +248,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	// Keep screen on
 	const onVisibilityChange = () => window.document.addEventListener('visibilitychange', () => {
 		if (window.document.visibilityState === 'visible') {
-			navigator.wakeLock.request('screen');
+			void navigator.wakeLock.request('screen').catch(() => {});
 		}
 	});
 	if (prefer.s.keepScreenOn && 'wakeLock' in navigator) {
@@ -259,7 +259,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 				// https://webkit.org/blog/13862/the-user-activation-api/
 				window.document.addEventListener(
 					'click',
-					() => navigator.wakeLock.request('screen').then(onVisibilityChange),
+					() => navigator.wakeLock.request('screen').then(onVisibilityChange).catch(() => {}),
 					{ once: true },
 				);
 			});
@@ -279,9 +279,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	}
 	//#endregion
 
-	try {
-		await fetchCustomEmojis();
-	} catch (err) { /* empty */ }
+	// Load the root component and emoji data in parallel, with both ready before mount.
+	const emojisReady = fetchCustomEmojis().catch(() => {});
 
 	// analytics
 	fetchInstanceMetaPromise.then(async () => {
@@ -296,7 +295,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		});
 	});
 
-	const app = await createVue();
+	const [app] = await Promise.all([createVue(), emojisReady]);
 
 	if (_DEV_) {
 		app.config.performance = true;

@@ -40,7 +40,7 @@ const visibilityResizePlugin: Plugin = {
 		const observer = new IntersectionObserver((entries) => {
 			if (!entries.some(entry => entry.isIntersecting)) return;
 			requestAnimationFrame(() => {
-				if (!chart.canvas.isConnected) return;
+				if (!chart.canvas?.isConnected) return;
 				chart.resize();
 				chart.update('none');
 			});

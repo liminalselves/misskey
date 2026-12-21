@@ -92,12 +92,13 @@ export class ChatEntityService {
 	): Promise<PackedReplySummary | null> {
 		if (!message.replyId) return null;
 
-		const replyMessage = message.reply
-			?? options?.replyMap?.get(message.replyId)
-			?? await this.chatMessagesRepository.findOne({
+		// A completed batch also answers negative lookups (e.g. a deleted reply).
+		const replyMessage = message.reply ?? (options?.replyMap
+			? options.replyMap.get(message.replyId)
+			: await this.chatMessagesRepository.findOne({
 				where: { id: message.replyId },
 				relations: { fromUser: true },
-			});
+			}));
 
 		if (!replyMessage || replyMessage.recalledAt != null || !this.isReplyInSameConversation(message, replyMessage)) {
 			return null;
@@ -118,7 +119,7 @@ export class ChatEntityService {
 
 	private async batchRepliesAndUsers(
 		messages: MiChatMessage[],
-		seedUsers: (MiUser | string)[],
+		mode: 'detailed' | 'room' | 'direct',
 		me?: { id: MiUser['id'] },
 	): Promise<{
 		replyMap: Map<MiChatMessage['id'], MiChatMessage>;
@@ -126,7 +127,7 @@ export class ChatEntityService {
 	}> {
 		const replyIds = [...new Set(
 			messages
-				.filter(m => m.replyId != null && m.reply == null)
+				.filter(m => m.recalledAt == null && m.replyId != null && m.reply == null)
 				.map(m => m.replyId!),
 		)];
 
@@ -141,29 +142,34 @@ export class ChatEntityService {
 			replyMessages.map(r => [r.id, r]),
 		);
 		for (const m of messages) {
-			if (m.reply) {
+			if (m.recalledAt == null && m.reply) {
 				replyMap.set(m.reply.id, m.reply);
 			}
 		}
 
-		const users: (MiUser | string)[] = [...seedUsers];
-		const seenUserIds = new Set(users.map(u => typeof u === 'string' ? u : u.id));
+		// Pack each participant once, including the viewer on a direct-message page.
+		// Prefer an already loaded entity over a bare id to avoid a redundant SELECT.
+		const users = new Map<string, MiUser | string>();
+		const addUser = (user: MiUser | string) => {
+			if (typeof user !== 'string') users.set(user.id, user);
+			else if (!users.has(user)) users.set(user, user);
+		};
 		for (const m of messages) {
-			if (m.recalledById && !seenUserIds.has(m.recalledById)) {
-				seenUserIds.add(m.recalledById);
-				users.push(m.recalledBy ?? m.recalledById);
+			if (mode !== 'direct') {
+				addUser(m.fromUser ?? m.fromUserId);
+				if (mode === 'detailed' && m.toUserId) addUser(m.toUser ?? m.toUserId);
+				if (m.recalledAt == null) {
+					for (const reaction of m.reactions) addUser(reaction.split('/', 1)[0]);
+				}
 			}
+			if (m.recalledById) addUser(m.recalledBy ?? m.recalledById);
 		}
 		for (const r of replyMap.values()) {
-			const uid = r.fromUser ? r.fromUser.id : r.fromUserId;
-			if (!seenUserIds.has(uid)) {
-				seenUserIds.add(uid);
-				users.push(r.fromUser ?? r.fromUserId);
-			}
+			if (r.recalledAt == null) addUser(r.fromUser ?? r.fromUserId);
 		}
 
-		const packedUsersList = users.length > 0
-			? await this.userEntityService.packMany(users, me)
+		const packedUsersList = users.size > 0
+			? await this.userEntityService.packMany([...users.values()], me)
 			: [];
 
 		return {
@@ -248,34 +254,12 @@ export class ChatEntityService {
 	): Promise<Packed<'ChatMessage'>[]> {
 		if (messages.length === 0) return [];
 
-		const excludeMe = (x: MiUser | string) => {
-			if (!me) return true;
-			if (typeof x === 'string') {
-				return x !== me.id;
-			} else {
-				return x.id !== me.id;
-			}
-		};
-
-		const users: (MiUser | string)[] = [
-			...messages.map((m) => m.fromUser ?? m.fromUserId).filter(excludeMe),
-			...messages.map((m) => m.toUser ?? m.toUserId).filter((x): x is MiUser | string => x != null).filter(excludeMe),
-		];
-
-		const reactedUserIds = messages.flatMap(x => x.reactions.map(r => r.split('/')[0]));
-
-		for (const reactedUserId of reactedUserIds) {
-			if (!users.some(x => typeof x === 'string' ? x === reactedUserId : x.id === reactedUserId)) {
-				users.push(reactedUserId);
-			}
-		}
-
 		const roomTargets = options?.skipToRoom
 			? []
 			: messages.map(m => m.toRoom ?? m.toRoomId).filter((x): x is MiChatRoom | string => x != null);
 
 		const [{ replyMap, packedUsers }, packedFiles, packedRooms] = await Promise.all([
-			this.batchRepliesAndUsers(messages, users, me),
+			this.batchRepliesAndUsers(messages, 'detailed', me),
 			this.driveFileEntityService.packManyByIdsMap(messages.map(m => m.fileId).filter((id): id is string => id != null), { withDeleted: true }),
 			roomTargets.length > 0 && me
 				? this.packRooms(roomTargets, me).then(rooms => new Map(rooms.map(r => [r.id, r])))
@@ -350,7 +334,7 @@ export class ChatEntityService {
 
 		const [packedFiles, { replyMap, packedUsers }] = await Promise.all([
 			this.driveFileEntityService.packManyByIdsMap(messages.map(m => m.fileId).filter((id): id is string => id != null), { withDeleted: true }),
-			this.batchRepliesAndUsers(messages, []),
+			this.batchRepliesAndUsers(messages, 'direct'),
 		]);
 
 		return Promise.all(messages.map(message => this.packMessageLiteFor1on1(message, { _hint_: { packedFiles, packedUsers, replyMap } })));
@@ -421,17 +405,8 @@ export class ChatEntityService {
 	) {
 		if (messages.length === 0) return [];
 
-		const users: (MiUser | string)[] = messages.map(x => x.fromUser ?? x.fromUserId);
-		const reactedUserIds = messages.flatMap(x => x.reactions.map(r => r.split('/')[0]));
-
-		for (const reactedUserId of reactedUserIds) {
-			if (!users.some(x => typeof x === 'string' ? x === reactedUserId : x.id === reactedUserId)) {
-				users.push(reactedUserId);
-			}
-		}
-
 		const [{ replyMap, packedUsers }, packedFiles] = await Promise.all([
-			this.batchRepliesAndUsers(messages, users),
+			this.batchRepliesAndUsers(messages, 'room'),
 			this.driveFileEntityService.packManyByIdsMap(messages.map(m => m.fileId).filter((id): id is string => id != null), { withDeleted: true }),
 		]);
 
@@ -578,20 +553,20 @@ export class ChatEntityService {
 					roomId: In(roomIds),
 					userId: me.id,
 				},
-			}).then(memberships => new Map(orderedRooms.map(r => [r.id, memberships.find(m => m.roomId === r.id)]))),
+			}).then(memberships => new Map(memberships.map(row => [row.roomId, row]))),
 			this.chatRoomInvitationsRepository.find({
 				where: {
 					roomId: In(roomIds),
 					userId: me.id,
 					status: 'pending',
 				},
-			}).then(invitations => new Map(orderedRooms.map(r => [r.id, invitations.find(i => i.roomId === r.id)]))),
+			}).then(invitations => new Map(invitations.map(row => [row.roomId, row]))),
 			this.chatRoomBansRepository.find({
 				where: {
 					roomId: In(roomIds),
 					userId: me.id,
 				},
-			}).then(bans => new Map(orderedRooms.map(r => [r.id, bans.find(b => b.roomId === r.id)]))),
+			}).then(bans => new Map(bans.map(row => [row.roomId, row]))),
 			this.chatRoomMembershipsRepository.createQueryBuilder('m')
 				.select('m.roomId', 'roomId')
 				.addSelect('COUNT(*)', 'cnt')
@@ -600,10 +575,11 @@ export class ChatEntityService {
 				.andWhere('m.userId <> r.ownerId')
 				.groupBy('m.roomId')
 				.getRawMany<{ roomId: string; cnt: string }>()
-				.then(rows => new Map(roomIds.map(id => {
-					const row = rows.find(r => r.roomId === id);
-					return [id, Number(row?.cnt ?? 0) + 1];
-				}))),
+				.then(rows => {
+					const counts = new Map(roomIds.map(id => [id, 1]));
+					for (const row of rows) counts.set(row.roomId, Number(row.cnt) + 1);
+					return counts;
+				}),
 			(async () => {
 				const pipeline = this.redisClient.pipeline();
 				for (const id of roomIds) {

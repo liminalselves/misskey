@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div>
 	<MkLoading v-if="fetching"/>
-	<div v-show="!fetching" :class="$style.root">
+	<MkError v-if="fetchError" @retry="renderChart"/>
+	<div v-show="!fetching && !fetchError" :class="$style.root">
 		<canvas ref="chartEl"></canvas>
 	</div>
 </div>
@@ -16,6 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, onUnmounted, useTemplateRef, ref, nextTick } from 'vue';
 import { Chart } from 'chart.js';
 import tinycolor from 'tinycolor2';
+import MkError from '@/components/global/MkError.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { themeManager } from '@/theme.js';
 import { store } from '@/store.js';
@@ -26,18 +28,29 @@ import { initChart } from '@/utility/init-chart.js';
 initChart();
 
 const chartEl = useTemplateRef('chartEl');
-const now = new Date();
 let chartInstance: Chart | null = null;
 const chartLimit = 30;
-const fetching = ref(true);
+const fetching = ref(false);
+const fetchError = ref(false);
+const abortController = new AbortController();
 
 const { handler: externalTooltipHandler } = useChartTooltip();
 
 async function renderChart() {
-	if (chartInstance) {
-		chartInstance.destroy();
+	if (fetching.value) return;
+
+	fetching.value = true;
+	fetchError.value = false;
+	const raw = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' }, undefined, abortController.signal).catch(() => null).finally(() => {
+		fetching.value = false;
+	});
+	if (abortController.signal.aborted) return;
+	if (raw == null) {
+		fetchError.value = true;
+		return;
 	}
 
+	const now = new Date();
 	const getDate = (ago: number) => {
 		const y = now.getFullYear();
 		const m = now.getMonth();
@@ -53,20 +66,11 @@ async function renderChart() {
 		}));
 	};
 
-	const raw = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' });
-
-	fetching.value = false;
-
 	await nextTick();
 
 	const vLineColor = store.s.darkMode ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)';
 
 	const accent = tinycolor(themeManager.currentCompiledTheme!.accent).toHexString();
-
-	const colorRead = accent;
-	const colorWrite = '#2ecc71';
-
-	const max = Math.max(...raw.read);
 
 	if (chartEl.value == null) return;
 
@@ -76,12 +80,12 @@ async function renderChart() {
 			datasets: [{
 				parsing: false,
 				label: 'Read',
-				data: format(raw.read).slice().reverse(),
+				data: format(raw.read).reverse(),
 				pointRadius: 0,
 				borderWidth: 0,
 				borderJoinStyle: 'round',
 				borderRadius: 4,
-				backgroundColor: colorRead,
+				backgroundColor: accent,
 				barPercentage: 0.5,
 				categoryPercentage: 1,
 				fill: true,
@@ -157,6 +161,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	abortController.abort();
 	chartInstance?.destroy();
 });
 </script>

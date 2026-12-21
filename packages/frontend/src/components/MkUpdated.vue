@@ -64,7 +64,7 @@ onMounted(() => {
 	flex-direction: column;
 	padding: 28px 24px 24px;
 	width: min(520px, 100%);
-	max-height: min(680px, calc(100dvh - 64px));
+	max-height: min(680px, calc(var(--MI-viewportHeight) - 64px));
 	box-sizing: border-box;
 	text-align: center;
 	background: var(--MI_THEME-panel);
@@ -73,7 +73,7 @@ onMounted(() => {
 
 	@media (max-width: 500px) {
 		padding: 22px 16px 16px;
-		max-height: calc(100dvh - 32px);
+		max-height: calc(var(--MI-viewportHeight) - 32px);
 	}
 }
 

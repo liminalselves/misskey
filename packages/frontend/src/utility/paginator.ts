@@ -187,15 +187,18 @@ export class Paginator<
 
 	private getNewestId(): string | null | undefined {
 		// 様々な要因により並び順は保証されないのでソートが必要
-		if (this.aheadQueue.length > 0) {
-			return this.aheadQueue.map(x => x.id).sort().at(-1);
-		}
-		return this.items.value.map(x => x.id).sort().at(-1);
+		// 全件ソートせず一巡で最大値を取る（長いタイムラインでのポーリング負荷を抑える）
+		const source = this.aheadQueue.length > 0 ? this.aheadQueue : this.items.value;
+		let newest: string | undefined;
+		for (const item of source) if (newest === undefined || item.id > newest) newest = item.id;
+		return newest;
 	}
 
 	private getOldestId(): string | null | undefined {
-		// 様々な要因により並び順は保証されないのでソートが必要
-		return this.items.value.map(x => x.id).sort().at(0);
+		// 様々な要因により並び順は保証されないので一巡して最小値を取る
+		let oldest: string | undefined;
+		for (const item of this.items.value) if (oldest === undefined || item.id < oldest) oldest = item.id;
+		return oldest;
 	}
 
 	public async init(): Promise<void> {
@@ -241,10 +244,7 @@ export class Paginator<
 			apiRes.reverse();
 		}
 
-		for (let i = 0; i < apiRes.length; i++) {
-			const item = apiRes[i];
-			if (i === 3) item._shouldInsertAd_ = true;
-		}
+		if (apiRes.length > 3) apiRes[3]._shouldInsertAd_ = true;
 
 		this.pushItems(apiRes);
 		this.offset = apiRes.length;
@@ -292,21 +292,14 @@ export class Paginator<
 
 		this.fetchError.value = false;
 		this.offset += apiRes.length;
-		const existingIds = new Set(this.items.value.map(item => item.id));
-		const hasNewItems = apiRes.some(item => !existingIds.has(item.id));
+		const newItems = this.uniqueItems(apiRes);
 
-		for (let i = 0; i < apiRes.length; i++) {
-			const item = apiRes[i];
-			if (i === 10) item._shouldInsertAd_ = true;
-		}
+		if (apiRes.length > 10) apiRes[10]._shouldInsertAd_ = true;
 
-		if (this.order.value === 'oldest') {
-			this.unshiftItems(apiRes.toReversed(), false);
-		} else {
-			this.pushItems(apiRes);
-		}
+		const prepend = this.order.value === 'oldest';
+		this.insertItems(prepend ? newItems.reverse() : newItems, prepend, false);
 
-		this.canFetchOlder.value = hasNewItems &&
+		this.canFetchOlder.value = newItems.length > 0 &&
 			(this.canFetchDetection !== 'limit' || apiRes.length >= SECOND_FETCH_LIMIT);
 	}
 
@@ -354,28 +347,20 @@ export class Paginator<
 		}
 
 		this.offset += apiRes.length;
-		const existingIds = new Set([...this.items.value, ...this.aheadQueue].map(item => item.id));
-		const newItems = apiRes.filter(item => {
-			if (existingIds.has(item.id)) return false;
-			existingIds.add(item.id);
-			return true;
-		});
+		const newItems = this.uniqueItems(apiRes, true);
 		this.canFetchNewer.value = !this.noPaging && newItems.length > 0 &&
 			(this.canFetchDetection !== 'limit' || apiRes.length >= SECOND_FETCH_LIMIT);
 		if (newItems.length === 0) return;
 
 		if (options.toQueue) {
-			this.aheadQueue.unshift(...newItems.toReversed());
+			this.aheadQueue.unshift(...newItems.reverse());
 			if (this.aheadQueue.length > MAX_QUEUE_ITEMS) {
 				this.aheadQueue = this.aheadQueue.slice(0, MAX_QUEUE_ITEMS);
 			}
 			this.queuedAheadItemsCount.value = this.aheadQueue.length;
 		} else {
-			if (this.order.value === 'oldest') {
-				this.pushItems(newItems);
-			} else {
-				this.unshiftItems(newItems.toReversed(), false);
-			}
+			const prepend = this.order.value === 'newest';
+			this.insertItems(prepend ? newItems.reverse() : newItems, prepend, false);
 		}
 	}
 
@@ -385,18 +370,32 @@ export class Paginator<
 		if (this.useShallowRef && trigger) triggerRef(this.items);
 	}
 
+	private uniqueItems(batch: T[], includeQueue = false): T[] {
+		if (batch.length === 0) return [];
+		const seen = new Set<string>();
+		for (const item of this.items.value) seen.add(item.id);
+		if (includeQueue) for (const item of this.aheadQueue) seen.add(item.id);
+		return batch.filter(item => {
+			if (seen.has(item.id)) return false;
+			seen.add(item.id);
+			return true;
+		});
+	}
+
+	private insertItems(batch: T[], prepend: boolean, trim: boolean): void {
+		if (batch.length === 0) return;
+		if (prepend) this.items.value.unshift(...batch);
+		else this.items.value.push(...batch);
+		if (trim) this.trim(false);
+		else if (this.useShallowRef) triggerRef(this.items);
+	}
+
 	public unshiftItems(newItems: T[], trim = true): void {
-		if (newItems.length === 0) return; // これやらないと余計なre-renderが走る
-		this.items.value.unshift(...newItems.filter(x => !this.items.value.some(y => y.id === x.id))); // ストリーミングやポーリングのタイミングによっては重複することがあるため
-		if (trim) this.trim(true);
-		if (this.useShallowRef) triggerRef(this.items);
+		this.insertItems(this.uniqueItems(newItems), true, trim);
 	}
 
 	public pushItems(oldItems: T[]): void {
-		if (oldItems.length === 0) return; // これやらないと余計なre-renderが走る
-		const existing = this.items.value;
-		this.items.value.push(...oldItems.filter(x => !existing.some(y => y.id === x.id)));
-		if (this.useShallowRef) triggerRef(this.items);
+		this.insertItems(this.uniqueItems(oldItems), false, false);
 	}
 
 	public prepend(item: T): void {

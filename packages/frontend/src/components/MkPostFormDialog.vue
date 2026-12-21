@@ -82,7 +82,7 @@ function onModalClosed() {
 
 	&.asDrawer {
 		max-width: none;
-		height: calc(100dvh - 30px);
+		height: calc(var(--MI-viewportHeight) - 30px);
 		border-radius: 0;
 		padding-bottom: env(safe-area-inset-bottom, 0px);
 		display: flex;
@@ -96,7 +96,7 @@ function onModalClosed() {
 
 		// 抽屉内唯一 textarea 即主输入框（cw/话题用的是 input）
 		textarea {
-			min-height: 50dvh;
+			min-height: calc(var(--MI-viewportHeight) / 2);
 		}
 	}
 }

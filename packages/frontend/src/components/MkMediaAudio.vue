@@ -179,6 +179,7 @@ function onContextmenu(ev: PointerEvent) {
 
 .audioRootSkelton {
 	position: relative;
+	width: 100%;
 	width: min(100cqw, calc(100cqh * 16 / 9));
 	height: auto;
 	aspect-ratio: 16 / 9;

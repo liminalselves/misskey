@@ -4,6 +4,7 @@
  */
 
 import { test } from './fixtures.js';
+import { waitForAccountSetupSave } from './shared.js';
 import {
 	// const
 	ADMIN_SETUP_PASSWORD, BASE_URL,
@@ -175,25 +176,31 @@ test.describe('After user signed in', () => {
 	});
 
 	test('account setup wizard', async ({ page }) => {
+		const wizard = page.getByTestId('user-setup-dialog');
+		const next = wizard.getByTestId('user-setup-continue');
 		// 表示に時間がかかるのでデフォルト秒数だとタイムアウトする
-		await page.getByTestId('user-setup-continue').click({ timeout: 30000 });
+		await next.click({ timeout: 30000 });
 
 		await locateMkInput(page, 'user-setup-user-name').fill('ありす');
 		await locateMkTextarea(page, 'user-setup-user-description').fill('ほげ');
 		// TODO: アイコン設定のテスト
-		await page.getByTestId('user-setup-continue').click();
+		await next.click();
 
 		// プライバシー設定
-		await page.getByTestId('user-setup-continue').click();
+		await wizard.getByRole('button', { name: /Follow requests require approval/ }).waitFor({ timeout: 10000 });
+		await next.click();
 
 		// フォロー設定
-		await page.getByTestId('user-setup-continue').click();
+		const followIntro = wizard.getByText('Try following some users that interest you to build up your timeline.', { exact: true });
+		await followIntro.waitFor({ timeout: 10000 });
+		await Promise.all([waitForAccountSetupSave(page, 4), next.click()]);
 
 		// プッシュ通知設定
-		await page.getByTestId('user-setup-continue').click();
+		await Promise.all([waitForAccountSetupSave(page, 5), wizard.getByTestId('user-setup-push-continue').click()]);
 
 		// 完了
-		await page.getByTestId('user-setup-continue').click();
+		await Promise.all([waitForAccountSetupSave(page, -1), wizard.getByTestId('user-setup-finish').click()]);
+		await wizard.waitFor({ state: 'hidden' });
 	});
 });
 

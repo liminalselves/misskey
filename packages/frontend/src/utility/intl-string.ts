@@ -21,7 +21,9 @@ export async function initIntlString(forceWanakana = false) {
 	isWanakanaLoaded = true;
 }
 
-const graphemeSegmenter = new Intl.Segmenter(versatileLang, { granularity: 'grapheme' });
+const graphemeSegmenter = typeof Intl.Segmenter === 'function'
+	? new Intl.Segmenter(versatileLang, { granularity: 'grapheme' })
+	: null;
 
 /**
  * - 全角英数字を半角に
@@ -32,6 +34,7 @@ const graphemeSegmenter = new Intl.Segmenter(versatileLang, { granularity: 'grap
  * - 文字列のトリム
  */
 export function normalizeString(str: string) {
+	if (graphemeSegmenter == null || /^[\x20-\x7e]*$/.test(str)) return str.normalize('NFKC').toLowerCase().trim();
 	let normalized = '';
 	for (const { segment } of graphemeSegmenter.segment(str)) {
 		normalized += segment.normalize('NFKC');

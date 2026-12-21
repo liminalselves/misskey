@@ -19,7 +19,7 @@ setupPassword: example_password_please_change_this_or_you_will_get_hacked
 #───┘ URL └─────────────────────────────────────────────────────
 
 # Final accessible URL seen by a user.
-url: 'http://misskey.local'
+url: 'http://localhost:61812'
 
 # ONCE YOU HAVE STARTED THE INSTANCE, DO NOT CHANGE THE
 # URL SETTINGS AFTER THAT!

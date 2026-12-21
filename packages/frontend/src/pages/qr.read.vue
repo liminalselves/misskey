@@ -4,14 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div
-	ref="rootEl"
-	:class="$style.root"
-	:style="{
-		'--MI-QrReadViewHeight': 'calc(100cqh - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px))',
-		'--MI-QrReadVideoHeight': 'min(calc(var(--MI-QrReadViewHeight) * 0.3), 512px)',
-	}"
->
+<div ref="rootEl" :class="$style.root">
 	<MkStickyContainer>
 		<template #header>
 			<div :class="$style.view">
@@ -352,6 +345,12 @@ onUnmounted(() => {
 <style lang="scss" module>
 .root {
 	position: relative;
+	--MI-QrReadViewHeight: calc(var(--MI-smallViewportHeight) - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px));
+	--MI-QrReadVideoHeight: min(calc(var(--MI-QrReadViewHeight) * 0.3), 512px);
+
+	@supports (height: 1cqh) {
+		--MI-QrReadViewHeight: calc(100cqh - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px));
+	}
 }
 
 .view {

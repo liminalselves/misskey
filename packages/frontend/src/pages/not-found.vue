@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div style="align-content: center; height: 100cqh;">
+<div :class="$style.root">
 	<MkResult type="notFound" :text="i18n.ts.notFoundDescription"/>
 </div>
 </template>
@@ -32,3 +32,12 @@ definePage(() => ({
 	icon: 'ti ti-alert-triangle',
 }));
 </script>
+
+<style lang="scss" module>
+.root {
+	display: grid;
+	align-content: center;
+	min-height: var(--MI-smallViewportHeight);
+	min-height: 100cqh;
+}
+</style>

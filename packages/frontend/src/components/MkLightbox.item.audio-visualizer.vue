@@ -705,6 +705,7 @@ defineExpose({
 	display: block;
 	user-select: none;
 	// 100cqw / 100cqhの基準はMkLightbox.item.vueの.contentWrapper (= paddingを除いた実際の表示領域)
+	width: 100%;
 	width: min(100cqw, calc(100cqh * 16 / 9));
 	height: auto;
 	aspect-ratio: 16 / 9;
@@ -731,12 +732,12 @@ defineExpose({
 	font-size: 120%;
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
-	scale: 1;
-	transition: scale 100ms ease;
+	transform: scale(1);
+	transition: transform 100ms ease;
 }
 
 // アイコン自体はクリックを受け取らないので、hoverは下のcanvas要素を経由して拾う
 .visualizer:hover ~ .playIconWrapper .playIcon {
-	scale: 1.2;
+	transform: scale(1.2);
 }
 </style>

@@ -31,7 +31,6 @@ import type {
 	MiChatRoomMembership,
 	MiDriveFile,
 	MiUser,
-	MutingsRepository,
 	UsersRepository,
 } from '@/models/_.js';
 import type { ChatRoomMembershipRole } from '@/models/ChatRoomMembership.js';
@@ -147,9 +146,6 @@ export class ChatService {
 
 		@Inject(DI.chatRoomMembershipsRepository)
 		private chatRoomMembershipsRepository: ChatRoomMembershipsRepository,
-
-		@Inject(DI.mutingsRepository)
-		private mutingsRepository: MutingsRepository,
 
 		private userEntityService: UserEntityService,
 		private chatEntityService: ChatEntityService,
@@ -893,52 +889,31 @@ export class ChatService {
 
 	@bindThis
 	public async userHistory(meId: MiUser['id'], limit: number, untilId?: MiChatMessage['id'] | null): Promise<MiChatMessage[]> {
-		// Optimization: pre-load muted user IDs once to avoid repeated correlated subqueries.
-		const mutedIds = await this.mutingsRepository.find({
-			where: { muterId: meId },
-			select: { muteeId: true },
-		}).then(xs => xs.map(x => x.muteeId));
-
-		// Optimization: use UNION ALL instead of OR so each branch can leverage its
-		// covering partial index (IDX_chat_message_1on1_from / _to, migration/1784200000000):
-		// (fromUserId|toUserId, otherId, id DESC) WHERE toRoomId IS NULL.
-		// Each branch scans only one side (sent / received) index-only, GROUP BY needs no heap fetch.
-		const hasMuting = mutedIds.length > 0;
+		// Each direction uses its (participant, partner, id DESC) partial index.
+		// Apply muting once per conversation instead of comparing every message
+		// against a JS-supplied array. The cursor must follow the final MAX.
 		const params: unknown[] = [meId];
-		let muteClauseSent = '';
-		let muteClauseRecv = '';
-		if (hasMuting) {
-			params.push(mutedIds);
-			const muteParam = `$${params.length}`;
-			muteClauseSent = ` AND "toUserId" <> ALL(${muteParam}::varchar[])`;
-			muteClauseRecv = ` AND "fromUserId" <> ALL(${muteParam}::varchar[])`;
-		}
-
-		let havingClause = '';
-		if (untilId) {
-			params.push(untilId);
-			havingClause = ` HAVING MAX("messageId") < $${params.length}`;
-		}
-
+		if (untilId) params.push(untilId);
 		params.push(limit);
-		const limitParam = `$${params.length}`;
-
-		// Branch 1: messages I sent → conversation partner is toUserId
-		const sentSql = `SELECT "toUserId" AS "otherId", MAX("id") AS "messageId"`
-			+ ` FROM "chat_message"`
-			+ ` WHERE "fromUserId" = $1 AND "toRoomId" IS NULL${muteClauseSent}`
-			+ ` GROUP BY "toUserId"`;
-
-		// Branch 2: messages I received → conversation partner is fromUserId
-		const recvSql = `SELECT "fromUserId" AS "otherId", MAX("id") AS "messageId"`
-			+ ` FROM "chat_message"`
-			+ ` WHERE "toUserId" = $1 AND "toRoomId" IS NULL${muteClauseRecv}`
-			+ ` GROUP BY "fromUserId"`;
-
-		// 游标过滤必须放在按会话聚合之后的 HAVING，避免内层过滤后让较早消息重新代表该会话
-		const sql = `SELECT "otherId", MAX("messageId") AS "messageId"`
-			+ ` FROM (${sentSql} UNION ALL ${recvSql}) AS combined`
-			+ ` GROUP BY "otherId"${havingClause} ORDER BY "messageId" DESC LIMIT ${limitParam}`;
+		const sql = `WITH latest AS MATERIALIZED (
+			SELECT "otherId", MAX("messageId") AS "messageId"
+			FROM (
+				SELECT "toUserId" AS "otherId", MAX("id") AS "messageId"
+				FROM "chat_message"
+				WHERE "fromUserId" = $1 AND "toRoomId" IS NULL
+				GROUP BY "toUserId"
+				UNION ALL
+				SELECT "fromUserId" AS "otherId", MAX("id") AS "messageId"
+				FROM "chat_message"
+				WHERE "toUserId" = $1 AND "toRoomId" IS NULL
+				GROUP BY "fromUserId"
+			) AS combined
+			GROUP BY "otherId"
+		)
+		SELECT "otherId", "messageId" FROM latest
+		WHERE "otherId" NOT IN (SELECT "muteeId" FROM "muting" WHERE "muterId" = $1)
+		${untilId ? 'AND "messageId" < $2' : ''}
+		ORDER BY "messageId" DESC LIMIT $${params.length}`;
 
 		const rows = await this.chatMessagesRepository.query(sql, params) as { otherId: string; messageId: string }[];
 
@@ -965,12 +940,18 @@ export class ChatService {
 		}
 
 		// 先获取所有有消息群组的真实最新消息 ID（不加 LIMIT/HAVING），避免把翻页前页已出现过的有消息群误判成 0 消息群
-		const rows = await this.chatMessagesRepository.createQueryBuilder('message')
-			.select('message.toRoomId', 'roomId')
-			.addSelect('MAX("message"."id")', 'messageId')
-			.where('message.toRoomId IN (:...roomIds)', { roomIds })
-			.groupBy('message.toRoomId')
-			.getRawMany<{ roomId: MiChatRoom['id']; messageId: MiChatMessage['id'] }>();
+		// 每个群组只在 IDX_chat_message_room_timeline ("toRoomId", "id" DESC) 上取一条；GROUP BY + MAX 会读完所有已加入群组的全部消息
+		const rows = await this.chatMessagesRepository.query(
+			`SELECT r."roomId", m."id" AS "messageId"
+			 FROM unnest($1::varchar[]) AS r("roomId")
+			 CROSS JOIN LATERAL (
+				SELECT "id" FROM "chat_message"
+				WHERE "toRoomId" = r."roomId"
+				ORDER BY "id" DESC
+				LIMIT 1
+			 ) AS m`,
+			[roomIds],
+		) as { roomId: MiChatRoom['id']; messageId: MiChatMessage['id'] }[];
 
 		const roomsWithMessages = new Set(rows.map(r => r.roomId));
 		const emptyRoomIds = roomIds.filter(id => !roomsWithMessages.has(id));

@@ -77,7 +77,45 @@ function installStringReplaceAll(): void {
 	});
 }
 
+function installArrayCopyMethods(): void {
+	const methods = {
+		toReversed<T>(this: T[]) {
+			return Array.from(this).reverse();
+		},
+		toSorted<T>(this: T[], compare?: (a: T, b: T) => number) {
+			return Array.from(this).sort(compare);
+		},
+		toSpliced<T>(this: T[], ...args: [number, number?, ...T[]]) {
+			const copy = Array.from(this);
+			Reflect.apply(Array.prototype.splice, copy, args);
+			return copy;
+		},
+	};
+	for (const [key, value] of Object.entries(methods)) {
+		if (key in Array.prototype) continue;
+		Object.defineProperty(Array.prototype, key, { value, writable: true, configurable: true });
+	}
+}
+
+function installUrlCanParse(): void {
+	if (typeof URL.canParse === 'function') return;
+	Object.defineProperty(URL, 'canParse', {
+		value(url: string | URL, base?: string | URL) {
+			try {
+				new URL(url, base);
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		writable: true,
+		configurable: true,
+	});
+}
+
 installArrayAt();
+installArrayCopyMethods();
+installUrlCanParse();
 installFindLast();
 installObjectHasOwn();
 installStructuredClone();

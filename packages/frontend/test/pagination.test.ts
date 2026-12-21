@@ -54,6 +54,23 @@ afterEach(() => {
 });
 
 describe('Paginator exhaustion', () => {
+	test('deduplicates within a page, across pages and on queue release without mutating API order', async () => {
+		const batch = [rows(1, 1)[0], rows(1, 1)[0], rows(1, 2)[0]];
+		api.mockResolvedValueOnce(rows(1, 3)).mockResolvedValueOnce(batch);
+		const paginator = new Paginator('users/search', { order: 'oldest', useShallowRef: true });
+		await paginator.init();
+		await paginator.fetchOlder();
+		expect(paginator.items.value.map(item => item.id)).toEqual(['0002', '0001', '0003']);
+		expect(batch.map(item => item.id)).toEqual(['0001', '0001', '0002']);
+		const item = paginator.items.value[0];
+		paginator.enqueue(item);
+		paginator.enqueue({ ...item, id: '0004' });
+		paginator.enqueue({ ...item, id: '0004' });
+		paginator.releaseQueue();
+		expect(paginator.items.value.map(row => row.id)).toEqual(['0004', '0002', '0001', '0003']);
+		expect(paginator.queuedAheadItemsCount.value).toBe(0);
+	});
+
 	test('an empty page stops further requests', async () => {
 		api.mockResolvedValueOnce(rows(2)).mockResolvedValue([]);
 		const paginator = new Paginator('users/search', { offsetMode: true });

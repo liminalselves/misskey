@@ -8,16 +8,15 @@ import * as Misskey from 'misskey-js';
 import { misskeyApi, misskeyApiGet } from '@/misskey-api.js';
 
 function get(key: string) {
-	const value = localStorage.getItem(key);
-	if (value === null) return null;
-	return JSON.parse(value);
+	try {
+		const value = localStorage.getItem(key);
+		return value === null ? null : JSON.parse(value);
+	} catch {
+		return null;
+	}
 }
 
-function set(key: string, value: any) {
-	localStorage.setItem(key, JSON.stringify(value));
-}
-
-const storageCache = await get('emojis');
+const storageCache = get('emojis');
 export const customEmojis = shallowRef<Misskey.entities.EmojiSimple[]>(Array.isArray(storageCache) ? storageCache : []);
 
 export const customEmojisMap = new Map<string, Misskey.entities.EmojiSimple>();
@@ -35,14 +34,19 @@ export async function fetchCustomEmojis(force = false) {
 	if (force) {
 		res = await misskeyApi('emojis', {});
 	} else {
-		const lastFetchedAt = await get('lastEmojisFetchedAt');
-		if (lastFetchedAt && (now - lastFetchedAt) < 1000 * 60 * 60) return;
+		const lastFetchedAt = get('lastEmojisFetchedAt');
+		if (Array.isArray(storageCache) && lastFetchedAt && (now - lastFetchedAt) < 1000 * 60 * 60) return;
 		res = await misskeyApiGet('emojis', {});
 	}
 
 	customEmojis.value = res.emojis;
-	set('emojis', res.emojis);
-	set('lastEmojisFetchedAt', now);
+	cachedTags = null;
+	try {
+		localStorage.setItem('emojis', JSON.stringify(res.emojis));
+		localStorage.setItem('lastEmojisFetchedAt', JSON.stringify(now));
+	} catch {
+		// Third-party frames may have no persistent storage.
+	}
 }
 
 let cachedTags: string[] | null = null;

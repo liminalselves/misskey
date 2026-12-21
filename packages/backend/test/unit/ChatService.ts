@@ -55,7 +55,6 @@ function createChatServiceHarness(overrides?: {
 	msgUpdateAffected?: number;
 	historyRaw?: any[];
 	timelineMessages?: any[];
-	mutings?: any[];
 	queryMessagesImpl?: (sql: string, params: any[]) => any[];
 	messageDates?: Record<string, Date>;
 	redisStore?: Map<string, string>;
@@ -215,7 +214,12 @@ function createChatServiceHarness(overrides?: {
 			getRawManyResult: overrides?.historyRaw ?? [],
 			executeResult: { affected: overrides?.msgUpdateAffected ?? 1 },
 		})),
-		query: vi.fn(async (sql: string, params: any[]) => overrides?.queryMessagesImpl?.(sql, params) ?? []),
+		query: vi.fn(async (sql: string, params: any[]) => {
+			if (sql.includes('"toRoomId" = r."roomId"')) {
+				return (overrides?.historyRaw ?? []).filter(row => params[0].includes(row.roomId));
+			}
+			return overrides?.queryMessagesImpl?.(sql, params) ?? [];
+		}),
 	};
 
 	const usersRepository: any = {
@@ -311,7 +315,6 @@ function createChatServiceHarness(overrides?: {
 		chatRoomBansRepository,
 		chatRoomInvitationsRepository,
 		chatRoomMembershipsRepository,
-		{ find: vi.fn(async () => overrides?.mutings ?? []) } as any,
 		userEntityService as any,
 		chatEntityService as any,
 		idService as any,
@@ -694,7 +697,7 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 		});
 	});
 
-	test('userHistory paginates deterministically with untilId (and mutedIds)', async () => {
+	test('userHistory filters muted conversations and applies untilId after combining both directions', async () => {
 		const queries: { sql: string; params: any[] }[] = [];
 		const allConversations = [
 			{ otherId: 'u4', messageId: 'm40' },
@@ -703,7 +706,6 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 			{ otherId: 'u1', messageId: 'm10' },
 		];
 		const { service } = createChatServiceHarness({
-			mutings: [{ muteeId: 'muted1' }],
 			timelineMessages: [
 				{ id: 'm10', text: '1' },
 				{ id: 'm20', text: '2' },
@@ -712,8 +714,7 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 			],
 			queryMessagesImpl: (sql, params) => {
 				queries.push({ sql, params });
-				// params: [meId, mutedIds, (untilId?), limit]
-				const untilId = params.length === 4 ? params[2] : null;
+				const untilId = params.length === 3 ? params[1] : null;
 				const limit = params.at(-1);
 				return allConversations
 					.filter(c => !untilId || c.messageId < untilId)
@@ -723,13 +724,14 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 
 		const page1 = await service.userHistory('me1', 2);
 		expect(page1.map(m => m.id)).toEqual(['m40', 'm30']);
-		expect(queries[0].sql).not.toContain('HAVING MAX("messageId") <');
-		expect(queries[0].params).toEqual(['me1', ['muted1'], 2]);
+		expect(queries[0].sql).toContain('"otherId" NOT IN (SELECT "muteeId" FROM "muting" WHERE "muterId" = $1)');
+		expect(queries[0].sql).not.toContain('"messageId" <');
+		expect(queries[0].params).toEqual(['me1', 2]);
 
 		const page2 = await service.userHistory('me1', 2, page1.at(-1)!.id);
 		expect(page2.map(m => m.id)).toEqual(['m20', 'm10']);
-		expect(queries[1].sql).toContain('GROUP BY "otherId" HAVING MAX("messageId") < $3 ORDER BY "messageId" DESC LIMIT $4');
-		expect(queries[1].params).toEqual(['me1', ['muted1'], 'm30', 2]);
+		expect(queries[1].sql).toMatch(/GROUP BY "otherId"[\s\S]+FROM latest[\s\S]+AND "messageId" < \$2\s+ORDER BY "messageId" DESC LIMIT \$3/);
+		expect(queries[1].params).toEqual(['me1', 'm30', 2]);
 
 		const page3 = await service.userHistory('me1', 2, page2.at(-1)!.id);
 		expect(page3).toEqual([]);

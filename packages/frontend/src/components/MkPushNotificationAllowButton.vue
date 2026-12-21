@@ -161,41 +161,43 @@ onUnmounted(() => {
 });
 
 watch(
-	() => $i?.token,
-	() => {
+	() => [instance.swPublickey, instance.enableServiceWorker, $i?.token] as const,
+	async ([key, serviceWorkerEnabled, token], _previous, onCleanup) => {
 		if (isEmbeddedAppShell()) {
-			supported.value = $i != null && $i.token != null;
+			supported.value = token != null;
+			return;
+		}
+
+		supported.value = false;
+		registration.value = undefined;
+		pushSubscription.value = null;
+		pushRegistrationInServer.value = undefined;
+		if (key == null || serviceWorkerEnabled === false || token == null || !('PushManager' in window)) return;
+
+		let active = true;
+		onCleanup(() => { active = false; });
+
+		try {
+			const ready = navigator.serviceWorker?.ready;
+			if (ready == null) return;
+			const worker = await ready;
+			if (!active || worker.pushManager == null) return;
+			const subscription = await worker.pushManager.getSubscription();
+			if (!active) return;
+
+			registration.value = worker;
+			pushSubscription.value = subscription;
+			supported.value = true;
+			if (subscription == null) return;
+
+			const res = await misskeyApi('sw/show-registration', { endpoint: subscription.endpoint });
+			if (active && res) pushRegistrationInServer.value = res;
+		} catch (err) {
+			if (active) console.warn('Failed to check browser push registration:', err);
 		}
 	},
 	{ immediate: true },
 );
-
-async function syncPushRegistrationState() {
-	if (isEmbeddedAppShell()) {
-		supported.value = $i != null && $i.token != null;
-		return;
-	}
-	if (!registration.value) return;
-
-	const canPush =
-		instance.swPublickey != null
-		&& instance.enableServiceWorker !== false
-		&& ('PushManager' in window)
-		&& $i != null
-		&& $i.token != null;
-
-	supported.value = canPush;
-
-	if (canPush && pushSubscription.value) {
-		const res = await misskeyApi('sw/show-registration', {
-			endpoint: pushSubscription.value.endpoint,
-		});
-
-		if (res) {
-			pushRegistrationInServer.value = res;
-		}
-	}
-}
 
 async function subscribe() {
 	if (isEmbeddedAppShell()) {
@@ -298,34 +300,6 @@ function urlBase64ToUint8Array(base64String: string): BufferSource {
 		outputArray[i] = rawData.charCodeAt(i);
 	}
 	return outputArray;
-}
-
-if (navigator.serviceWorker == null) {
-	// 埋め込みシェルなど SW が無い環境
-	if (isEmbeddedAppShell()) {
-		supported.value = $i != null && $i.token != null;
-	}
-} else {
-	void navigator.serviceWorker.ready.then(async swr => {
-		registration.value = swr;
-
-		if (isEmbeddedAppShell()) {
-			supported.value = $i != null && $i.token != null;
-			return;
-		}
-
-		pushSubscription.value = await registration.value.pushManager.getSubscription();
-
-		await syncPushRegistrationState();
-
-		// instance（swPublickey 等）は meta 取得後に埋まることがあるため、遅延更新に追従する
-		watch(
-			() => [instance.swPublickey, instance.enableServiceWorker] as const,
-			() => {
-				void syncPushRegistrationState();
-			},
-		);
-	});
 }
 
 defineExpose({

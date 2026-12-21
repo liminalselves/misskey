@@ -65,8 +65,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<img
 						v-if="(!originalContentLoaded || !thumbnailContentLoaded) && (content.thumbnailUrl != null)"
 						ref="thumbnailEl"
-						:class="[$style.content, $style.thumbnail]"
+						:class="$style.content"
 						:src="content.thumbnailUrl"
+						alt=""
 						draggable="false"
 						@load="thumbnailContentLoaded = true"
 					>
@@ -1116,17 +1117,20 @@ defineExpose({
 	position: absolute;
 	top: 50%;
 	left: 50%;
-	translate: -50% -50%;
+	transform: translate(-50%, -50%);
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
 }
 
 .videoSized {
-	width: min(100cqw, calc(100cqh * v-bind("videoAspectRatio ?? 16 / 9")));
-	height: auto;
 	background-color: #000;
-	aspect-ratio: v-bind("videoAspectRatio ?? 16 / 9");
+
+	@supports (width: 1cqw) {
+		width: min(100cqw, calc(100cqh * v-bind("videoAspectRatio ?? 16 / 9")));
+		height: auto;
+		aspect-ratio: v-bind("videoAspectRatio ?? 16 / 9");
+	}
 }
 
 .audioRoot {
@@ -1173,11 +1177,11 @@ defineExpose({
 	height: 100%;
 	// .videoSizedが使う100cqw / 100cqhの基準 (= paddingを除いた実際の表示領域)
 	container-type: size;
-	transition: scale 200ms ease, opacity 200ms ease !important;
+	transition: transform 200ms ease, opacity 200ms ease !important;
 }
 
 .hideForFallback {
-	scale: 0.7 !important;
+	transform: scale(0.7) !important;
 	opacity: 0 !important;
 }
 
@@ -1201,13 +1205,13 @@ defineExpose({
 	font-size: 120%;
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
-	scale: 1;
-	transition: scale 100ms ease;
+	transform: scale(1);
+	transition: transform 100ms ease;
 }
 
 // アイコン自体はクリックを受け取らないので、hoverは下のvideo要素を経由して拾う
 .video:hover ~ .playIconWrapper .playIcon {
-	scale: 1.2;
+	transform: scale(1.2);
 }
 
 .hidden {

@@ -129,7 +129,7 @@ async function acknowledge() {
 	display: flex;
 	flex-direction: column;
 	width: min(560px, calc(100vw - 32px));
-	max-height: calc(100dvh - 64px);
+	max-height: calc(var(--MI-viewportHeight) - 64px);
 	box-sizing: border-box;
 	background: var(--MI_THEME-panel);
 	border-radius: var(--MI-radius);

@@ -389,6 +389,7 @@ definePage(() => INFO.value);
 			box-sizing: border-box;
 			border-right: solid 0.5px var(--MI_THEME-divider);
 			overflow: auto;
+			height: var(--MI-smallViewportHeight);
 			height: 100cqh;
 		}
 
