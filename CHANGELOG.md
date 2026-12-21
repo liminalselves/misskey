@@ -1,5 +1,18 @@
 ## unreleased
 
+## 2026.11.1-liminalselves.4
+
+[#misskey](https://misskey.liminalselves.top/tags/misskey)
+
+### 优化
+- 帖子与聊天消息的回应人、转帖人悬浮详情支持移入浮层查看并点击用户进入主页，人数较多时可通过「+N」查看完整列表；世界书命中提示同样支持移入浮层滚动查看。
+- 扩大旧版浏览器支持范围（Chrome 90、Firefox 89、Safari 15 及以上），修复旧版浏览器下的页面显示与功能异常。
+- 优化智能体会话列表与群组列表的加载速度，以及长会话、时间线与首页的渲染性能。
+
+### 修复
+- 修复智能体广场角色与对话风格 AI 初审因模型输出被截断或返回空内容而失败的问题。
+- 修复 AI 初审进行中刷新页面后进度丢失、加载动画不显示的问题。
+
 ## 2026.11.1-liminalselves.3
 
 [#misskey](https://misskey.liminalselves.top/tags/misskey)
