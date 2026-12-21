@@ -88,7 +88,7 @@ defineExpose({
 	}
 
 	&.asDrawer {
-		height: calc(100dvh - 30px);
+		height: calc(var(--MI-viewportHeight) - 30px);
 		border-radius: 0;
 
 		.body {

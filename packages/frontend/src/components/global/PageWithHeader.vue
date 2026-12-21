@@ -127,7 +127,11 @@ defineExpose({
 }
 
 .body, .swiper {
-	min-height: calc(100cqh - (var(--MI-stickyTop, 0px) + var(--MI-stickyBottom, 0px)));
+	min-height: calc(var(--MI-smallViewportHeight) - var(--MI-stickyTop, 0px) - var(--MI-stickyBottom, 0px));
+
+	@supports (height: 1cqh) {
+		min-height: calc(100cqh - (var(--MI-stickyTop, 0px) + var(--MI-stickyBottom, 0px)));
+	}
 }
 
 .footerTabs {

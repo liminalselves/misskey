@@ -8,5 +8,9 @@ import type { Locale } from 'i18n';
 type BootLoaderLocaleBody = Locale['_bootErrors'] & { reload: Locale['reload'] };
 
 export function storeBootloaderErrors(locale: BootLoaderLocaleBody) {
-	localStorage.setItem('bootloaderLocales', JSON.stringify(locale));
+	try {
+		localStorage.setItem('bootloaderLocales', JSON.stringify(locale));
+	} catch {
+		// The loader can display its built-in messages without a cache.
+	}
 }

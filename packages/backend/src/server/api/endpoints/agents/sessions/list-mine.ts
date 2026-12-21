@@ -112,11 +112,18 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const charMap = new Map(chars.map(c => [c.id, c]));
 
 			const sessionIds = rows.map(r => r.id);
+			// One index probe per session on ("sessionId", "id" DESC). DISTINCT ON would read
+			// every message of every listed session before keeping the newest one.
 			const lastRows = await this.agentMessagesRepository.query(
-				`SELECT DISTINCT ON ("sessionId") "sessionId", "content", "role"
-				 FROM "agent_message"
-				 WHERE "sessionId" = ANY($1) AND "isInternal" = false
-				 ORDER BY "sessionId", "id" DESC`,
+				`SELECT s."sessionId", m."content", m."role"
+				 FROM unnest($1::varchar[]) AS s("sessionId")
+				 CROSS JOIN LATERAL (
+					SELECT "content", "role"
+					FROM "agent_message"
+					WHERE "sessionId" = s."sessionId" AND "isInternal" = false
+					ORDER BY "id" DESC
+					LIMIT 1
+				 ) AS m`,
 				[sessionIds],
 			) as { sessionId: string; content: string; role: 'user' | 'assistant' | 'system' }[];
 			const lastMap = new Map(lastRows.map(r => [r.sessionId, r]));

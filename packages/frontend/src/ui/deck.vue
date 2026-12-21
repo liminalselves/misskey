@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
 
 	display: flex;
 	flex-direction: column;
-	height: 100dvh;
+	height: var(--MI-viewportHeight);
 	box-sizing: border-box;
 	flex: 1;
 	background: var(--MI_THEME-navBg);

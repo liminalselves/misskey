@@ -19,7 +19,23 @@
 		renderError('SOMETHING_HAPPENED_IN_PROMISE', e.reason || e);
 	};
 
-	let forceError = localStorage.getItem('forceError');
+	function readSetting(key) {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	}
+
+	function readJson(key) {
+		try {
+			return JSON.parse(readSetting(key));
+		} catch {
+			return null;
+		}
+	}
+
+	let forceError = readSetting('forceError');
 	if (forceError != null) {
 		renderError('FORCED_ERROR', 'This error is forced by having forceError in local storage.');
 		return;
@@ -28,7 +44,7 @@
 	//#region Detect language
 	const supportedLangs = LANGS;
 	/** @type { string } */
-	let lang = localStorage.getItem('lang');
+	let lang = readSetting('lang');
 	if (lang == null || !supportedLangs.includes(lang)) {
 		if (supportedLangs.includes(navigator.language)) {
 			lang = navigator.language;
@@ -46,8 +62,17 @@
 		lang = 'en-US';
 	}
 
-	localStorage.setItem('lang', lang);
 	//#endregion
+
+	document.documentElement.dataset.misskeyLang = lang;
+	try {
+		localStorage.setItem('lang', lang);
+	} catch {
+		// The signed-in client needs persistent storage for account state.
+		const hint = lang.startsWith('zh') ? '请允许此网站使用本地存储，并检查浏览器剩余空间后重试。' : 'Allow site storage and check available browser space, then reload.';
+		await renderError('STORAGE_UNAVAILABLE', hint);
+		return;
+	}
 
 	//#region Script
 	async function importAppScript() {
@@ -68,7 +93,7 @@
 	}
 	//#endregion
 
-	let isSafeMode = (localStorage.getItem('isSafeMode') === 'true');
+	let isSafeMode = (readSetting('isSafeMode') === 'true');
 
 	if (!isSafeMode) {
 		const urlParams = new URLSearchParams(window.location.search);
@@ -81,9 +106,9 @@
 
 	//#region Theme
 	if (!isSafeMode) {
-		const theme = localStorage.getItem('theme');
+		const theme = readJson('theme');
 		if (theme) {
-			for (const [k, v] of Object.entries(JSON.parse(theme))) {
+			for (const [k, v] of Object.entries(theme)) {
 				document.documentElement.style.setProperty(`--MI_THEME-${k}`, v.toString());
 
 				// HTMLの theme-color 適用
@@ -99,24 +124,24 @@
 		}
 	}
 
-	const colorScheme = localStorage.getItem('colorScheme');
+	const colorScheme = readSetting('colorScheme');
 	if (colorScheme) {
 		document.documentElement.style.setProperty('color-scheme', colorScheme);
 	}
 	//#endregion
 
-	const fontSize = localStorage.getItem('fontSize');
+	const fontSize = readSetting('fontSize');
 	if (fontSize) {
 		document.documentElement.classList.add('f-' + fontSize);
 	}
 
-	const useSystemFont = localStorage.getItem('useSystemFont');
+	const useSystemFont = readSetting('useSystemFont');
 	if (useSystemFont) {
 		document.documentElement.classList.add('useSystemFont');
 	}
 
 	if (!isSafeMode) {
-		const customCss = localStorage.getItem('customCss');
+		const customCss = readSetting('customCss');
 		if (customCss && customCss.length > 0) {
 			const style = document.createElement('style');
 			style.innerHTML = customCss;
@@ -136,23 +161,12 @@
 			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
 		}
 
-		let messages = null;
-		const bootloaderLocales = localStorage.getItem('bootloaderLocales');
-		if (bootloaderLocales) {
-			messages = JSON.parse(bootloaderLocales);
-		}
+		let messages = readJson('bootloaderLocales');
 		if (!messages) {
-			// older version of misskey does not store bootloaderLocales, stores locale as a whole
-			const legacyLocale = localStorage.getItem('locale');
-			if (legacyLocale) {
-				const parsed = JSON.parse(legacyLocale);
-				messages = {
-					...(parsed._bootErrors ?? {}),
-					reload: parsed.reload,
-				};
-			}
+			// Older versions stored the entire locale.
+			const legacy = readJson('locale');
+			messages = legacy ? { ...legacy._bootErrors, reload: legacy.reload } : {};
 		}
-		if (!messages) messages = {};
 
 		messages = Object.assign({
 			title: 'Failed to initialize Misskey',
@@ -168,6 +182,8 @@
 			otherOption4: 'Start Misskey in safe mode',
 			reload: 'Reload',
 		}, messages);
+
+		if (code === 'STORAGE_UNAVAILABLE') messages.title = details;
 
 		const safeModeUrl = new URL(window.location.href);
 		safeModeUrl.searchParams.set('safemode', 'true');

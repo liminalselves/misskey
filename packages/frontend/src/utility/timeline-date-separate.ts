@@ -43,6 +43,23 @@ export function getSeparatorInfo(
 	};
 }
 
+export function getTimelineDateSeparators(items: readonly { createdAt: string }[]) {
+	const separators: ({ prevText: string; nextText: string } | undefined)[] = new Array(items.length);
+	let previous: Date | undefined;
+	for (let i = 0; i < items.length; i++) {
+		const current = new Date(items[i].createdAt);
+		if (previous && (
+			previous.getFullYear() !== current.getFullYear() ||
+			previous.getMonth() !== current.getMonth() ||
+			previous.getDate() !== current.getDate()
+		)) {
+			separators[i] = { prevText: getDateText(previous), nextText: getDateText(current) };
+		}
+		previous = current;
+	}
+	return separators;
+}
+
 export type DateSeparetedTimelineItem<T> = {
 	id: string;
 	type: 'item';

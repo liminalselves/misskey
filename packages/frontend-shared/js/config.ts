@@ -13,11 +13,20 @@ export const url = address.origin;
 export const port = address.port;
 export const apiUrl = window.location.origin + '/api';
 export const wsOrigin = window.location.origin;
-export const lang = localStorage.getItem('lang') ?? 'en-US';
+
+function readSetting(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+export const lang = window.document.documentElement.dataset.misskeyLang ?? readSetting('lang') ?? 'en-US';
 export const langs = _LANGS_;
 export const version = _VERSION_;
 export const instanceName = (siteName === 'Misskey' || siteName == null) ? host : siteName;
-export const ui = localStorage.getItem('ui');
-export const debug = localStorage.getItem('debug') === 'true';
-export const isSafeMode = localStorage.getItem('isSafeMode') === 'true';
+export const ui = readSetting('ui');
+export const debug = readSetting('debug') === 'true';
+export const isSafeMode = readSetting('isSafeMode') === 'true';
 export const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion)').matches;

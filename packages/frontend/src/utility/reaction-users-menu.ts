@@ -17,7 +17,7 @@ export const REACTION_USERS_PREVIEW = 10;
 /** A note's reactors are paged from the server; a chat message already carries all of them. */
 export type ReactionUsersSource = { noteId: string; reaction: string } | { users: Misskey.entities.UserLite[]; reaction: string };
 
-function openAll(source: ReactionUsersSource, count: number) {
+export function openReactionUsersDialog(source: ReactionUsersSource, count: number) {
 	const { dispose } = os.popup(MkReactionUsersDialog, {
 		...source,
 		count,
@@ -52,7 +52,7 @@ export function reactionUsersMenuItems(
 			type: 'button',
 			icon: 'ti ti-users',
 			text: `${i18n.ts.showMore} (+${hidden})`,
-			action: () => openAll(source, Math.max(total, users.length)),
+			action: () => openReactionUsersDialog(source, Math.max(total, users.length)),
 		});
 	}
 	return items;

@@ -12,7 +12,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	appear :css="prefer.s.animation"
 	@afterLeave="emit('closed')"
 >
-	<div v-show="showing" ref="el" :class="$style.root" class="_acrylic _shadow" :style="{ zIndex, maxWidth: maxWidth + 'px' }">
+	<div
+		v-show="showing"
+		ref="el"
+		:class="[$style.root, { [$style.interactive]: interactive }]"
+		class="_acrylic _shadow"
+		:style="{ zIndex, maxWidth: maxWidth + 'px' }"
+		:[INTERACTIVE_TOOLTIP_ATTR]="interactive ? '' : undefined"
+		@pointerenter="(ev) => { if (interactive) emit('pointerenter', ev); }"
+		@pointerleave="(ev) => { if (interactive) emit('pointerleave', ev); }"
+		@click="() => { if (interactive) emit('requestClose'); }"
+	>
 		<slot>
 			<template v-if="text">
 				<Mfm v-if="asMfm" :text="text"/>
@@ -28,6 +38,7 @@ import { nextTick, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import * as os from '@/os.js';
 import { calcPopupPosition } from '@/utility/popup-position.js';
 import { prefer } from '@/preferences.js';
+import { INTERACTIVE_TOOLTIP_ATTR } from '@/composables/use-tooltip.js';
 
 const props = withDefaults(defineProps<{
 	showing: boolean;
@@ -39,6 +50,8 @@ const props = withDefaults(defineProps<{
 	maxWidth?: number;
 	direction?: 'top' | 'bottom' | 'right' | 'left';
 	innerMargin?: number;
+	/** the pointer may move onto the tooltip (to click its content) without closing it */
+	interactive?: boolean;
 }>(), {
 	maxWidth: 250,
 	direction: 'top',
@@ -48,6 +61,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
 	(ev: 'closed'): void;
 	(ev: 'requestClose'): void;
+	(ev: 'pointerenter', payload: PointerEvent): void;
+	(ev: 'pointerleave', payload: PointerEvent): void;
 }>();
 
 // タイミングによっては最初から showing = false な場合があり、その場合に closed 扱いにしないと永久にDOMに残ることになる
@@ -125,5 +140,9 @@ onUnmounted(() => {
 	border: solid 0.5px var(--MI_THEME-divider);
 	pointer-events: none;
 	transform-origin: center center;
+
+	&.interactive {
+		pointer-events: auto;
+	}
 }
 </style>

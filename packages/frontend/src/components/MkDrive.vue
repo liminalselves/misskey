@@ -1661,6 +1661,7 @@ onBeforeUnmount(() => {
 }
 
 .main {
+	min-height: var(--MI-driveContentMinHeight, 0px);
 	min-height: 100cqh;
 	user-select: none;
 	-webkit-touch-callout: none;

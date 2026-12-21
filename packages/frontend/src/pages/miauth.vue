@@ -81,7 +81,7 @@ definePage(() => ({
 
 <style lang="scss" module>
 .formContainer {
-	min-height: 100svh;
+	min-height: var(--MI-smallViewportHeight);
 	padding: 32px 32px calc(env(safe-area-inset-bottom, 0px) + 32px) 32px;
 	box-sizing: border-box;
 	display: grid;
@@ -97,7 +97,7 @@ definePage(() => ({
 	overflow: clip;
 	max-width: 500px;
 	width: calc(100vw - 64px);
-	height: min(65svh, calc(100svh - calc(env(safe-area-inset-bottom, 0px) + 64px)));
+	height: min(calc(var(--MI-smallViewportHeight) * 0.65), calc(var(--MI-smallViewportHeight) - calc(env(safe-area-inset-bottom, 0px) + 64px)));
 	overflow-y: scroll;
 }
 

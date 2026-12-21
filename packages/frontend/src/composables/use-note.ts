@@ -179,7 +179,7 @@ export function useNote(
 	// ツールチップのセットアップ (Mockでない場合のみ)
 	if (!props.mock) {
 		if (els.renoteButton != null) {
-			useTooltip(els.renoteButton, async (showing) => {
+			useTooltip(els.renoteButton, async (showing, events) => {
 				const renotes = await misskeyApi('notes/renotes', {
 					noteId: appearNote.id,
 					limit: 11,
@@ -192,13 +192,14 @@ export function useNote(
 					count: appearNote.renoteCount,
 					anchorElement: els.renoteButton!.value,
 				}, {
+					...events,
 					closed: () => dispose(),
 				});
-			});
+			}, 300, { interactive: true });
 		}
 
 		if (appearNote.reactionAcceptance === 'likeOnly' && els.reactButton != null) {
-			useTooltip(els.reactButton, async (showing) => {
+			useTooltip(els.reactButton, async (showing, events) => {
 				const reactions = await misskeyApi('notes/reactions', {
 					noteId: appearNote.id,
 					limit: 10,
@@ -212,9 +213,10 @@ export function useNote(
 					count: $appearNote.reactionCount,
 					anchorElement: els.reactButton!.value,
 				}, {
+					...events,
 					closed: () => dispose(),
 				});
-			});
+			}, 300, { interactive: true });
 		}
 	}
 

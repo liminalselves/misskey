@@ -75,8 +75,8 @@ export async function waitApiResponse(page: Page, path: string, timeout = 30_000
 }
 
 export async function signIn(page: Page, baseUrl: string, username: string, password: string): Promise<void> {
-	await visitHome(page, baseUrl);
-	await page.getByTestId('signin').click();
+	await page.goto(`${baseUrl}/`);
+	await page.getByTestId('signin').click({ timeout: 30_000 });
 	await page.getByTestId('signin-page-input').waitFor({ state: 'visible', timeout: 10_000 });
 	await locateMkInput(page, 'signin-username').fill(username);
 	await page.keyboard.press('Enter');
@@ -115,10 +115,26 @@ export async function signupThroughUi(
 	await signupResponse;
 }
 
+export async function waitForAccountSetupSave(page: Page, step: number, timeout = 30_000): Promise<void> {
+	const saved = await page.waitForResponse(response => {
+		const request = response.request();
+		if (new URL(response.url()).pathname !== '/api/i/registry/set' || request.method() !== 'POST') return false;
+		const body = request.postDataJSON();
+		return body?.key === 'accountSetupWizard' && body?.value === step;
+	}, { timeout });
+	assertOk(saved.status(), '/api/i/registry/set');
+}
+
 // 表示に時間がかかるのでPlaywrightのデフォルトのタイムアウトだと間に合わない
 export async function closeUserSetupDialog(page: Page, timeout = 30_000): Promise<void> {
-	await page.locator('[data-testid="user-setup-dialog"] [data-testid="modal-window-close"]').click({ timeout });
-	await page.getByTestId('modal-dialog-ok').click();
+	const dialog = page.getByTestId('user-setup-dialog');
+	await dialog.getByTestId('modal-window-close').click({ timeout });
+	// A full navigation before the registry write completes can reopen the wizard.
+	await Promise.all([
+		waitForAccountSetupSave(page, -1, timeout),
+		page.getByTestId('modal-dialog-ok').click(),
+	]);
+	await dialog.waitFor({ state: 'hidden', timeout });
 }
 
 export async function closeUserSetupDialogIfVisible(page: Page): Promise<void> {

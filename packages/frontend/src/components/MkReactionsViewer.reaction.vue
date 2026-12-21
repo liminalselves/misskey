@@ -264,7 +264,7 @@ onMounted(() => {
 });
 
 if (!mock) {
-	useTooltip(buttonEl, async (showing) => {
+	useTooltip(buttonEl, async (showing, events) => {
 		if (buttonEl.value == null) return;
 
 		const users = await fetchReactedUsers();
@@ -275,10 +275,12 @@ if (!mock) {
 			users,
 			count: props.count,
 			anchorElement: buttonEl.value,
+			source: { noteId: props.noteId, reaction: props.reaction },
 		}, {
+			...events,
 			closed: () => dispose(),
 		});
-	}, 100, { longPress: false });
+	}, 100, { longPress: false, interactive: true });
 }
 </script>
 

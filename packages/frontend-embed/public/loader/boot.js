@@ -16,7 +16,23 @@
 		renderError('SOMETHING_HAPPENED_IN_PROMISE');
 	};
 
-	let forceError = localStorage.getItem('forceError');
+	function readSetting(key) {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	}
+
+	function readJson(key) {
+		try {
+			return JSON.parse(readSetting(key));
+		} catch {
+			return null;
+		}
+	}
+
+	let forceError = readSetting('forceError');
 	if (forceError != null) {
 		renderError('FORCED_ERROR', 'This error is forced by having forceError in local storage.');
 		return;
@@ -34,7 +50,7 @@
 	//#region Detect language & fetch translations
 	const supportedLangs = LANGS;
 	/** @type { string } */
-	let lang = localStorage.getItem('lang');
+	let lang = readSetting('lang');
 	if (lang == null || !supportedLangs.includes(lang)) {
 		if (supportedLangs.includes(navigator.language)) {
 			lang = navigator.language;
@@ -52,6 +68,13 @@
 		lang = 'en-US';
 	}
 	//#endregion
+
+	document.documentElement.dataset.misskeyLang = lang;
+	try {
+		localStorage.setItem('lang', lang);
+	} catch {
+		// Third-party frames can continue with the language selected above.
+	}
 
 	//#region Script
 	async function importAppScript() {
@@ -71,7 +94,6 @@
 		});
 	}
 
-	localStorage.setItem('lang', lang);
 	//#endregion
 
 	async function addStyle(styleText) {
@@ -86,23 +108,12 @@
 			await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve));
 		}
 
-		let messages = null;
-		const bootloaderLocales = localStorage.getItem('bootloaderLocales');
-		if (bootloaderLocales) {
-			messages = JSON.parse(bootloaderLocales);
-		}
+		let messages = readJson('bootloaderLocales');
 		if (!messages) {
-			// older version of misskey does not store bootloaderLocales, stores locale as a whole
-			const legacyLocale = localStorage.getItem('locale');
-			if (legacyLocale) {
-				const parsed = JSON.parse(legacyLocale);
-				messages = {
-					...(parsed._bootErrors ?? {}),
-					reload: parsed.reload,
-				};
-			}
+			// Older versions stored the entire locale.
+			const legacy = readJson('locale');
+			messages = legacy ? { ...legacy._bootErrors, reload: legacy.reload } : {};
 		}
-		if (!messages) messages = {};
 
 		const title = messages?.title || 'Failed to initialize Misskey';
 		const reload = messages?.reload || 'Reload';

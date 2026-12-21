@@ -46,8 +46,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkStreamingNotesTimeline src="local"/>
 		</div>
 	</div>
-	<div v-if="instance.clientOptions.showActivitiesForVisitor !== false" :class="$style.panel">
-		<XActiveUsersChart/>
+	<div
+		v-if="instance.clientOptions.showActivitiesForVisitor !== false"
+		v-appear="activityChartSeen ? null : showActivityChart"
+		:class="[$style.panel, $style.chartPanel]"
+		data-testid="visitor-activity-chart"
+	>
+		<XActiveUsersChart v-if="activityChartSeen"/>
 	</div>
 </div>
 </template>
@@ -69,11 +74,19 @@ import { openInstanceMenu } from '@/ui/_common_/common.js';
 const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
 
 const stats = ref<Misskey.entities.StatsResponse | null>(null);
+const activityChartSeen = ref(typeof IntersectionObserver === 'undefined');
 
 if (instance.clientOptions.showActivitiesForVisitor !== false) {
 	misskeyApi('stats', {}).then((res) => {
 		stats.value = res;
+	}).catch(() => {
+		// The public counters are optional and must not interrupt sign-in.
+		stats.value = null;
 	});
+}
+
+function showActivityChart() {
+	activityChartSeen.value = true;
 }
 
 async function signin() {
@@ -203,5 +216,9 @@ function showMenu(ev: PointerEvent) {
 .tlBody {
 	height: 350px;
 	overflow: auto;
+}
+
+.chartPanel {
+	min-height: 100px;
 }
 </style>

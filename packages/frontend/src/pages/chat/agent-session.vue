@@ -90,13 +90,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-expanded="worldbookHitPopoverOpen"
 			@pointerenter="onWorldbookHitPointer($event, true)"
 			@pointerleave="onWorldbookHitPointer($event, false)"
-			@blur="closeWorldbookHitPopover"
+			@focusout="onWorldbookHitFocusout"
 			@keydown.enter.prevent="toggleWorldbookHitPopover"
 			@click="toggleWorldbookHitPopover"
 		>
 			<i class="ti ti-book"></i>
 			<span>{{ pendingWorldbookMatches.length }}</span>
-			<div :class="$style.worldbookHitTooltip">
+			<div :class="$style.worldbookHitTooltip" @click.stop>
 				<div :class="$style.worldbookHitTitle">本轮命中世界书</div>
 				<div v-for="item in pendingWorldbookMatches" :key="item.id" :class="$style.worldbookHitItem">
 					<div :class="$style.worldbookHitName">{{ item.title }}</div>
@@ -129,7 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
 					tag="div" class="_gaps"
 				>
-					<template v-for="item in timelineForChat.toReversed()" :key="item.id">
+					<template v-for="item in timelineForChat" :key="item.id">
 						<div v-if="item.type === 'item' && agentUnreadSnapshot?.firstUnreadId === item.data.id" :class="$style.unreadDivider">
 							<span :class="$style.unreadDividerLine"></span>
 							<span :class="$style.unreadDividerLabel">以下为新消息</span>
@@ -1381,14 +1381,36 @@ function worldbookMatchedByLabel(matchedBy: string): string {
 	return matchedBy;
 }
 
+let worldbookHitCloseTimer: number | null = null;
+
+function cancelWorldbookHitClose() {
+	if (worldbookHitCloseTimer != null) {
+		window.clearTimeout(worldbookHitCloseTimer);
+		worldbookHitCloseTimer = null;
+	}
+}
+
 // Only a real mouse hovers. Touch pointers fire enter/leave around a tap, which would fight the click toggle.
+// Leaving closes after a grace period, so the pointer can cross the gap onto the list and scroll it.
 function onWorldbookHitPointer(ev: PointerEvent, entering: boolean) {
 	if (ev.pointerType !== 'mouse') return;
-	worldbookHitPopoverOpen.value = entering;
+	cancelWorldbookHitClose();
+	if (entering) {
+		worldbookHitPopoverOpen.value = true;
+	} else {
+		worldbookHitCloseTimer = window.setTimeout(closeWorldbookHitPopover, 200);
+	}
 }
 
 function closeWorldbookHitPopover() {
+	cancelWorldbookHitClose();
 	worldbookHitPopoverOpen.value = false;
+}
+
+function onWorldbookHitFocusout(ev: FocusEvent) {
+	const hint = ev.currentTarget instanceof Element ? ev.currentTarget : null;
+	if (hint != null && ev.relatedTarget instanceof Node && hint.contains(ev.relatedTarget)) return;
+	closeWorldbookHitPopover();
 }
 
 function toggleWorldbookHitPopover() {
@@ -1400,21 +1422,16 @@ watch(showWorldbookHitHint, value => {
 	if (!value) worldbookHitPopoverOpen.value = false;
 });
 
+// 按显示顺序（旧→新）排列；在计算属性内反转一次，避免模板每次渲染都复制整条时间线
 const timelineForChat = computed((): AgentChatTimelineItem[] => {
-	const base = timeline.value;
+	const out: AgentChatTimelineItem[] = timeline.value.toReversed();
 	const boundary = contextWindowBoundaryId.value;
 	if (!contextWindowTruncated.value || boundary == null || boundary === '') {
-		return base;
+		return out;
 	}
-	const rev = [...base].reverse();
-	const out: AgentChatTimelineItem[] = [];
-	for (const it of rev) {
-		if (it.type === 'item' && it.data.id === boundary) {
-			out.push({ id: `ctx-win-${boundary}`, type: 'contextWindow' });
-		}
-		out.push(it);
-	}
-	return out.reverse();
+	const index = out.findIndex(it => it.type === 'item' && it.data.id === boundary);
+	if (index >= 0) out.splice(index, 0, { id: `ctx-win-${boundary}`, type: 'contextWindow' });
+	return out;
 });
 
 async function refreshContextWindow() {
@@ -6003,6 +6020,7 @@ async function onAbortRequest() {
 
 /* 会话封禁专用页：系统公告/平台处置风格，严肃端庄 */
 .bannedRoot {
+	min-height: var(--MI-smallViewportHeight);
 	min-height: 100cqh;
 	display: flex;
 	align-items: center;

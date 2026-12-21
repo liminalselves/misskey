@@ -19,8 +19,13 @@ export class WorkerMultiDispatch<POST = unknown, RETURN = unknown> {
 
 	constructor(workerConstructor: () => Worker, concurrency: number, getUseWorkerNumber = defaultUseWorkerNumber) {
 		this.getUseWorkerNumber = getUseWorkerNumber;
-		for (let i = 0; i < concurrency; i++) {
-			this.workers.push(workerConstructor());
+		try {
+			for (let i = 0; i < concurrency; i++) {
+				this.workers.push(workerConstructor());
+			}
+		} catch (err) {
+			this.terminate();
+			throw err;
 		}
 
 		if (typeof globalThis.FinalizationRegistry === 'function') {
