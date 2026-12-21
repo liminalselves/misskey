@@ -564,6 +564,7 @@ watch(() => [props.kind, props.id], () => {
 .aiBody {
 	display: grid;
 	gap: 8px;
+	min-width: 0;
 }
 .aiBadgeRow {
 	display: flex;
@@ -605,10 +606,16 @@ watch(() => [props.kind, props.id], () => {
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-weight: 400;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	word-break: break-word;
 }
 .aiSummary {
 	margin: 0;
-	line-height: 1.5;
+	min-width: 0;
+	line-height: 1.6;
+	white-space: pre-wrap;
+	word-break: break-word;
 	overflow-wrap: anywhere;
 }
 .aiMetaRow {
@@ -628,9 +635,13 @@ watch(() => [props.kind, props.id], () => {
 }
 .aiErrorText {
 	margin: 0;
+	min-width: 0;
 	color: var(--MI_THEME-error);
 	font-size: 0.9em;
 	line-height: 1.45;
+	white-space: pre-wrap;
+	word-break: break-word;
+	overflow-wrap: anywhere;
 }
 .headMain {
 	display: flex;

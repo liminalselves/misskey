@@ -2058,6 +2058,7 @@ onMounted(() => {
 	border: 1px solid var(--MI_THEME-divider);
 	display: grid;
 	gap: 6px;
+	min-width: 0;
 }
 .aiCompletedHead,
 .aiActionRow {
@@ -2117,7 +2118,14 @@ onMounted(() => {
 	font-size: 0.88em;
 	line-height: 1.45;
 	color: var(--MI_THEME-fg);
+	min-width: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
 	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
 }
 .aiErrorChip {
 	font-size: 0.84em;

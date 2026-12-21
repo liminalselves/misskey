@@ -199,15 +199,21 @@ describe('AgentLibraryAiReviewService helpers', () => {
 		expect(styleContent).toContain('[文风正文]\n用典雅书面语对话。');
 	});
 
-	test('parses OpenAI JSON response and clips summary to 160 chars', () => {
-		const longSummary = '风险提示：'.repeat(50);
-		const parsed = parseOpenAiLibraryReviewSuggestion(`分析如下：\n{"riskLevel":"medium","recommendation":"caution","summary":"${longSummary}","matchedRules":["暴力伤害","暴力伤害",""]}`);
-		expect(parsed).not.toBeNull();
-		expect(parsed!.riskLevel).toBe('medium');
-		expect(parsed!.recommendation).toBe('caution');
-		expect(parsed!.summary).not.toBeNull();
-		expect(parsed!.summary!.length).toBeLessThanOrEqual(160);
-		expect(parsed!.matchedRules).toEqual(['暴力伤害']);
+	test('parses OpenAI JSON response, preserves detailed summary, and caps excessively long summary at 2000 chars', () => {
+		const detailedSummary = '整体是群像科幻角色扮演设定，叙事规则与世界观较完整。'.repeat(10);
+		const parsedDetailed = parseOpenAiLibraryReviewSuggestion(`分析如下：\n{"riskLevel":"medium","recommendation":"caution","summary":"${detailedSummary}","matchedRules":["暴力伤害","暴力伤害",""]}`);
+		expect(parsedDetailed).not.toBeNull();
+		expect(parsedDetailed!.riskLevel).toBe('medium');
+		expect(parsedDetailed!.recommendation).toBe('caution');
+		expect(parsedDetailed!.summary).toBe(detailedSummary);
+		expect(parsedDetailed!.matchedRules).toEqual(['暴力伤害']);
+
+		const excessiveSummary = '风险提示：'.repeat(500);
+		const parsedExcessive = parseOpenAiLibraryReviewSuggestion(`{"riskLevel":"high","recommendation":"reject_suggested","summary":"${excessiveSummary}","matchedRules":[]}`);
+		expect(parsedExcessive).not.toBeNull();
+		expect(parsedExcessive!.summary).not.toBeNull();
+		expect(parsedExcessive!.summary!.length).toBeLessThanOrEqual(2000);
+		expect(parsedExcessive!.summary!.endsWith('...')).toBe(true);
 	});
 
 	test('maps decision allow and block with confidence thresholds', () => {
