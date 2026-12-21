@@ -120,7 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								</div>
 								<div v-if="activeView === 'queue' && row.reviewStatus === 'pending'" :class="$style.aiSuggestionBox">
 									<template v-if="isAiReviewBusy(row) || row.reviewAiSuggestion?.status === 'pending'">
-										<span :class="$style.aiPendingChip"><i class="ti ti-loader-2"></i> AI 审查中…</span>
+										<div :class="$style.aiPendingChip" role="status"><MkLoading em :colored="false" aria-hidden="true"/> AI 审查中…</div>
 									</template>
 									<template v-else-if="row.reviewAiSuggestion?.status === 'completed'">
 										<div :class="$style.aiCompletedHead">
@@ -1364,7 +1364,7 @@ function aiRecommendationLabel(rec: ReviewAiSuggestion['recommendation']): strin
 
 async function triggerItemAiReview(row: ReviewRow) {
 	const key = aiItemKey(row);
-	if (aiReviewBusyKeys.has(key) || !iAmModerator) return;
+	if (aiReviewBusyKeys.has(key) || row.reviewAiSuggestion?.status === 'pending' || !iAmModerator) return;
 	if (summary.value != null && !summary.value.hasExternalAuditModels) {
 		os.alert({ type: 'warning', text: '尚未配置外审模型，请先前往配置。' });
 		return;
@@ -1382,7 +1382,7 @@ async function triggerItemAiReview(row: ReviewRow) {
 		));
 		if (res.reviewAiSuggestion.status === 'failed') {
 			os.alert({ type: 'error', text: res.reviewAiSuggestion.errorMessage || 'AI 审查失败' });
-		} else {
+		} else if (res.reviewAiSuggestion.status === 'completed') {
 			os.toast('AI 审查已完成');
 		}
 	} catch (err) {

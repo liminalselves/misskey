@@ -8,6 +8,8 @@ export type AgentReviewAiRecommendation = 'approve_suggested' | 'caution' | 'rej
 export type AgentReviewAiRiskLevel = 'low' | 'medium' | 'high';
 
 export type AgentReviewAiSuggestion = {
+	/** 运行中任务的接管期限（毫秒时间戳）；排队中的自动初审尚未占用执行权。 */
+	pendingUntil?: number;
 	status: AgentReviewAiSuggestionStatus;
 	draftRevision: number;
 	recommendation: AgentReviewAiRecommendation | null;

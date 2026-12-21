@@ -54,15 +54,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 						v-if="iAmModerator && detail.reviewStatus === 'pending'"
 						small
 						rounded
-						:disabled="aiReviewing"
+						:disabled="aiReviewBusy"
 						@click="runAiReview"
 					>
-						<i class="ti ti-sparkles"></i> {{ aiReviewing ? '审查中…' : detail.reviewAiSuggestion ? '重新生成建议' : 'AI 审查' }}
+						<i class="ti ti-sparkles"></i> {{ aiReviewBusy ? '审查中…' : detail.reviewAiSuggestion ? '重新生成建议' : 'AI 审查' }}
 					</MkButton>
 				</div>
-				<p v-if="aiReviewing || detail.reviewAiSuggestion?.status === 'pending'" :class="$style.aiPendingText">
-					<i class="ti ti-loader-2"></i> AI 正在生成审核建议…
-				</p>
+				<div v-if="aiReviewBusy" :class="$style.aiPendingText" role="status">
+					<MkLoading em :colored="false" aria-hidden="true"/> AI 正在生成审核建议…
+				</div>
 				<p v-else-if="detail.reviewAiSuggestion == null" :class="$style.blockHint">尚未生成 AI 审核建议。</p>
 				<p v-else-if="detail.reviewAiSuggestion.status === 'failed'" :class="$style.aiErrorText">
 					AI 审查失败：{{ detail.reviewAiSuggestion.errorMessage || '未知错误' }}
@@ -214,10 +214,14 @@ const loading = ref(false);
 const loadError = ref<string | null>(null);
 const acting = ref(false);
 const aiReviewing = ref(false);
+const aiReviewBusy = computed(() => aiReviewing.value || detail.value?.reviewAiSuggestion?.status === 'pending');
 let loadSeq = 0;
 let aiPollTimer: number | null = null;
+let aiPollEpoch = 0;
+let disposed = false;
 
 function stopAiPoll() {
+	aiPollEpoch++;
 	if (aiPollTimer != null) {
 		window.clearTimeout(aiPollTimer);
 		aiPollTimer = null;
@@ -226,16 +230,18 @@ function stopAiPoll() {
 
 function scheduleAiPollIfPending() {
 	stopAiPoll();
+	if (disposed) return;
 	const current = detail.value;
 	if (current == null || current.reviewStatus !== 'pending' || current.reviewAiSuggestion?.status !== 'pending') return;
 	const targetKind = current.kind;
 	const targetId = current.id;
+	const epoch = aiPollEpoch;
 	aiPollTimer = window.setTimeout(async () => {
 		aiPollTimer = null;
 		if (detail.value?.kind !== targetKind || detail.value?.id !== targetId) return;
 		try {
 			const fresh = await api<ReviewDetailRow>('admin/agents/governance/review/detail', { kind: targetKind, id: targetId });
-			if (detail.value?.kind !== targetKind || detail.value?.id !== targetId) return;
+			if (epoch !== aiPollEpoch) return;
 			detail.value = fresh;
 			if (fresh.reviewAiSuggestion?.status !== 'pending') {
 				postGovernanceEvent({ type: 'reviewAiUpdated', kind: targetKind, id: targetId, reviewAiSuggestion: fresh.reviewAiSuggestion ?? null });
@@ -243,7 +249,7 @@ function scheduleAiPollIfPending() {
 		} catch {
 			// 轮询静默失败，下次或手动刷新即可
 		}
-		scheduleAiPollIfPending();
+		if (epoch === aiPollEpoch) scheduleAiPollIfPending();
 	}, 4000);
 }
 
@@ -276,7 +282,7 @@ async function load() {
 
 async function runAiReview() {
 	const current = detail.value;
-	if (current == null || aiReviewing.value || current.reviewStatus !== 'pending') return;
+	if (current == null || aiReviewBusy.value || current.reviewStatus !== 'pending') return;
 	const targetKind = current.kind;
 	const targetId = current.id;
 	aiReviewing.value = true;
@@ -292,7 +298,7 @@ async function runAiReview() {
 		postGovernanceEvent({ type: 'reviewAiUpdated', kind: targetKind, id: targetId, reviewAiSuggestion: res.reviewAiSuggestion });
 		if (res.reviewAiSuggestion.status === 'failed') {
 			os.alert({ type: 'error', text: res.reviewAiSuggestion.errorMessage || 'AI 审查失败' });
-		} else {
+		} else if (res.reviewAiSuggestion.status === 'completed') {
 			os.toast('AI 审核建议已更新');
 		}
 	} catch (err) {
@@ -507,7 +513,11 @@ definePage(() => ({
 }));
 
 onMounted(load);
-onUnmounted(stopAiPoll);
+onUnmounted(() => {
+	disposed = true;
+	loadSeq++;
+	stopAiPoll();
+});
 
 watch(() => [props.kind, props.id], () => {
 	stopAiPoll();
