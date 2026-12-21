@@ -44,6 +44,8 @@ export type AgentLibraryReviewKind = 'character' | 'style';
 const AUTO_REVIEW_CONCURRENCY = 2;
 const MAX_REVIEW_CONTENT_CHARS = 24_000;
 const MAX_SUMMARY_CHARS = 160;
+const OPENAI_REVIEW_MAX_TOKENS = 2048;
+const OPENAI_REVIEW_RETRY_MAX_TOKENS = 8192;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DECISION_HIGH_CONFIDENCE_THRESHOLD = 0.8;
 
@@ -561,38 +563,69 @@ export class AgentLibraryAiReviewService {
 					{ role: 'user', content: userPayload },
 				],
 				temperature: 0,
-				max_tokens: 512,
+				max_tokens: OPENAI_REVIEW_MAX_TOKENS,
 			};
 
 		const ac = new AbortController();
 		const timer = setTimeout(() => ac.abort(), timeoutMs);
-		let res: Response;
 		try {
-			res = await fetch(url, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					'Authorization': `Bearer ${model.apiKey}`,
-				},
-				body: JSON.stringify(body),
-				signal: ac.signal,
-				redirect: 'error',
-			});
-		} catch (err) {
-			clearTimeout(timer);
-			return {
-				ok: false,
-				errorMessage: ac.signal.aborted
-					? `Request timed out after ${timeoutMs}ms`
-					: (err instanceof Error ? err.message : String(err)),
-			};
-		}
+			for (;;) {
+				const res = await fetch(url, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						'Authorization': `Bearer ${model.apiKey}`,
+					},
+					body: JSON.stringify(body),
+					signal: ac.signal,
+					redirect: 'error',
+				});
+				const responseText = (await readBodyWithLimit(res, MAX_RESPONSE_BYTES)).toString('utf8');
+				ac.signal.throwIfAborted();
+				const json: unknown = JSON.parse(responseText);
 
-		let responseText: string;
-		let json: unknown;
-		try {
-			responseText = (await readBodyWithLimit(res, MAX_RESPONSE_BYTES)).toString('utf8');
-			json = JSON.parse(responseText);
+				if (!res.ok) {
+					if (model.provider === 'aliyun-decision' && res.status === 400) {
+						const blocked = parseAliyunInspectionBlocked(json, responseText, otherRule);
+						if (blocked) {
+							return { ok: true, suggestion: mapDecisionToLibraryReviewSuggestion(blocked) };
+						}
+					}
+					return { ok: false, errorMessage: `HTTP ${res.status}` };
+				}
+
+				if (decisionModel) {
+					const decision = parseDecisionAuditDecision(json, responseText, rules, otherRule);
+					if (!decision) {
+						return { ok: false, errorMessage: 'Missing or invalid answers.content_safety.choice.' };
+					}
+					return { ok: true, suggestion: mapDecisionToLibraryReviewSuggestion(decision) };
+				}
+
+				const choice = (json as { choices?: { finish_reason?: unknown; message?: { content?: unknown; refusal?: unknown } }[] } | null)?.choices?.[0];
+				const refusal = choice?.message?.refusal;
+				if (choice?.finish_reason === 'content_filter' || (typeof refusal === 'string' && refusal.trim() !== '')) {
+					return { ok: false, errorMessage: 'AI review model filtered or refused the response.' };
+				}
+				if (choice?.finish_reason === 'length') {
+					// 推理 token 可能先耗尽输出预算。只在明确截断时扩大预算重试一次，并共用超时。
+					if (body.max_tokens === OPENAI_REVIEW_MAX_TOKENS) {
+						body.max_tokens = OPENAI_REVIEW_RETRY_MAX_TOKENS;
+						continue;
+					}
+					return { ok: false, errorMessage: 'AI review model reached its output token limit before completing the review.' };
+				}
+
+				const content = choice?.message?.content;
+				if (typeof content !== 'string' || content.trim() === '') {
+					return { ok: false, errorMessage: 'AI review model returned no final response text.' };
+				}
+				const suggestion = parseOpenAiLibraryReviewSuggestion(content);
+				if (!suggestion) {
+					return { ok: false, errorMessage: 'AI review model did not return valid review JSON.' };
+				}
+				return { ok: true, suggestion };
+			}
 		} catch (err) {
 			return {
 				ok: false,
@@ -603,36 +636,5 @@ export class AgentLibraryAiReviewService {
 		} finally {
 			clearTimeout(timer);
 		}
-
-		if (!res.ok) {
-			if (model.provider === 'aliyun-decision' && res.status === 400) {
-				const blocked = parseAliyunInspectionBlocked(json, responseText, otherRule);
-				if (blocked) {
-					return { ok: true, suggestion: mapDecisionToLibraryReviewSuggestion(blocked) };
-				}
-			}
-			return {
-				ok: false,
-				errorMessage: `HTTP ${res.status}`,
-			};
-		}
-
-		if (decisionModel) {
-			const decision = parseDecisionAuditDecision(json, responseText, rules, otherRule);
-			if (!decision) {
-				return { ok: false, errorMessage: 'Missing or invalid answers.content_safety.choice.' };
-			}
-			return { ok: true, suggestion: mapDecisionToLibraryReviewSuggestion(decision) };
-		}
-
-		const content = (json as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content;
-		if (typeof content !== 'string' || content.trim() === '') {
-			return { ok: false, errorMessage: 'Missing choices[0].message.content.' };
-		}
-		const suggestion = parseOpenAiLibraryReviewSuggestion(content);
-		if (!suggestion) {
-			return { ok: false, errorMessage: 'AI review model did not return valid review JSON.' };
-		}
-		return { ok: true, suggestion };
 	}
 }

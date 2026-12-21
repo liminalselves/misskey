@@ -248,6 +248,105 @@ describe('AgentLibraryAiReviewService helpers', () => {
 });
 
 describe('AgentLibraryAiReviewService execution and failover', () => {
+	function setupOpenAiReview() {
+		const meta = makeMeta([
+			{ id: 'm1', name: 'OpenAI', provider: 'openai', apiModelName: 'audit-model', baseUrl: 'https://api.example.com/v1', apiKey: 'k1', priority: 1, enabled: true },
+		]);
+		const row = makeCharacter();
+		const service = new AgentLibraryAiReviewService(
+			createRepoMock(row).repo as never,
+			createRepoMock(null).repo as never,
+			{ fetch: vi.fn(async () => meta) } as never,
+			createAgentServiceStub() as never,
+			new AgentExternalAuditService({} as never, {} as never, {} as never, {} as never),
+		);
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected audit request'));
+		return { meta, row, fetchSpy, run: () => service.runManualReview({ kind: 'character', targetId: row.id }) };
+	}
+
+	test('retries a reasoning-only completion truncated by the token limit and persists the final review', async () => {
+		const { row, fetchSpy, run } = setupOpenAiReview();
+		fetchSpy
+			.mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message: {
+				content: null,
+				reasoning_content: '{"riskLevel":"low","recommendation":"approve_suggested"}',
+			} }] }))
+			.mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'stop', message: {
+				content: '{"riskLevel":"high","recommendation":"reject_suggested","summary":"最终审核建议"}',
+			} }] }));
+
+		const result = await run();
+		expect(result).toMatchObject({ status: 'completed', modelId: 'm1', recommendation: 'reject_suggested', summary: '最终审核建议' });
+		expect(row.reviewAiSuggestion).toEqual(result);
+		expect(fetchSpy).toHaveBeenCalledTimes(2);
+		const [[firstUrl, first], [retryUrl, retry]] = fetchSpy.mock.calls;
+		expect(retryUrl).toBe(firstUrl);
+		const firstBody = JSON.parse(String(first?.body));
+		const retryBody = JSON.parse(String(retry?.body));
+		expect(retryBody.max_tokens).toBeGreaterThan(firstBody.max_tokens);
+		expect(retryBody).toEqual({ ...firstBody, max_tokens: retryBody.max_tokens });
+		expect(retry?.signal).toBe(first?.signal);
+	});
+
+	test.each([false, true])('limits retry to one and preserves fallback (backup enabled: %s)', async (withBackup) => {
+		const { meta, fetchSpy, run } = setupOpenAiReview();
+		const backupUrl = 'https://audit.example.com/v1/systemone';
+		if (withBackup) {
+			meta.agentExternalAuditModels.push({ id: 'm2', name: 'JEV Backup', provider: 'jev-decision', apiModelName: 'jev', baseUrl: backupUrl, apiKey: 'k2', priority: 2, enabled: true });
+		}
+		const lengthResponse = () => Response.json({ choices: [{ finish_reason: 'length', message: { content: '{"riskLevel":' } }] });
+		fetchSpy
+			.mockResolvedValueOnce(lengthResponse())
+			.mockResolvedValueOnce(lengthResponse())
+			.mockResolvedValueOnce(Response.json({ answers: { content_safety: { choice: 'allow', confidence: 0.95 } } }));
+
+		await expect(run()).resolves.toMatchObject(withBackup
+			? { status: 'completed', modelId: 'm2' }
+			: { status: 'failed', errorMessage: 'AI review model reached its output token limit before completing the review.' });
+		expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+			'https://api.example.com/v1/chat/completions',
+			'https://api.example.com/v1/chat/completions',
+			...(withBackup ? [backupUrl] : []),
+		]);
+	});
+
+	test.each([
+		{ payload: null, errorMessage: 'AI review model returned no final response text.' },
+		{ payload: { choices: [{ finish_reason: 'stop', message: { content: ' ', reasoning_content: '{"riskLevel":"low"}' } }] }, errorMessage: 'AI review model returned no final response text.' },
+		{ payload: { choices: [{ finish_reason: 'content_filter', message: { content: null } }] }, errorMessage: 'AI review model filtered or refused the response.' },
+		{ payload: { choices: [{ finish_reason: 'stop', message: { content: null, refusal: 'private upstream details' } }] }, errorMessage: 'AI review model filtered or refused the response.' },
+	])('reports $errorMessage without retrying', async ({ payload, errorMessage }) => {
+		const { fetchSpy, run } = setupOpenAiReview();
+		fetchSpy.mockResolvedValueOnce(Response.json(payload));
+
+		await expect(run()).resolves.toMatchObject({ status: 'failed', recommendation: null, errorMessage });
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+	});
+
+	test('shares the model timeout across the initial request and retry', async () => {
+		const { meta, fetchSpy, run } = setupOpenAiReview();
+		meta.agentExternalAuditTimeoutMs = 1000;
+		vi.useFakeTimers();
+		try {
+			fetchSpy
+				.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => {
+					resolve(Response.json({ choices: [{ finish_reason: 'length', message: { content: null } }] }));
+				}, 800)))
+				.mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+					const signal = init?.signal;
+					signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+				}));
+			const result = run();
+			await vi.advanceTimersByTimeAsync(800);
+			expect(fetchSpy).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(200);
+			expect(fetchSpy.mock.calls[1][1]?.signal?.aborted).toBe(true);
+			await expect(result).resolves.toMatchObject({ status: 'failed', errorMessage: 'Request timed out after 1000ms' });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('works independently of agentExternalAuditEnabled and fails over across openai, aliyun-decision, and jev-decision', async () => {
 		const models: MiAgentExternalAuditModel[] = [
 			{ id: 'm1', name: 'OpenAI Primary', provider: 'openai', apiModelName: 'gpt-4o-mini', baseUrl: 'https://api.example.com/v1', apiKey: 'k1', priority: 1, enabled: true },

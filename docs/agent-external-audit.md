@@ -16,6 +16,10 @@
 
 模型类型白名单与端点规则分别维护在 `packages/backend/src/models/AgentExternalAuditProvider.ts` 和 `packages/backend/src/core/agent-external-audit-providers.ts`。新增类型须同步管理端选项、请求格式与解析；配置保存和健康统计使用后端白名单。不涉及新增数据库列，无需迁移。
 
+## 广场角色与文风 AI 初审
+
+AI 初审复用外审模型配置，但不改变会话外审的请求与判定。OpenAI 兼容初审请求使用 2048 token 的输出预算；上游明确报告 `finish_reason: length` 时，按 8192 token 对同一模型重试一次，两次请求（含响应体读取）共用单模型超时。再次截断、没有最终正文、上游过滤或拒答时，按配置顺序尝试后续模型；不把推理文本或截断内容当成审核建议。所有模型均失败时保存最后一次失败原因，条目维持待审状态。
+
 ## 人工复审
 
 - 复审以「用户 + 会话」为唯一口径：同一用户在不同会话的拦截各成一组（无会话的记录自成一组），只有自身达到触发阈值的会话组才进入复审；同一用户的多个会话不合并计数。明细上限 50 条也按组计算。组头提供「查看会话」；`blockCount`/`reviewUntilId` 为组内值，`userReviewUntilId` 为该用户全部会话的上界。「处理」默认只勾选本组会话（可补选其他会话），同时封禁用户时用 `userReviewUntilId` 清该用户全部证据；「忽略」传 `sessionId`（含 null）只忽略本组。
