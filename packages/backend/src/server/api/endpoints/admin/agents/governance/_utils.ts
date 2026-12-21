@@ -105,7 +105,11 @@ export function serializeReviewAiSuggestion(
 	if (suggestion == null || typeof suggestion !== 'object') return null;
 	const revision = currentDraftRevision ?? 1;
 	if (suggestion.draftRevision !== revision) return null;
-	return suggestion;
+	const { pendingUntil, ...publicSuggestion } = suggestion;
+	if (suggestion.status === 'pending' && pendingUntil != null && pendingUntil <= Date.now()) {
+		return { ...publicSuggestion, status: 'failed', errorMessage: 'AI 审查已超时或中断，请重试。' };
+	}
+	return publicSuggestion;
 }
 
 export function packCharacterGovernanceRow(

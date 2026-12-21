@@ -165,7 +165,9 @@ function createRepoMock<T extends { id: string; reviewStatus: string; draftRevis
 					if (row && record.set.reviewAiSuggestion !== undefined) {
 						const expectedStatus = record.wheres.find(([, p]) => 'reviewStatus' in p)?.[1].reviewStatus;
 						const expectedRev = record.wheres.find(([, p]) => 'draftRevision' in p)?.[1].draftRevision;
-						if (row.reviewStatus === expectedStatus && row.draftRevision === expectedRev) {
+						const previous = record.wheres.find(([, p]) => 'previousSuggestion' in p)?.[1].previousSuggestion;
+						const stored = row.reviewAiSuggestion == null ? null : JSON.stringify(row.reviewAiSuggestion);
+						if (row.reviewStatus === expectedStatus && row.draftRevision === expectedRev && previous === stored) {
 							row.reviewAiSuggestion = record.set.reviewAiSuggestion;
 							return { affected: 1 };
 						}
@@ -263,6 +265,42 @@ describe('AgentLibraryAiReviewService execution and failover', () => {
 		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected audit request'));
 		return { meta, row, fetchSpy, run: () => service.runManualReview({ kind: 'character', targetId: row.id }) };
 	}
+
+	test('persists manual review progress before contacting the model and only runs one request for the same draft', async () => {
+		const { row, fetchSpy, run } = setupOpenAiReview();
+		let complete!: (response: Response) => void;
+		fetchSpy.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+
+		const first = run();
+		const duplicate = run();
+		await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+		const packed = serializeReviewAiSuggestion(row.reviewAiSuggestion, row.draftRevision);
+		expect(packed).toMatchObject({ status: 'pending', draftRevision: row.draftRevision });
+		expect(packed).not.toHaveProperty('pendingUntil');
+		await expect(duplicate).resolves.toEqual(packed);
+		await expect(run()).resolves.toEqual(packed);
+		complete(Response.json({ choices: [{ message: { content: '{"riskLevel":"low"}' } }] }));
+		await expect(first).resolves.toMatchObject({ status: 'completed' });
+		expect(row.reviewAiSuggestion?.status).toBe('completed');
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+	});
+
+	test('displays expired progress as retryable and does not let the old task overwrite the retry', async () => {
+		const { row, fetchSpy, run } = setupOpenAiReview();
+		let complete!: (response: Response) => void;
+		fetchSpy.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+		const first = run();
+		await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+		vi.spyOn(Date, 'now').mockReturnValue(row.reviewAiSuggestion!.pendingUntil!);
+		expect(serializeReviewAiSuggestion(row.reviewAiSuggestion, row.draftRevision)).toMatchObject({ status: 'failed' });
+
+		fetchSpy.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"riskLevel":"high"}' } }] }));
+		const second = await run();
+		expect(second).toMatchObject({ status: 'completed', riskLevel: 'high' });
+		complete(Response.json({ choices: [{ message: { content: '{"riskLevel":"low"}' } }] }));
+		await expect(first).resolves.toEqual(second);
+		expect(row.reviewAiSuggestion).toEqual(second);
+	});
 
 	test('retries a reasoning-only completion truncated by the token limit and persists the final review', async () => {
 		const { row, fetchSpy, run } = setupOpenAiReview();
@@ -429,7 +467,7 @@ describe('AgentLibraryAiReviewService execution and failover', () => {
 		});
 	});
 
-	test('persists failed suggestion when all configured models fail and checks pending/revision guard', async () => {
+	test('does not publish AI suggestions for a draft revision that changed during review', async () => {
 		const meta = makeMeta([
 			{ id: 'm1', name: 'OpenAI', provider: 'openai', apiModelName: 'gpt', baseUrl: 'https://api.example.com/v1', apiKey: 'k1', priority: 1, enabled: true },
 		]);
@@ -450,12 +488,8 @@ describe('AgentLibraryAiReviewService execution and failover', () => {
 			return new Response(JSON.stringify({ choices: [{ message: { content: 'not json' } }] }), { status: 200 });
 		}) as never);
 
-		const res = await service.runManualReview({ kind: 'character', targetId: 'char1' });
-		expect(res.status).toBe('failed');
-		expect(res.draftRevision).toBe(3);
-		expect(res.errorMessage).toContain('valid review JSON');
-		// Conditional update guarded against stale revision: row.reviewAiSuggestion must remain null
-		expect(charRow.reviewAiSuggestion).toBeNull();
+		await expect(service.runManualReview({ kind: 'character', targetId: 'char1' })).rejects.toMatchObject({ code: 'NO_SUCH_REVIEW' });
+		expect(serializeReviewAiSuggestion(charRow.reviewAiSuggestion, charRow.draftRevision)).toBeNull();
 	});
 
 	test('scheduleAutoReview deduplicates and bounds concurrency', async () => {

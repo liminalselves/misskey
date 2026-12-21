@@ -411,6 +411,28 @@ describe('Queue AI review controls, error state, and decoupled filters', () => {
 		expect(view.container.textContent).toContain('AuditModel-A');
 	});
 
+	test('resumes polling a server-reported AI review after loading the queue', async () => {
+		vi.useFakeTimers();
+		const row = sampleRows('queue', 1, 'char')[0];
+		const list = 'admin/agents/governance/review/list';
+		api.mockImplementation((ep: string) => {
+			if (ep === list) return Promise.resolve([{ ...row, reviewAiSuggestion: { status: 'pending' } }]) as never;
+			return Promise.resolve({ hasExternalAuditModels: true }) as never;
+		});
+		const view = render(AgentsReview, { props: { view: 'queue' }, global });
+		await settle();
+		expect(view.getByRole('status').textContent).toContain('AI 审查中…');
+		expect(view.getByRole('status').querySelector('[data-loading]')).not.toBeNull();
+
+		api.mockResolvedValueOnce([{ ...row, reviewAiSuggestion: { status: 'completed', riskLevel: 'low', recommendation: 'approve_suggested' } }] as never);
+		await vi.advanceTimersByTimeAsync(4000);
+		await settle();
+		expect(view.queryByRole('status')).toBeNull();
+		expect(view.container.textContent).toContain('建议通过');
+		await vi.advanceTimersByTimeAsync(4000);
+		expect(api.mock.calls.filter(([ep]) => (ep as string) === list)).toHaveLength(2);
+	});
+
 	test('openFiltered to queue preserves library filters', async () => {
 		localStorage.setItem('agents-review-filters', JSON.stringify({
 			library: { kind: 'style', status: 'rejected', query: 'saved-lib', userId: 'author1' },

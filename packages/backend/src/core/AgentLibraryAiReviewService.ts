@@ -42,6 +42,7 @@ import { ApiError } from '@/server/api/error.js';
 export type AgentLibraryReviewKind = 'character' | 'style';
 
 const AUTO_REVIEW_CONCURRENCY = 2;
+const REVIEW_PENDING_GRACE_MS = 60_000;
 const MAX_REVIEW_CONTENT_CHARS = 24_000;
 const MAX_SUMMARY_CHARS = 160;
 const OPENAI_REVIEW_MAX_TOKENS = 2048;
@@ -398,8 +399,8 @@ export class AgentLibraryAiReviewService {
 		if (!row || row.reviewStatus !== 'pending') return;
 		if ((row.draftRevision ?? 1) !== task.expectedRevision) return;
 
-		const suggestion = await this.evaluateWithModels(instance, models, task.kind, row, task.expectedRevision);
-		await this.persistSuggestionIfCurrentPending(task.kind, task.targetId, task.expectedRevision, suggestion);
+		if (row.reviewAiSuggestion?.draftRevision === task.expectedRevision && row.reviewAiSuggestion.status !== 'pending') return;
+		await this.evaluateAndPersist(instance, models, task.kind, row);
 	}
 
 	@bindThis
@@ -421,10 +422,7 @@ export class AgentLibraryAiReviewService {
 			throw new ApiError(libraryAiReviewErrors.modelsNotConfigured);
 		}
 
-		const expectedRevision = row.draftRevision ?? 1;
-		const suggestion = await this.evaluateWithModels(instance, models, params.kind, row, expectedRevision);
-		await this.persistSuggestionIfCurrentPending(params.kind, params.targetId, expectedRevision, suggestion);
-		return suggestion;
+		return await this.evaluateAndPersist(instance, models, params.kind, row);
 	}
 
 	private async loadRow(kind: AgentLibraryReviewKind, targetId: string): Promise<MiAgentCharacter | MiAgentDialogueStyle | null> {
@@ -433,20 +431,57 @@ export class AgentLibraryAiReviewService {
 			: await this.agentDialogueStylesRepository.findOneBy({ id: targetId });
 	}
 
-	private async persistSuggestionIfCurrentPending(
+	private async evaluateAndPersist(
+		instance: MiMeta,
+		models: MiAgentExternalAuditModel[],
+		kind: AgentLibraryReviewKind,
+		row: MiAgentCharacter | MiAgentDialogueStyle,
+	): Promise<AgentReviewAiSuggestion> {
+		const revision = row.draftRevision ?? 1;
+		const previous = row.reviewAiSuggestion;
+		if (previous?.status === 'pending' && previous.draftRevision === revision && (previous.pendingUntil ?? 0) > Date.now()) {
+			const { pendingUntil: _, ...suggestion } = previous;
+			return suggestion;
+		}
+
+		const timeoutMs = safeInt(instance.agentExternalAuditTimeoutMs, 10000, 1000, 120000);
+		const pending = {
+			...this.createPendingSuggestion(revision),
+			pendingUntil: Date.now() + models.length * timeoutMs + REVIEW_PENDING_GRACE_MS,
+		};
+		// 先保存进度供列表/详情读回。比对旧值，防止不同标签页或进程重复启动、旧任务覆盖新任务。
+		if (await this.replaceSuggestion(kind, row.id, revision, previous, pending)) {
+			const suggestion = await this.evaluateWithModels(instance, models, kind, row, revision, timeoutMs);
+			if (await this.replaceSuggestion(kind, row.id, revision, pending, suggestion)) return suggestion;
+		}
+
+		const current = await this.loadRow(kind, row.id);
+		if (current?.reviewStatus === 'pending' && current.draftRevision === revision && current.reviewAiSuggestion?.draftRevision === revision) {
+			const { pendingUntil: _, ...suggestion } = current.reviewAiSuggestion;
+			return suggestion;
+		}
+		throw new ApiError(libraryAiReviewErrors.noSuchReview);
+	}
+
+	private async replaceSuggestion(
 		kind: AgentLibraryReviewKind,
 		targetId: string,
 		expectedRevision: number,
+		previous: AgentReviewAiSuggestion | null,
 		suggestion: AgentReviewAiSuggestion,
-	): Promise<void> {
+	): Promise<boolean> {
 		const repo = kind === 'character' ? this.agentCharactersRepository : this.agentDialogueStylesRepository;
-		await repo.createQueryBuilder()
+		const result = await repo.createQueryBuilder()
 			.update()
 			.set({ reviewAiSuggestion: suggestion })
 			.where('id = :id', { id: targetId })
-			.andWhere('reviewStatus = :reviewStatus', { reviewStatus: 'pending' })
-			.andWhere('draftRevision = :draftRevision', { draftRevision: expectedRevision })
+			.andWhere('"reviewStatus" = :reviewStatus', { reviewStatus: 'pending' })
+			.andWhere('"draftRevision" = :draftRevision', { draftRevision: expectedRevision })
+			.andWhere('"reviewAiSuggestion" IS NOT DISTINCT FROM CAST(:previousSuggestion AS jsonb)', {
+				previousSuggestion: previous == null ? null : JSON.stringify(previous),
+			})
 			.execute();
+		return result.affected === 1;
 	}
 
 	private async evaluateWithModels(
@@ -455,13 +490,13 @@ export class AgentLibraryAiReviewService {
 		kind: AgentLibraryReviewKind,
 		row: MiAgentCharacter | MiAgentDialogueStyle,
 		expectedRevision: number,
+		timeoutMs: number,
 	): Promise<AgentReviewAiSuggestion> {
 		const standard = typeof instance.agentExternalAuditSystemPrompt === 'string' && instance.agentExternalAuditSystemPrompt.trim() !== ''
 			? instance.agentExternalAuditSystemPrompt
 			: DEFAULT_AGENT_EXTERNAL_AUDIT_STANDARD;
 		const rules = normalizeAgentExternalAuditRules(instance.agentExternalAuditRules);
 		const otherRule = normalizeAgentExternalAuditOtherRule(instance.agentExternalAuditOtherRule);
-		const timeoutMs = safeInt(instance.agentExternalAuditTimeoutMs, 10000, 1000, 120000);
 		const formattedContent = buildLibraryReviewContent(this.agentService, kind, row);
 
 		let lastModel: MiAgentExternalAuditModel | null = null;
