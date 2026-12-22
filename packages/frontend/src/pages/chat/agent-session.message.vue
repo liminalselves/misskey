@@ -77,37 +77,180 @@ SPDX-License-Identifier: AGPL-3.0-only
 							/>
 							<span v-else :class="$style.stickerMissing"><i class="ti ti-sticker-off"></i> {{ i18n.ts._agents.stickerUnavailable }}</span>
 						</div>
-						<div v-else :class="$style.drawCard">
-							<div :class="$style.drawCardHead">
-								<span><i class="ti ti-brush"></i> 配图</span>
-								<button
-									v-if="!review && !isSearchResult && !statusCheckFailed[part.index] && !isManualPending(part.index)"
-									class="_button"
-									:class="$style.drawRetry"
-									:title="drawState(part.index)?.status === 'generating' ? '生成中' : '重新生成'"
-									:disabled="drawState(part.index)?.status === 'generating'"
-									@click.stop="regenerateDraw(part.index)"
-								>
-									<i class="ti ti-refresh"></i>
-								</button>
+						<div
+							v-else
+							:class="[
+								$style.drawCard,
+								drawCardState(part.index) === 'failed' ? $style.drawCardFailed : null,
+								drawCardState(part.index) === 'warn' ? $style.drawCardWarn : null,
+								drawCardState(part.index) === 'muted' ? $style.drawCardMuted : null,
+							]"
+						>
+							<div
+								:class="[
+									$style.drawCardHead,
+									isDrawImageShown(part.index) ? $style.drawCardHeadOverlay : $style.drawCardHeadInline,
+								]"
+							>
+								<span :class="isDrawImageShown(part.index) ? $style.drawBadgeOverlay : $style.drawBadgeInline">
+									<i class="ti ti-brush"></i> 配图
+								</span>
+								<div :class="$style.drawCardActions">
+									<div v-if="drawHistoryState(part.index).items.length > 1" :class="[$style.drawHistoryNav, !isDrawImageShown(part.index) ? $style.drawChromeFlat : null]">
+										<button
+											class="_button"
+											:class="$style.drawMiniBtn"
+											title="上一版本"
+											:disabled="drawHistoryState(part.index).cursor <= 0"
+											@click.stop="stepDrawHistory(part.index, -1)"
+										>
+											<i class="ti ti-chevron-left"></i>
+										</button>
+										<span :class="$style.drawHistoryLabel">{{ drawHistoryState(part.index).cursor + 1 }}/{{ drawHistoryState(part.index).items.length }}</span>
+										<button
+											class="_button"
+											:class="$style.drawMiniBtn"
+											title="下一版本"
+											:disabled="drawHistoryState(part.index).cursor >= drawHistoryState(part.index).items.length - 1"
+											@click.stop="stepDrawHistory(part.index, 1)"
+										>
+											<i class="ti ti-chevron-right"></i>
+										</button>
+									</div>
+									<button
+										v-if="!isSearchResult && !statusCheckFailed[part.index] && !isManualPending(part.index) && drawState(part.index) && drawHistoryState(part.index).items.length <= 1"
+										class="_button"
+										:class="[$style.drawRetry, !isDrawImageShown(part.index) ? $style.drawChromeFlat : null]"
+										title="历史版本"
+										:disabled="drawHistoryState(part.index).loading"
+										@click.stop="loadDrawHistory(part.index, true)"
+									>
+										<i class="ti ti-history"></i>
+									</button>
+									<button
+										v-if="!review && !isSearchResult && !statusCheckFailed[part.index] && !isManualPending(part.index) && drawState(part.index)?.status === 'generating'"
+										class="_button"
+										:class="[$style.drawRetry, !isDrawImageShown(part.index) ? $style.drawChromeFlat : null]"
+										title="取消生成"
+										:disabled="drawCancelling[part.index] === true"
+										@click.stop="cancelDraw(part.index)"
+									>
+										<i class="ti ti-player-stop-filled"></i>
+									</button>
+									<button
+										v-if="!review && !isSearchResult && !statusCheckFailed[part.index] && !isManualPending(part.index) && drawState(part.index)?.status !== 'generating' && drawState(part.index)?.status !== 'failed'"
+										class="_button"
+										:class="[$style.drawRetry, !isDrawImageShown(part.index) ? $style.drawChromeFlat : null]"
+										title="编辑提示词并重绘"
+										@click.stop="openEditPromptAndRegenerate(part.index, part.tag, part.size)"
+									>
+										<i class="ti ti-pencil"></i>
+									</button>
+									<button
+										v-if="!review && !isSearchResult && !statusCheckFailed[part.index] && !isManualPending(part.index) && drawState(part.index)?.status !== 'failed'"
+										class="_button"
+										:class="[$style.drawRetry, !isDrawImageShown(part.index) ? $style.drawChromeFlat : null]"
+										:title="drawState(part.index)?.status === 'generating' ? '生成中' : '重新生成'"
+										:disabled="drawState(part.index)?.status === 'generating'"
+										@click.stop="regenerateDraw(part.index)"
+									>
+										<i class="ti ti-refresh"></i>
+									</button>
+								</div>
 							</div>
-							<div v-if="drawState(part.index)?.status === 'succeeded' && drawState(part.index)?.url && !isDrawBlocked(part.index)" :class="$style.drawImageWrap">
+							<div v-if="isDrawImageShown(part.index)" :class="$style.drawImageWrap">
 								<MkMediaList v-if="drawFileList(part.index).length > 0" :key="drawState(part.index)?.fileId ?? part.index" :class="$style.drawMediaList" :mediaList="drawFileList(part.index)"/>
 								<img v-else :src="drawState(part.index)?.url ?? ''" :class="$style.drawImage" alt="配图"/>
 							</div>
 							<div v-else-if="isManualPending(part.index)" :class="$style.drawManual">
-								<i class="ti ti-brush" :class="$style.drawManualIcon"></i>
+								<div :class="[$style.drawIconBadge, $style.drawIconAccent]">
+									<i class="ti ti-brush"></i>
+								</div>
 								<span :class="$style.drawManualText">{{ i18n.ts._agents.imageDrawManualPending }}</span>
 								<MkButton v-if="!review && !isSearchResult" rounded small primary :class="$style.drawManualBtn" @click.stop="manualGenerate(part.index)">
 									{{ i18n.ts._agents.imageDrawManualGenerate }}
 								</MkButton>
 							</div>
+							<div v-else-if="!statusCheckFailed[part.index] && drawState(part.index)?.status === 'failed'" :class="$style.drawFailedBody">
+								<div
+									:class="[
+										$style.drawIconBadge,
+										drawErrorTone(drawState(part.index)?.errorCode ?? null) === 'warn'
+											? $style.drawIconWarn
+											: drawErrorTone(drawState(part.index)?.errorCode ?? null) === 'muted'
+												? $style.drawIconMuted
+												: $style.drawIconError,
+									]"
+								>
+									<i :class="drawErrorIcon(drawState(part.index)?.errorCode ?? null)"></i>
+								</div>
+								<div :class="$style.drawFailedCopy">
+									<div :class="$style.drawFailedTitle">{{ drawErrorMeta(drawState(part.index)?.errorCode ?? null).title }}</div>
+									<div :class="$style.drawFailedDesc">{{ drawErrorMeta(drawState(part.index)?.errorCode ?? null).desc }}</div>
+								</div>
+								<div v-if="!review && !isSearchResult" :class="$style.drawErrorActions">
+									<MkButton
+										v-if="drawErrorAction(drawState(part.index)?.errorCode ?? null) === 'retry'"
+										rounded small primary
+										@click.stop="regenerateDraw(part.index)"
+									>
+										<i class="ti ti-refresh"></i> 重试
+									</MkButton>
+									<MkButton
+										v-if="drawErrorAction(drawState(part.index)?.errorCode ?? null) === 'retry'"
+										rounded small
+										@click.stop="openEditPromptAndRegenerate(part.index, part.tag, part.size)"
+									>
+										<i class="ti ti-pencil"></i> 改词
+									</MkButton>
+									<MkButton
+										v-else-if="drawErrorAction(drawState(part.index)?.errorCode ?? null) === 'editPrompt'"
+										rounded small primary
+										@click.stop="openEditPromptAndRegenerate(part.index, part.tag, part.size)"
+									>
+										<i class="ti ti-pencil"></i> 修改提示词重绘
+									</MkButton>
+									<MkButton
+										v-else-if="drawErrorAction(drawState(part.index)?.errorCode ?? null) === 'switchModel'"
+										rounded small primary
+										@click.stop="emit('openImageSettings')"
+									>
+										<i class="ti ti-adjustments"></i> 切换生图设置
+									</MkButton>
+									<MkA
+										v-else-if="drawErrorAction(drawState(part.index)?.errorCode ?? null) === 'cleanupDrive'"
+										to="/my/drive"
+										:class="$style.drawActionLink"
+										@click.stop
+									>
+										<i class="ti ti-folder"></i> 前往清理网盘
+									</MkA>
+								</div>
+								<details v-if="drawErrorDiagnosticInfo(part.index)" :class="$style.drawDiagDetails" @click.stop>
+									<summary :class="$style.drawDiagSummary">
+										<span>技术详情</span>
+										<i class="ti ti-chevron-down"></i>
+									</summary>
+									<div :class="$style.drawDiagPanel">
+										<code :class="$style.drawDiagCode">{{ drawErrorDiagnosticInfo(part.index)?.code }}</code>
+										<div v-if="drawErrorDiagnosticInfo(part.index)?.detail" :class="$style.drawDiagText">
+											{{ drawErrorDiagnosticInfo(part.index)?.detail }}
+										</div>
+									</div>
+								</details>
+							</div>
 							<div v-else :class="$style.drawPending">
 								<MkLoading v-if="!statusCheckFailed[part.index] && (!drawState(part.index) || drawState(part.index)?.status === 'generating' || drawState(part.index)?.status === 'pending')"/>
-								<i v-else-if="isDrawBlocked(part.index)" class="ti ti-ban"></i>
-								<i v-else class="ti ti-alert-circle"></i>
-								<span>{{ drawStatusText(part.index) }}</span>
-								<span v-if="drawErrorDiagnostic(part.index)" :class="$style.drawErrorDiagnostic">{{ drawErrorDiagnostic(part.index) }}</span>
+								<div
+									v-else-if="isDrawBlocked(part.index)"
+									:class="[$style.drawIconBadge, $style.drawIconError]"
+								>
+									<i class="ti ti-ban"></i>
+								</div>
+								<div v-else :class="[$style.drawIconBadge, $style.drawIconMuted]">
+									<i class="ti ti-alert-circle"></i>
+								</div>
+								<span :class="$style.drawPendingText">{{ drawStatusText(part.index) }}</span>
 							</div>
 						</div>
 					</template>
@@ -192,6 +335,14 @@ const props = defineProps<{
 	review?: boolean;
 	/** 审查模式下用户消息头像/名义展示的会话属主；非审查模式回落到当前登录用户 */
 	messageUser?: UserLite | null;
+	/** 来自主通道 agentImageGenerationUpdated 的最新状态推送信号 */
+	drawUpdateSignal?: {
+		messageId: string | null;
+		placeholderIndex: number;
+		generationId: string;
+		status: string;
+		seq: number;
+	} | null;
 }>();
 
 const emit = defineEmits<{
@@ -199,6 +350,7 @@ const emit = defineEmits<{
 	(e: 'deleted', messageId: string): void;
 	(e: 'editRequested', payload: { id: string; role: string; content: string }): void;
 	(e: 'rollbackRequested', payload: { id: string; content: string }): void;
+	(e: 'openImageSettings'): void;
 }>();
 
 const isUser = computed(() => props.message.role === 'user');
@@ -346,6 +498,113 @@ type RenderPart =
 const drawResults = reactive<Record<number, DrawResult | undefined>>({});
 /** 待手动生成的占位符索引（超出自动生图上限或自动生图关闭） */
 const manualPending = reactive<Record<number, boolean>>({});
+/** 生成中占位符的已用秒数（用于前端即时进度反馈） */
+const drawElapsedSeconds = reactive<Record<number, number>>({});
+/** 正在请求取消的占位符索引 */
+const drawCancelling = reactive<Record<number, boolean>>({});
+/** 占位符历史版本状态（按需加载） */
+type DrawHistoryState = { loading: boolean; items: DrawResult[]; cursor: number };
+const drawHistories = reactive<Record<number, DrawHistoryState | undefined>>({});
+const drawPollTimers = new Map<number, number>();
+const drawElapsedTimers = new Map<number, number>();
+const drawStartedAt = new Map<number, number>();
+const drawPollInFlight = new Set<number>();
+
+function drawHistoryState(index: number): DrawHistoryState {
+	return drawHistories[index] ?? { loading: false, items: [], cursor: 0 };
+}
+
+function stopDrawPolling(index?: number) {
+	if (index != null) {
+		const pollId = drawPollTimers.get(index);
+		if (pollId != null) {
+			window.clearTimeout(pollId);
+			drawPollTimers.delete(index);
+		}
+		const elapsedId = drawElapsedTimers.get(index);
+		if (elapsedId != null) {
+			window.clearInterval(elapsedId);
+			drawElapsedTimers.delete(index);
+		}
+		drawStartedAt.delete(index);
+		drawPollInFlight.delete(index);
+		delete drawElapsedSeconds[index];
+		return;
+	}
+	for (const id of drawPollTimers.values()) window.clearTimeout(id);
+	drawPollTimers.clear();
+	for (const id of drawElapsedTimers.values()) window.clearInterval(id);
+	drawElapsedTimers.clear();
+	drawStartedAt.clear();
+	drawPollInFlight.clear();
+	for (const key of Object.keys(drawElapsedSeconds)) delete drawElapsedSeconds[Number(key)];
+}
+
+function ensureDrawTracking(index: number) {
+	const current = drawResults[index];
+	if (!current || (current.status !== 'generating' && current.status !== 'pending')) {
+		stopDrawPolling(index);
+		return;
+	}
+	if (!drawStartedAt.has(index)) {
+		drawStartedAt.set(index, Date.now());
+		drawElapsedSeconds[index] = 0;
+	}
+	if (!drawElapsedTimers.has(index)) {
+		const id = window.setInterval(() => {
+			const started = drawStartedAt.get(index);
+			if (started != null) drawElapsedSeconds[index] = Math.max(0, Math.floor((Date.now() - started) / 1000));
+		}, 1000);
+		drawElapsedTimers.set(index, id);
+	}
+	if (!drawPollTimers.has(index)) {
+		const token = drawCheckGeneration;
+		const timerId = window.setTimeout(() => {
+			drawPollTimers.delete(index);
+			if (token !== drawCheckGeneration) return;
+			void pollDrawStatus(index);
+		}, 2000);
+		drawPollTimers.set(index, timerId);
+	}
+}
+
+async function pollDrawStatus(index: number) {
+	if (drawPollInFlight.has(index)) return;
+	const token = drawCheckGeneration;
+	drawPollInFlight.add(index);
+	try {
+		const endpoint = 'agents/images/placeholder-status';
+		const data = {
+			sessionId: props.sessionId,
+			messageId: props.message.id,
+			placeholderIndex: index,
+		};
+		const call = props.review
+			? resolveAgentSessionReviewCall(endpoint, data, props.sessionId)
+			: { endpoint, data };
+		if (call == null) return;
+		const res = await misskeyApi(
+			call.endpoint as Parameters<typeof misskeyApi>[0],
+			call.data as any,
+		) as DrawResult | null;
+		if (token !== drawCheckGeneration) return;
+		if (!res) {
+			stopDrawPolling(index);
+			return;
+		}
+		drawResults[index] = res;
+		if (res.status === 'generating' || res.status === 'pending') {
+			ensureDrawTracking(index);
+		} else {
+			stopDrawPolling(index);
+			if (drawHistories[index]?.items.length) void loadDrawHistory(index, false);
+		}
+	} catch {
+		if (token === drawCheckGeneration) ensureDrawTracking(index);
+	} finally {
+		drawPollInFlight.delete(index);
+	}
+}
 
 const displaySegmentContents = computed(() => {
 	const content = displayContent.value;
@@ -439,63 +698,159 @@ function drawFileList(index: number): DriveFile[] {
 	return file ? [file] : [];
 }
 
-/** 已知错误码的中文文案；未知码返回 null。 */
-function knownDrawErrorText(code: string | null): string | null {
+function isDrawImageShown(index: number): boolean {
+	const s = drawState(index);
+	return s?.status === 'succeeded' && Boolean(s.url) && !isDrawBlocked(index);
+}
+
+type DrawErrorTone = 'error' | 'warn' | 'muted';
+
+function drawErrorTone(code: string | null): DrawErrorTone {
 	switch (code) {
+		case 'AGENT_IMAGE_TIMEOUT':
+		case 'AGENT_IMAGE_RATE_LIMITED':
+		case 'AGENT_IMAGE_CONTENT_BLOCKED':
+		case 'AGENT_IMAGE_PROMPT_AUDIT_BLOCKED':
+		case 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE':
+		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
+		case 'AGENT_IMAGE_GENERATION_INTERRUPTED':
+			return 'warn';
+		case 'AGENT_IMAGE_CANCELLED':
 		case 'AGENT_IMAGE_MODEL_UNAVAILABLE':
 		case 'NO_SUCH_AGENT_IMAGE_MODEL':
-			return '生图模型已下架，请前往「生图」标签重新选择';
 		case 'AGENT_IMAGE_DISABLED':
-			return '生图功能未开启';
 		case 'AGENT_IMAGE_NOT_CONFIGURED':
-			return '生图功能尚未配置';
-		case 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE':
-			return '网盘空间不足，无法保存生成图片';
-		case 'AGENT_IMAGE_MAX_FILE_SIZE_EXCEEDED':
-			return '图片超过账号允许的最大文件大小';
-		case 'AGENT_IMAGE_UNALLOWED_FILE_TYPE':
-			return '图片文件类型不允许上传';
-		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
-			return '智能体额度不足';
-		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
-			return '当前有多个请求正在处理，请稍后重新生成';
-		case 'AGENT_IMAGE_UPSTREAM_FAILED':
-		case 'AGENT_IMAGE_FAILED':
-			return '生图服务暂时不可用，请稍后重试';
-		case 'AGENT_IMAGE_GENERATION_INTERRUPTED':
-			return '生成已中断，可重新生成';
+			return 'muted';
 		default:
-			return null;
+			return 'error';
 	}
 }
 
-function drawErrorText(code: string | null): string {
-	return knownDrawErrorText(code) ?? '图片生成失败';
+function drawCardState(index: number): 'normal' | 'failed' | 'warn' | 'muted' {
+	if (statusCheckFailed[index]) return 'muted';
+	const s = drawState(index);
+	if (isDrawBlocked(index)) return 'failed';
+	if (s?.status !== 'failed') return 'normal';
+	const tone = drawErrorTone(s.errorCode);
+	return tone === 'warn' ? 'warn' : tone === 'muted' ? 'muted' : 'failed';
+}
+
+function drawErrorIcon(code: string | null): string {
+	switch (code) {
+		case 'AGENT_IMAGE_TIMEOUT': return 'ti ti-clock-exclamation';
+		case 'AGENT_IMAGE_RATE_LIMITED':
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS': return 'ti ti-hourglass-high';
+		case 'AGENT_IMAGE_CONTENT_BLOCKED':
+		case 'AGENT_IMAGE_PROMPT_AUDIT_BLOCKED': return 'ti ti-shield-off';
+		case 'AGENT_IMAGE_CANCELLED': return 'ti ti-player-stop';
+		case 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE': return 'ti ti-database-off';
+		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT': return 'ti ti-coin-off';
+		case 'AGENT_IMAGE_MODEL_UNAVAILABLE':
+		case 'NO_SUCH_AGENT_IMAGE_MODEL':
+		case 'AGENT_IMAGE_DISABLED':
+		case 'AGENT_IMAGE_NOT_CONFIGURED': return 'ti ti-photo-off';
+		case 'AGENT_IMAGE_GENERATION_INTERRUPTED': return 'ti ti-bolt-off';
+		default: return 'ti ti-photo-x';
+	}
+}
+
+function drawErrorMeta(code: string | null): { title: string; desc: string } {
+	switch (code) {
+		case 'AGENT_IMAGE_MODEL_UNAVAILABLE':
+		case 'NO_SUCH_AGENT_IMAGE_MODEL':
+			return { title: '模型已下架', desc: '当前会话所选生图模型不可用，请重新选择' };
+		case 'AGENT_IMAGE_DISABLED':
+			return { title: '生图未开启', desc: '请先开启或配置会话生图模型' };
+		case 'AGENT_IMAGE_NOT_CONFIGURED':
+			return { title: '生图未配置', desc: '服务尚未完成生图参数配置' };
+		case 'AGENT_IMAGE_TIMEOUT':
+			return { title: '生图请求超时', desc: '上游响应较慢，可重试或微调提示词' };
+		case 'AGENT_IMAGE_RATE_LIMITED':
+			return { title: '服务触发限流', desc: '当前请求过于频繁，请稍后重试' };
+		case 'AGENT_IMAGE_CONTENT_BLOCKED':
+		case 'AGENT_IMAGE_PROMPT_AUDIT_BLOCKED':
+			return { title: '内容被安全拦截', desc: '提示词或生成结果未通过安全校验' };
+		case 'AGENT_IMAGE_CANCELLED':
+			return { title: '已取消生成', desc: '可以随时重新生成或修改提示词' };
+		case 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE':
+			return { title: '网盘空间不足', desc: '清理旧文件后再重新生成即可保存' };
+		case 'AGENT_IMAGE_MAX_FILE_SIZE_EXCEEDED':
+			return { title: '图片体积过大', desc: '超出账号允许的单文件上限' };
+		case 'AGENT_IMAGE_UNALLOWED_FILE_TYPE':
+			return { title: '图片格式不支持', desc: '当前账号不允许保存该图片类型' };
+		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
+			return { title: '智能体额度不足', desc: '额度不足以支付本次生图消耗' };
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
+			return { title: '请求排队拥挤', desc: '已有多个请求正在处理，请稍后重试' };
+		case 'AGENT_IMAGE_GENERATION_INTERRUPTED':
+			return { title: '生成已中断', desc: '任务超时或服务重启，可点击重试' };
+		case 'AGENT_IMAGE_UPSTREAM_FAILED':
+		case 'AGENT_IMAGE_FAILED':
+			return { title: '生图服务暂不可用', desc: '上游返回异常，可稍后重试或改词' };
+		default:
+			return { title: '图片生成失败', desc: '请稍后重试或查看下方技术详情' };
+	}
+}
+
+function drawErrorDiagnosticInfo(index: number): { code: string; detail: string | null } | null {
+	const state = drawState(index);
+	if (state?.status !== 'failed') return null;
+	if (state.errorCode === 'AGENT_IMAGE_CANCELLED' && !state.errorMessage?.trim()) return null;
+	return {
+		code: state.errorCode?.trim() || 'AGENT_IMAGE_FAILED',
+		detail: state.errorMessage?.trim() || null,
+	};
+}
+
+function drawErrorAction(code: string | null): 'retry' | 'editPrompt' | 'switchModel' | 'cleanupDrive' | null {
+	switch (code) {
+		case 'AGENT_IMAGE_MODEL_UNAVAILABLE':
+		case 'NO_SUCH_AGENT_IMAGE_MODEL':
+		case 'AGENT_IMAGE_DISABLED':
+		case 'AGENT_IMAGE_INSUFFICIENT_CREDIT':
+			return 'switchModel';
+		case 'AGENT_IMAGE_CONTENT_BLOCKED':
+		case 'AGENT_IMAGE_PROMPT_AUDIT_BLOCKED':
+			return 'editPrompt';
+		case 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE':
+			return 'cleanupDrive';
+		case 'AGENT_IMAGE_TIMEOUT':
+		case 'AGENT_IMAGE_RATE_LIMITED':
+		case 'AGENT_IMAGE_CANCELLED':
+		case 'AGENT_IMAGE_UPSTREAM_FAILED':
+		case 'AGENT_IMAGE_FAILED':
+		case 'AGENT_IMAGE_GENERATION_INTERRUPTED':
+		case 'AGENT_TOO_MANY_INFLIGHT_CALLS':
+			return 'retry';
+		default:
+			return 'retry';
+	}
 }
 
 function drawStatusText(index: number): string {
 	if (statusCheckFailed[index]) return '图片状态读取失败';
 	const s = drawState(index);
-	if (!s || s.status === 'pending' || s.status === 'generating') return '图片生成中...';
+	if (!s || s.status === 'pending' || s.status === 'generating') {
+		const elapsed = drawElapsedSeconds[index];
+		return elapsed != null && elapsed > 0 ? `图片生成中... ${elapsed}s` : '图片生成中...';
+	}
 	if (isDrawBlocked(index)) return '图片已被审核封禁';
 	if (s.status === 'auto_cleaned') return '图片已自动清理';
 	if (s.status === 'deleted') return '图片已删除';
-	if (s.status === 'failed') return `生成失败：${drawErrorText(s.errorCode)}`;
+	if (s.status === 'failed') return drawErrorMeta(s.errorCode).title;
 	return '图片生成中...';
 }
 
-function drawErrorDiagnostic(index: number): string | null {
-	const state = drawState(index);
-	if (state?.status !== 'failed') return null;
-	const code = state.errorCode?.trim() || 'AGENT_IMAGE_FAILED';
-	const diagnostic = state.errorMessage?.trim();
-	return diagnostic ? `错误码：${code}\n详细原因：${diagnostic}` : `错误码：${code}`;
-}
-
-async function generateDraw(index: number, regenerate = false) {
+async function generateDraw(
+	index: number,
+	regenerate = false,
+	overrides?: { tagOverride?: string; sizeOverride?: 'portrait' | 'landscape' | 'square' },
+) {
 	if (props.review || props.isSearchResult) return;
 	const current = drawResults[index];
 	if (!regenerate && !shouldRefreshDrawState(current)) return;
+	stopDrawPolling(index);
 	drawResults[index] = {
 		id: current?.id ?? `${props.message.id}:${index}`,
 		messageId: props.message.id,
@@ -506,24 +861,40 @@ async function generateDraw(index: number, regenerate = false) {
 		file: current?.file ?? null,
 		errorCode: null,
 		errorMessage: null,
-		tag: current?.tag ?? '',
-		size: current?.size ?? 'portrait',
+		tag: overrides?.tagOverride ?? current?.tag ?? '',
+		size: overrides?.sizeOverride ?? current?.size ?? 'portrait',
 		isBlocked: false,
 	};
+	ensureDrawTracking(index);
 	try {
 		const regenerationOfId = regenerate && current?.id && !current.id.includes(':') ? current.id : null;
+		const payload: Record<string, unknown> = {
+			sessionId: props.sessionId,
+			messageId: props.message.id,
+			placeholderIndex: index,
+			regenerate,
+			regenerationOfId,
+			async: true,
+		};
+		if (regenerate && overrides?.tagOverride != null && overrides.tagOverride.trim() !== '') {
+			payload.tagOverride = overrides.tagOverride.trim();
+		}
+		if (regenerate && overrides?.sizeOverride != null) {
+			payload.sizeOverride = overrides.sizeOverride;
+		}
 		const res = await misskeyApi(
 			'agents/images/generate-placeholder' as Parameters<typeof misskeyApi>[0],
-			{
-				sessionId: props.sessionId,
-				messageId: props.message.id,
-				placeholderIndex: index,
-				regenerate,
-				regenerationOfId,
-			} as any,
+			payload as any,
 		) as DrawResult;
 		drawResults[index] = res;
+		if (res.status === 'generating' || res.status === 'pending') {
+			ensureDrawTracking(index);
+		} else {
+			stopDrawPolling(index);
+			if (regenerate && drawHistories[index]?.items.length) void loadDrawHistory(index, false);
+		}
 	} catch (e) {
+		stopDrawPolling(index);
 		const errCode = e != null && typeof e === 'object' && 'code' in e ? String((e as { code?: unknown }).code ?? '') : '';
 		// 兜底：生图不可用（模型为「无」或未配置）时不落失败态，回到「尚未生成」待手动（与关闭自动生图一致）
 		if (!regenerate && (errCode === 'AGENT_IMAGE_DISABLED' || errCode === 'AGENT_IMAGE_NOT_CONFIGURED')) {
@@ -542,6 +913,118 @@ async function generateDraw(index: number, regenerate = false) {
 				: null,
 		};
 	}
+}
+
+async function cancelDraw(index: number) {
+	if (props.review || props.isSearchResult) return;
+	const current = drawResults[index];
+	if (!current || (current.status !== 'generating' && current.status !== 'pending')) return;
+	drawCancelling[index] = true;
+	try {
+		const res = await misskeyApi(
+			'agents/images/cancel-placeholder' as Parameters<typeof misskeyApi>[0],
+			{
+				sessionId: props.sessionId,
+				messageId: props.message.id,
+				placeholderIndex: index,
+				generationId: current.id && !current.id.includes(':') ? current.id : null,
+			} as any,
+		) as DrawResult | null;
+		stopDrawPolling(index);
+		if (res) drawResults[index] = res;
+	} catch (e) {
+		os.alert({ type: 'error', text: formatApiError(e) });
+	} finally {
+		delete drawCancelling[index];
+	}
+}
+
+async function loadDrawHistory(index: number, notifyIfSingle: boolean) {
+	if (!drawHistories[index]) {
+		drawHistories[index] = { loading: false, items: [], cursor: 0 };
+	}
+	const state = drawHistories[index]!;
+	if (state.loading) return;
+	state.loading = true;
+	const token = drawCheckGeneration;
+	try {
+		const endpoint = 'agents/images/placeholder-history';
+		const data = {
+			sessionId: props.sessionId,
+			messageId: props.message.id,
+			placeholderIndex: index,
+			limit: 20,
+		};
+		const call = props.review
+			? resolveAgentSessionReviewCall(endpoint, data, props.sessionId)
+			: { endpoint, data };
+		if (call == null) return;
+		const res = await misskeyApi(
+			call.endpoint as Parameters<typeof misskeyApi>[0],
+			call.data as any,
+		) as { total: number; items: DrawResult[] };
+		if (token !== drawCheckGeneration) return;
+		const chronological = [...(res.items ?? [])].reverse();
+		state.items = chronological;
+		state.cursor = Math.max(0, chronological.length - 1);
+		if (chronological.length > 0) {
+			const selected = chronological[state.cursor];
+			if (selected && selected.status !== 'generating') {
+				drawResults[index] = selected;
+			}
+		}
+		if (notifyIfSingle && chronological.length <= 1) {
+			os.toast('暂无更多历史版本');
+		}
+	} catch (e) {
+		if (notifyIfSingle) os.alert({ type: 'error', text: formatApiError(e) });
+	} finally {
+		state.loading = false;
+	}
+}
+
+function stepDrawHistory(index: number, delta: number) {
+	const state = drawHistories[index];
+	if (!state || state.items.length === 0) return;
+	const next = Math.max(0, Math.min(state.items.length - 1, state.cursor + delta));
+	state.cursor = next;
+	const item = state.items[next];
+	if (item) drawResults[index] = item;
+}
+
+async function openEditPromptAndRegenerate(
+	index: number,
+	fallbackTag: string,
+	fallbackSize: 'portrait' | 'landscape' | 'square',
+) {
+	if (props.review || props.isSearchResult) return;
+	const current = drawResults[index];
+	const { canceled, result } = await os.form('编辑提示词并重绘', {
+		tag: {
+			type: 'string',
+			label: '提示词 (Tag)',
+			multiline: true,
+			default: current?.tag || fallbackTag,
+			required: true,
+		},
+		size: {
+			type: 'enum',
+			label: '尺寸',
+			enum: [
+				{ label: '竖图 (portrait)', value: 'portrait' },
+				{ label: '横图 (landscape)', value: 'landscape' },
+				{ label: '方图 (square)', value: 'square' },
+			],
+			default: current?.size || fallbackSize,
+		},
+	});
+	if (canceled) return;
+	const tagOverride = String(result.tag ?? '').trim();
+	if (tagOverride === '') return;
+	const sizeOverride = result.size === 'landscape' || result.size === 'square' || result.size === 'portrait'
+		? result.size
+		: fallbackSize;
+	void generateDraw(index, true, { tagOverride, sizeOverride });
 }
 
 function regenerateDraw(index: number) {
@@ -591,6 +1074,9 @@ async function checkExistingDrawResult(index: number) {
 		if (token !== drawCheckGeneration || drawResults[index] != null) return;
 		if (res) {
 			drawResults[index] = res;
+			if (res.status === 'generating' || res.status === 'pending') {
+				ensureDrawTracking(index);
+			}
 		} else {
 			manualPending[index] = true;
 		}
@@ -653,12 +1139,25 @@ function startDraws(allowUnpark = false) {
 }
 
 onMounted(() => startDraws());
+onUnmounted(() => {
+	drawCheckGeneration++;
+	stopDrawPolling();
+});
+watch(() => props.drawUpdateSignal?.seq, () => {
+	const signal = props.drawUpdateSignal;
+	if (!signal || signal.messageId !== props.message.id) return;
+	if (drawResults[signal.placeholderIndex] != null || statusChecking[signal.placeholderIndex]) {
+		void pollDrawStatus(signal.placeholderIndex);
+	}
+});
 watch(() => `${props.message.id}:${props.message.content}`, () => {
 	drawCheckGeneration++;
+	stopDrawPolling();
 	for (const key of Object.keys(statusChecking)) delete statusChecking[Number(key)];
 	for (const key of Object.keys(statusCheckFailed)) delete statusCheckFailed[Number(key)];
 	for (const key of Object.keys(drawResults)) delete drawResults[Number(key)];
 	for (const key of Object.keys(manualPending)) delete manualPending[Number(key)];
+	for (const key of Object.keys(drawHistories)) delete drawHistories[Number(key)];
 	startDraws();
 });
 watch(() => props.visibleSegmentCount, () => startDraws());
@@ -1132,8 +1631,32 @@ async function confirmDelete() {
 	margin: 0.5em 0;
 	width: min(100%, 300px);
 	overflow: hidden;
-	border-radius: 8px;
+	border-radius: 12px;
 	border: solid 1px var(--MI_THEME-divider);
+	background: color-mix(in srgb, var(--MI_THEME-panel) 94%, var(--MI_THEME-bg));
+	transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.drawCardFailed {
+	border-color: color-mix(in srgb, var(--MI_THEME-error) 28%, var(--MI_THEME-divider));
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--MI_THEME-error) 6%, var(--MI_THEME-panel)) 0%,
+		var(--MI_THEME-panel) 56%
+	);
+}
+
+.drawCardWarn {
+	border-color: color-mix(in srgb, var(--MI_THEME-warn) 32%, var(--MI_THEME-divider));
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--MI_THEME-warn) 6%, var(--MI_THEME-panel)) 0%,
+		var(--MI_THEME-panel) 56%
+	);
+}
+
+.drawCardMuted {
+	border-color: var(--MI_THEME-divider);
 	background: color-mix(in srgb, var(--MI_THEME-panel) 92%, var(--MI_THEME-bg));
 }
 
@@ -1174,48 +1697,267 @@ async function confirmDelete() {
 }
 
 .drawCardHead {
-	position: absolute;
-	top: 8px;
-	right: 8px;
-	left: 8px;
-	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	pointer-events: none;
+}
 
-	> span {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		min-height: 28px;
-		padding: 0 10px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--MI_THEME-panel) 88%, #000);
-		color: var(--MI_THEME-fg);
-		font-size: 0.82em;
-		font-weight: 700;
-		box-shadow: 0 6px 18px color-mix(in srgb, #000 20%, transparent);
+.drawCardHeadOverlay {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	left: 8px;
+	z-index: 1;
+}
+
+.drawCardHeadInline {
+	padding: 10px 10px 0;
+}
+
+.drawBadgeOverlay,
+.drawBadgeInline {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 26px;
+	padding: 0 9px;
+	border-radius: 999px;
+	font-size: 0.78em;
+	font-weight: 700;
+}
+
+.drawBadgeOverlay {
+	background: color-mix(in srgb, var(--MI_THEME-panel) 88%, #000);
+	color: var(--MI_THEME-fg);
+	box-shadow: 0 6px 18px color-mix(in srgb, #000 20%, transparent);
+}
+
+.drawBadgeInline {
+	background: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.drawCardActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	pointer-events: auto;
+}
+
+.drawHistoryNav {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 0 4px;
+	height: 28px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--MI_THEME-panel) 88%, #000);
+	color: var(--MI_THEME-fg);
+	box-shadow: 0 6px 18px color-mix(in srgb, #000 20%, transparent);
+}
+
+.drawMiniBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	color: inherit;
+
+	&:disabled {
+		opacity: 0.4;
+		cursor: default;
 	}
+}
+
+.drawHistoryLabel {
+	font-size: 0.76em;
+	font-variant-numeric: tabular-nums;
+	min-width: 2.2em;
+	text-align: center;
 }
 
 .drawRetry {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 30px;
-	height: 30px;
+	width: 28px;
+	height: 28px;
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--MI_THEME-panel) 88%, #000);
 	color: var(--MI_THEME-fg);
 	box-shadow: 0 6px 18px color-mix(in srgb, #000 20%, transparent);
 	pointer-events: auto;
+	transition: background-color 0.15s ease, color 0.15s ease;
 
 	&:disabled {
 		opacity: 0.5;
 		cursor: wait;
 	}
+}
+
+.drawChromeFlat {
+	background: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
+	color: var(--MI_THEME-fgTransparentWeak);
+	box-shadow: none;
+
+	&:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--MI_THEME-fg) 12%, transparent);
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.drawIconBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 999px;
+	font-size: 1.35em;
+	flex-shrink: 0;
+}
+
+.drawIconAccent {
+	background: color-mix(in srgb, var(--MI_THEME-accent) 14%, transparent);
+	color: var(--MI_THEME-accent);
+}
+
+.drawIconError {
+	background: color-mix(in srgb, var(--MI_THEME-error) 14%, transparent);
+	color: var(--MI_THEME-error);
+}
+
+.drawIconWarn {
+	background: color-mix(in srgb, var(--MI_THEME-warn) 16%, transparent);
+	color: var(--MI_THEME-warn);
+}
+
+.drawIconMuted {
+	background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.drawFailedBody {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 16px 18px 18px;
+	text-align: center;
+}
+
+.drawFailedCopy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	max-width: 100%;
+}
+
+.drawFailedTitle {
+	font-size: 0.94em;
+	font-weight: 700;
+	color: var(--MI_THEME-fg);
+	line-height: 1.35;
+}
+
+.drawFailedDesc {
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	line-height: 1.45;
+}
+
+.drawErrorActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 2px;
+}
+
+.drawActionLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 6px 14px;
+	border-radius: 999px;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	font-size: 0.85em;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.drawDiagDetails {
+	width: 100%;
+	margin-top: 2px;
+	border-top: solid 1px color-mix(in srgb, var(--MI_THEME-divider) 80%, transparent);
+	padding-top: 8px;
+	text-align: left;
+
+	&[open] > .drawDiagSummary i {
+		transform: rotate(180deg);
+	}
+}
+
+.drawDiagSummary {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	list-style: none;
+	cursor: pointer;
+	user-select: none;
+	font-size: 0.76em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	transition: color 0.15s ease;
+
+	&::-webkit-details-marker {
+		display: none;
+	}
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+	}
+
+	> i {
+		font-size: 1em;
+		transition: transform 0.18s ease;
+	}
+}
+
+.drawDiagPanel {
+	margin-top: 8px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
+	border: solid 1px color-mix(in srgb, var(--MI_THEME-divider) 70%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.drawDiagCode {
+	align-self: flex-start;
+	padding: 1px 6px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
+	color: var(--MI_THEME-fg);
+	font-size: 0.72em;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	word-break: break-all;
+}
+
+.drawDiagText {
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 0.74em;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	word-break: break-word;
 }
 
 .drawImageWrap {
@@ -1242,15 +1984,15 @@ async function confirmDelete() {
 	justify-content: center;
 	flex-direction: column;
 	gap: 10px;
-	min-height: 180px;
-	padding: 52px 18px 24px;
+	min-height: 148px;
+	padding: 16px 18px 22px;
 	color: var(--MI_THEME-fgTransparentWeak);
 	text-align: center;
+}
 
-	> i {
-		font-size: 1.7em;
-		color: var(--MI_THEME-accent);
-	}
+.drawPendingText {
+	font-size: 0.88em;
+	line-height: 1.4;
 }
 
 .drawManual {
@@ -1259,33 +2001,19 @@ async function confirmDelete() {
 	justify-content: center;
 	flex-direction: column;
 	gap: 10px;
-	min-height: 180px;
-	padding: 52px 18px 24px;
+	min-height: 148px;
+	padding: 16px 18px 22px;
 	color: var(--MI_THEME-fgTransparentWeak);
 	text-align: center;
 }
 
-.drawManualIcon {
-	font-size: 1.7em;
-	color: var(--MI_THEME-accent);
-}
-
 .drawManualText {
-	font-size: 0.9em;
+	font-size: 0.86em;
 	line-height: 1.45;
 }
 
 .drawManualBtn {
-	margin-top: 4px;
-}
-
-.drawErrorDiagnostic {
-	max-width: 100%;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.85em;
-	line-height: 1.45;
-	white-space: pre-wrap;
-	word-break: break-word;
+	margin-top: 2px;
 }
 
 .segmentEnterActive,

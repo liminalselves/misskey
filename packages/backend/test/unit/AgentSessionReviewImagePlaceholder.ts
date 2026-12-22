@@ -13,7 +13,9 @@ vi.doMock('../../src/core/MetaService.js', () => ({ MetaService: class {} }));
 vi.doMock('../../src/core/entities/UserEntityService.js', () => ({ UserEntityService: class {} }));
 
 const { default: ReviewImageStatus, meta } = await import('../../src/server/api/endpoints/admin/agents/governance/session-review/image-placeholder-status.js');
+const { default: ReviewImageHistory, meta: historyMeta } = await import('../../src/server/api/endpoints/admin/agents/governance/session-review/image-placeholder-history.js');
 const { default: UserImageStatus } = await import('../../src/server/api/endpoints/agents/images/placeholder-status.js');
+const { default: UserImageHistory } = await import('../../src/server/api/endpoints/agents/images/placeholder-history.js');
 const { default: ReviewSessionShow } = await import('../../src/server/api/endpoints/admin/agents/governance/session-review/session.js');
 const { default: ReviewCharacterShow } = await import('../../src/server/api/endpoints/admin/agents/governance/session-review/character.js');
 
@@ -50,6 +52,7 @@ function harness(row: MiAgentImageGeneration | null = generation()) {
 	};
 	const generations = {
 		findOne: vi.fn<() => Promise<unknown>>().mockResolvedValue(row),
+		findAndCount: vi.fn<() => Promise<[unknown[], number]>>().mockResolvedValue([row ? [row] : [], row ? 1 : 0]),
 	};
 	const files = {
 		findOneBy: vi.fn<() => Promise<unknown>>().mockResolvedValue(file),
@@ -57,8 +60,10 @@ function harness(row: MiAgentImageGeneration | null = generation()) {
 	const agentService = { assertAgentsEnabled: vi.fn() };
 	const fileService = { pack: vi.fn<() => Promise<unknown>>().mockResolvedValue(file) };
 	const review = new ReviewImageStatus(sessions as never, messages as never, generations as never, files as never, agentService as never, fileService as never);
+	const reviewHistory = new ReviewImageHistory(sessions as never, messages as never, generations as never, files as never, agentService as never, fileService as never);
 	const user = new UserImageStatus(sessions as never, messages as never, generations as never, files as never, agentService as never, fileService as never);
-	return { review, user, sessions, messages, generations, files, fileService };
+	const userHistory = new UserImageHistory(sessions as never, messages as never, generations as never, files as never, agentService as never, fileService as never);
+	return { review, reviewHistory, user, userHistory, sessions, messages, generations, files, fileService };
 }
 
 describe('Agent session review image status', () => {
@@ -134,6 +139,17 @@ describe('Agent session review image status', () => {
 		const h = harness(generation({ status: 'generating', fileId: null, url: null }));
 		await expect(h.review.exec(params, moderator as never, null)).resolves.toMatchObject({ status: 'generating', file: null, url: null });
 		expect(h.fileService.pack).not.toHaveBeenCalled();
+	});
+
+	test('returns identical placeholder history for reviewer and owner and enforces moderator access', async () => {
+		expect(historyMeta).toMatchObject({ requireCredential: true, requireModerator: true, secure: true, kind: 'read:admin' });
+		const h = harness(generation());
+		const reviewed = await h.reviewHistory.exec({ ...params, limit: 20 }, moderator as never, null);
+		const owned = await h.userHistory.exec({ ...params, limit: 20 }, owner as never, null);
+		expect(reviewed).toEqual(owned);
+		expect(reviewed.total).toBe(1);
+		expect(reviewed.items[0]).toMatchObject({ status: 'succeeded', file });
+		await expect(h.userHistory.exec({ ...params, limit: 20 }, moderator as never, null)).rejects.toMatchObject({ code: 'NO_SUCH_SESSION' });
 	});
 });
 

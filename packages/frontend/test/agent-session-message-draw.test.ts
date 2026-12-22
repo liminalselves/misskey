@@ -21,7 +21,7 @@ vi.mock('@/i18n.js', () => ({
 vi.mock('@/preferences.js', () => ({ prefer: { s: { animation: false, 'chat.showSenderName': false } } }));
 vi.mock('@/instance.js', () => ({ instance: { agentStickerEnabled: false } }));
 vi.mock('@/custom-emojis.js', () => ({ customEmojisMap: new Map() }));
-vi.mock('@/os.js', () => ({ alert: vi.fn(), toast: vi.fn(), popupMenu: vi.fn(), contextMenu: vi.fn() }));
+vi.mock('@/os.js', () => ({ alert: vi.fn(), toast: vi.fn(), popupMenu: vi.fn(), contextMenu: vi.fn(), form: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(), formatApiError: vi.fn() }));
 vi.mock('@/components/global/MkTime.vue', () => ({ default: { render: () => null } }));
 vi.mock('@/components/global/MkA.vue', () => ({ default: { render: () => null } }));
@@ -163,8 +163,81 @@ describe('Agent session image review', () => {
 		expect(api.mock.calls.map(([endpoint]) => endpoint)).toEqual(['agents/images/generate-placeholder']);
 	});
 
-	test('maps only status reads, never generation writes', () => {
+	test('maps only status/history reads, never generation writes or cancel', () => {
 		expect(resolveAgentSessionReviewCall('agents/images/placeholder-status', { sessionId: 'session1' }, 'session1')?.endpoint).toBe(statusEndpoint);
+		expect(resolveAgentSessionReviewCall('agents/images/placeholder-history', { sessionId: 'session1' }, 'session1')?.endpoint).toBe('admin/agents/governance/session-review/image-placeholder-history');
 		expect(resolveAgentSessionReviewCall('agents/images/generate-placeholder', { sessionId: 'session1' }, 'session1')).toBeNull();
+		expect(resolveAgentSessionReviewCall('agents/images/cancel-placeholder', { sessionId: 'session1' }, 'session1')).toBeNull();
+	});
+
+	test('polls async generation until completed and supports cancellation', async () => {
+		vi.useFakeTimers();
+		try {
+			api.mockResolvedValueOnce({ ...drawResult, id: 'gen-async', status: 'generating', fileId: null, url: null, file: null } as never)
+				.mockResolvedValueOnce({ ...drawResult, id: 'gen-async', status: 'succeeded' } as never);
+			const { host } = await mountMessage({ review: false, liveArrived: true });
+			expect(api).toHaveBeenCalledWith('agents/images/generate-placeholder', expect.objectContaining({ async: true }));
+			expect(host.querySelector('button[title="取消生成"]')).not.toBeNull();
+
+			await vi.advanceTimersByTimeAsync(2000);
+			await settle();
+			expect(api).toHaveBeenCalledWith('agents/images/placeholder-status', { sessionId: 'session1', messageId: 'message1', placeholderIndex: 0 });
+			expect(host.querySelector('img[data-file-id="file1"]')).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('calls cancel-placeholder when user clicks cancel while generating', async () => {
+		api.mockResolvedValueOnce({ ...drawResult, id: 'gen-cancel', status: 'generating', fileId: null, url: null, file: null } as never)
+			.mockResolvedValueOnce({ ...drawResult, id: 'gen-cancel', status: 'failed', errorCode: 'AGENT_IMAGE_CANCELLED', fileId: null, url: null, file: null } as never);
+		const { host } = await mountMessage({ review: false, liveArrived: true });
+		const cancelBtn = host.querySelector('button[title="取消生成"]') as HTMLButtonElement | null;
+		expect(cancelBtn).not.toBeNull();
+		cancelBtn!.click();
+		await settle();
+		expect(api).toHaveBeenCalledWith('agents/images/cancel-placeholder', {
+			sessionId: 'session1',
+			messageId: 'message1',
+			placeholderIndex: 0,
+			generationId: 'gen-cancel',
+		});
+		expect(host.textContent).toContain('已取消生成');
+	});
+
+	test('loads placeholder history and lets user switch between versions', async () => {
+		const older = { ...drawResult, id: 'image0', fileId: 'file0', url: 'https://example.com/old.png', file: { id: 'file0', url: 'https://example.com/old.png' } };
+		api.mockResolvedValueOnce(drawResult as never)
+			.mockResolvedValueOnce({ total: 2, items: [drawResult, older] } as never);
+		const { host } = await mountMessage({ review: false });
+		const historyBtn = host.querySelector('button[title="历史版本"]') as HTMLButtonElement | null;
+		expect(historyBtn).not.toBeNull();
+		historyBtn!.click();
+		await settle();
+		expect(api).toHaveBeenCalledWith('agents/images/placeholder-history', { sessionId: 'session1', messageId: 'message1', placeholderIndex: 0, limit: 20 });
+		expect(host.textContent).toContain('2/2');
+		const prevBtn = host.querySelector('button[title="上一版本"]') as HTMLButtonElement | null;
+		expect(prevBtn).not.toBeNull();
+		prevBtn!.click();
+		await settle();
+		expect(host.textContent).toContain('1/2');
+		expect(host.querySelector('img[data-file-id="file0"]')).not.toBeNull();
+	});
+
+	test('shows contextual error actions based on error code', async () => {
+		api.mockResolvedValueOnce({
+			...drawResult,
+			status: 'failed',
+			errorCode: 'AGENT_IMAGE_CONTENT_BLOCKED',
+			errorMessage: 'Blocked by safety filter',
+			file: null,
+			url: null,
+		} as never);
+		const { host } = await mountMessage({ review: false });
+		expect(host.textContent).toContain('内容被安全拦截');
+		expect(host.textContent).toContain('修改提示词重绘');
+		expect(host.textContent).toContain('技术详情');
+		expect(host.querySelector('details')?.textContent).toContain('AGENT_IMAGE_CONTENT_BLOCKED');
+		expect(host.querySelector('button[title="重新生成"]')).toBeNull();
 	});
 });

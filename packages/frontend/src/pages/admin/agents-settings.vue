@@ -836,6 +836,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkInput v-if="hasAuroraImageModel" v-model="form.state.agentImageTokenMinPoints" type="text"><template #label>最低可用点数</template></MkInput>
 						<MkInput v-if="hasAuroraImageModel" v-model="form.state.agentImageTokenBalanceTtlSeconds" type="text"><template #label>余额缓存秒数</template></MkInput>
 					</FormSplit>
+					<FormSplit :minWidth="180" data-settings-anchor="image-timeouts">
+						<MkInput v-model="form.state.agentImageRequestTimeoutSeconds" type="text">
+							<template #label>生图总超时（秒）</template>
+							<template #caption>全局生效（10–600 秒，默认 180）。多 Key / 多 Token 重试共享同一总时间预算，避免单次生图长时间挂起。</template>
+						</MkInput>
+						<MkInput v-model="form.state.agentImageDownloadTimeoutSeconds" type="text">
+							<template #label>结果下载超时（秒）</template>
+							<template #caption>全局生效（5–300 秒，默认 60）。上游返回图片 URL 后独立计时，避免生成耗时较长时来不及下载。</template>
+						</MkInput>
+					</FormSplit>
 					<MkTextarea v-if="hasAuroraImageModel" v-model="form.state.agentImageDefaultNegativePrompt">
 						<template #label>默认负面提示词</template>
 						<template #caption>留空会使用内置默认负面词；后端始终会额外追加 NSFW、未成年、暴力等安全负面标签。</template>
@@ -1632,6 +1642,8 @@ const initialFormState = {
 	agentImageCostPerCall: typeof meta.agentImageCostPerCall === 'number' ? String(meta.agentImageCostPerCall) : '0',
 	agentImageTokenMinPoints: String(numFromMeta(meta.agentImageTokenMinPoints, 1)),
 	agentImageTokenBalanceTtlSeconds: String(numFromMeta(meta.agentImageTokenBalanceTtlSeconds, 300)),
+	agentImageRequestTimeoutSeconds: String(numFromMeta((meta as Record<string, unknown>).agentImageRequestTimeoutSeconds, 180)),
+	agentImageDownloadTimeoutSeconds: String(numFromMeta((meta as Record<string, unknown>).agentImageDownloadTimeoutSeconds, 60)),
 	agentImageSteps: String(numFromMeta(imageParams.steps, 28)),
 	agentImageScale: typeof imageParams.scale === 'number' ? String(imageParams.scale) : '5',
 	agentImageCfgRescale: typeof imageParams.cfgRescale === 'number' ? String(imageParams.cfgRescale) : '0',
@@ -1965,6 +1977,8 @@ function buildImagesPayload(state: FormState): Record<string, unknown> {
 		agentImageCostPerCall: numField('images', state.agentImageCostPerCall || '0', 0, 1_000_000, '默认每张扣费', 'image-params'),
 		agentImageTokenMinPoints: intField('images', state.agentImageTokenMinPoints, 0, 1_000_000_000, '最低可用点数', 'image-max-per-reply'),
 		agentImageTokenBalanceTtlSeconds: intField('images', state.agentImageTokenBalanceTtlSeconds, 0, 86_400 * 30, '余额缓存秒数', 'image-max-per-reply'),
+		agentImageRequestTimeoutSeconds: intField('images', state.agentImageRequestTimeoutSeconds, 10, 600, '生图总超时（秒）', 'image-timeouts'),
+		agentImageDownloadTimeoutSeconds: intField('images', state.agentImageDownloadTimeoutSeconds, 5, 300, '结果下载超时（秒）', 'image-timeouts'),
 	};
 }
 

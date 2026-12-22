@@ -9,6 +9,7 @@ import { GlobalModule } from '@/GlobalModule.js';
 import { QueueStatsService } from './QueueStatsService.js';
 import { ServerStatsService } from './ServerStatsService.js';
 import { AgentSessionCleanupService } from './AgentSessionCleanupService.js';
+import { AgentImageCleanupService } from './AgentImageCleanupService.js';
 
 @Module({
 	imports: [
@@ -19,11 +20,13 @@ import { AgentSessionCleanupService } from './AgentSessionCleanupService.js';
 		QueueStatsService,
 		ServerStatsService,
 		AgentSessionCleanupService,
+		AgentImageCleanupService,
 	],
 	exports: [
 		QueueStatsService,
 		ServerStatsService,
 		AgentSessionCleanupService,
+		AgentImageCleanupService,
 	],
 })
 export class DaemonModule {}

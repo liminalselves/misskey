@@ -152,9 +152,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:autoDrawCount="effectiveAutoDrawCount"
 							:drawModelReady="(session?.agentImageModelId ?? '') !== ''"
 							:liveArrived="liveArrivedMessageIds.has(item.data.id)"
+							:drawUpdateSignal="lastImageGenerationUpdate"
 							@deleted="onAgentMessageDeleted"
 							@editRequested="onEditRequested"
 							@rollbackRequested="onRollbackRequested"
+							@openImageSettings="tab = 'draw'"
 						/>
 						<div
 							v-else-if="item.type === 'contextWindow'"
@@ -3761,6 +3763,31 @@ async function onNewAgentMessage(payload: unknown): Promise<void> {
  * 本页自己发出的 send 由 onFormSubmit 处理，忽略其回声。
  */
 let pendingTimelineReload = false;
+let imageGenerationUpdateSeq = 0;
+const lastImageGenerationUpdate = ref<{
+	messageId: string | null;
+	placeholderIndex: number;
+	generationId: string;
+	status: string;
+	seq: number;
+} | null>(null);
+
+function onAgentImageGenerationUpdated(payload: {
+	sessionId: string;
+	messageId: string | null;
+	placeholderIndex: number;
+	generationId: string;
+	status: string;
+}): void {
+	if (payload.sessionId !== sessionId) return;
+	lastImageGenerationUpdate.value = {
+		messageId: payload.messageId,
+		placeholderIndex: payload.placeholderIndex,
+		generationId: payload.generationId,
+		status: payload.status,
+		seq: ++imageGenerationUpdateSeq,
+	};
+}
 
 function onAgentSessionMessagesChanged(payload: { sessionId: string; reason: 'created' | 'changed'; messageId: string | null; clientRequestId: string | null }): void {
 	if (payload.sessionId !== sessionId) return;
@@ -4211,6 +4238,7 @@ onMounted(async () => {
 		const connection = stream.useChannel('main');
 		connection.on('newAgentMessage', onNewAgentMessage);
 		connection.on('agentSessionMessagesChanged', onAgentSessionMessagesChanged);
+		connection.on('agentImageGenerationUpdated', onAgentImageGenerationUpdated);
 		proactiveNotificationConnection = connection;
 		agentModelsNotificationStream = stream;
 		// 断线期间错过的事件不会补发：重连后补拉一次

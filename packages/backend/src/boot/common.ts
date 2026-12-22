@@ -39,11 +39,13 @@ export async function server() {
 		const { QueueStatsService } = await import('../daemons/QueueStatsService.js');
 		const { ServerStatsService } = await import('../daemons/ServerStatsService.js');
 		const { AgentSessionCleanupService } = await import('../daemons/AgentSessionCleanupService.js');
+		const { AgentImageCleanupService } = await import('../daemons/AgentImageCleanupService.js');
 
 		app.get(ChartManagementService).start();
 		app.get(QueueStatsService).start();
 		app.get(ServerStatsService).start();
 		app.get(AgentSessionCleanupService).start();
+		app.get(AgentImageCleanupService).start();
 	}
 
 	if (process.env.NODE_ENV !== 'test') {

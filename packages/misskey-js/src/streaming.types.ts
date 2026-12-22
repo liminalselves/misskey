@@ -74,6 +74,13 @@ export type Channels = {
 			newAgentMessage: (payload: AgentMessageNotification) => void;
 			agentSessionMessagesChanged: (payload: AgentSessionMessagesChanged) => void;
 			agentRead: (payload: { hasUnreadAgentMessages: boolean }) => void;
+			agentImageGenerationUpdated: (payload: {
+				sessionId: string;
+				messageId: string | null;
+				placeholderIndex: number;
+				generationId: string;
+				status: string;
+			}) => void;
 			readAllAnnouncements: () => void;
 			myTokenRegenerated: () => void;
 			mySuspended: (payload: { reason: string | null; suspendedUntil: string | null }) => void;
