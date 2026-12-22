@@ -222,7 +222,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, watch, ref, markRaw } from 'vue';
+import { computed, defineAsyncComponent, nextTick, watch, ref, markRaw } from 'vue';
 import * as Misskey from 'misskey-js';
 import { url } from '@@/js/config.js';
 import type { ChartSrc } from '@/components/MkChart.vue';
@@ -241,7 +241,7 @@ import MkAgentSessionsForAdmin from '@/components/MkAgentSessionsForAdmin.vue';
 import AdminUserUsageReport from '@/components/agent-report/admin-user/AdminUserUsageReport.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
+import { misskeyApi, formatApiError } from '@/utility/misskey-api.js';
 import { acct } from '@@/js/user.js';
 import { definePage } from '@/page.js';
 import { i18n } from '@/i18n.js';
@@ -249,6 +249,8 @@ import { useMkSelect } from '@/composables/use-mkselect.js';
 import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
+import MkUserSuspendDialog from '@/components/MkUserSuspendDialog.vue';
+import type { UserSuspendResult } from '@/components/MkUserSuspendDialog.vue';
 import { Paginator } from '@/utility/paginator.js';
 
 const $i = ensureSignin();
@@ -320,7 +322,9 @@ function _fetch_() {
 	}));
 }
 
+let syncingModerationNote = false;
 watch(moderationNote, async () => {
+	if (syncingModerationNote) return;
 	await misskeyApi('admin/update-user-note', { userId: user.value.id, text: moderationNote.value });
 	await refreshUser();
 });
@@ -334,7 +338,9 @@ async function refreshUser() {
 	silenced.value = info.value.isSilenced;
 	suspended.value = info.value.isSuspended;
 	isSystem.value = user.value.host == null && user.value.username.includes('.');
+	syncingModerationNote = true;
 	moderationNote.value = info.value.moderationNote;
+	void nextTick(() => { syncingModerationNote = false; });
 }
 
 async function updateRemoteUser() {
@@ -389,51 +395,51 @@ async function toggleSuspend(v: boolean) {
 		return;
 	}
 
-	const { canceled, result: period } = await os.select({
-		title: `${i18n.ts.userSuspendPeriod}: ${i18n.ts.suspend}`,
-		items: [{
-			value: 'indefinitely', label: i18n.ts.indefinitely,
+	const result = await new Promise<UserSuspendResult | null>(resolve => {
+		const { dispose } = os.popup(MkUserSuspendDialog, {
+			userName: `@${acct(user.value)}`,
+			moderatorName: $i.username,
 		}, {
-			value: 'oneHour', label: i18n.ts.oneHour,
-		}, {
-			value: 'oneDay', label: i18n.ts.oneDay,
-		}, {
-			value: 'oneWeek', label: i18n.ts.oneWeek,
-		}, {
-			value: 'oneMonth', label: i18n.ts.oneMonth,
-		}],
-		default: 'indefinitely',
+			done: (res) => { resolve(res); },
+			cancel: () => { resolve(null); },
+			closed: () => { resolve(null); dispose(); },
+		});
 	});
-	if (canceled) {
+	if (!result) {
 		suspended.value = !v;
 		return;
 	}
 
-	const { canceled: reasonCanceled, result } = await os.form(SUSPENSION_REASON_LABEL, {
-		reason: { type: 'string', label: SUSPENSION_REASON_LABEL, required: true, multiline: true },
-	});
-	if (reasonCanceled) {
+	const expiresAt = result.suspendDurationHours > 0
+		? Date.now() + (result.suspendDurationHours * 60 * 60 * 1000)
+		: undefined;
+
+	try {
+		await misskeyApi('admin/suspend-user', {
+			userId: user.value.id,
+			expiresAt,
+			reason: result.reason,
+		});
+	} catch (err) {
 		suspended.value = !v;
+		os.alert({ type: 'error', text: formatApiError(err) });
 		return;
 	}
 
-	const confirm = await os.confirm({
-		type: 'warning',
-		text: i18n.ts.suspendConfirm,
-	});
-	if (confirm.canceled) {
-		suspended.value = !v;
-		return;
+	let noteAdded = false;
+	if (result.moderationNote) {
+		const existingNote = (info.value.moderationNote ?? '').trimEnd();
+		const newNote = existingNote ? `${existingNote}\n${result.moderationNote}` : result.moderationNote;
+		try {
+			await misskeyApi('admin/update-user-note', { userId: user.value.id, text: newNote });
+			noteAdded = true;
+		} catch (err) {
+			os.alert({ type: 'error', text: `用户已冻结，但写入管理笔记失败：${formatApiError(err)}` });
+		}
 	}
 
-	const expiresAt = period === 'indefinitely' ? null
-		: period === 'oneHour' ? Date.now() + (1000 * 60 * 60)
-		: period === 'oneDay' ? Date.now() + (1000 * 60 * 60 * 24)
-		: period === 'oneWeek' ? Date.now() + (1000 * 60 * 60 * 24 * 7)
-		: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
-		: null;
-
-	await misskeyApi('admin/suspend-user', { userId: user.value.id, expiresAt: expiresAt ?? undefined, reason: result.reason });
+	const durationText = result.suspendDurationHours === 0 ? '永久' : `${result.suspendDurationHours}小时`;
+	os.toast(noteAdded ? `用户已冻结（${durationText}），管理笔记已记录` : `用户已冻结（${durationText}）`);
 	await refreshUser();
 }
 
