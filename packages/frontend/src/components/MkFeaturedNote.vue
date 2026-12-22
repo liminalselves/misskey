@@ -7,7 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 <div :class="$style.wrapper">
 		<MkNote :note="note" :withHardMute="true"/>
 	<!-- 分数显示徽章 -->
-	<div v-if="featuredScore > 0" :class="$style.scoreBadge" :title="`热度分数: ${featuredScore.toFixed(1)}`">
+	<div
+		v-if="featuredScore > 0"
+		:class="$style.scoreBadge"
+		:title="`热度分数: ${featuredScore.toFixed(1)}`"
+		@click="openNote"
+	>
 		<i class="ti ti-flame"></i>
 		<span>{{ formatScore(featuredScore) }}</span>
 	</div>
@@ -17,12 +22,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
 import MkNote from '@/components/MkNote.vue';
+import { notePage } from '@@/js/note.js';
+import { useRouter } from '@/router.js';
+
+const router = useRouter();
 
 const props = defineProps<{
 	note: Misskey.entities.Note & { _featuredScore_?: number };
 }>();
 
 const featuredScore = props.note._featuredScore_ ?? 0;
+
+function openNote() {
+	const target = props.note.renote && !props.note.text && !props.note.cw ? props.note.renote : props.note;
+	router.pushByPath(notePage(target), 'forcePage');
+}
 
 function formatScore(score: number): string {
 	if (score >= 100) {
@@ -55,6 +69,7 @@ function formatScore(score: number): string {
 	border-radius: 12px;
 	box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
 	opacity: 0.9;
+	cursor: pointer;
 	transition: opacity 0.2s;
 
 	&:hover {
