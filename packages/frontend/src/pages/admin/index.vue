@@ -48,6 +48,7 @@ import { lookupUser, lookupUserByEmail, lookupFile } from '@/utility/admin-looku
 import { definePage, provideMetadataReceiver, provideReactiveMetadata } from '@/page.js';
 import { useRouter } from '@/router.js';
 import { genSearchIndexes } from '@/utility/inapp-search.js';
+import { onGovernanceEvent } from '@/utility/agent-governance-events.js';
 
 const searchIndex = await import('search-index:admin').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
 
@@ -78,31 +79,34 @@ const thereArePendingAgentReviews = ref(false);
 const thereAreUnresolvedAgentModelReports = ref(false);
 const thereArePendingAgentExternalAuditReviews = ref(false);
 const currentPage = computed(() => router.currentRef.value.child);
+let alertRefreshTimer: number | null = null;
+let alertRefreshRequest = 0;
 
 function refreshAdminPanelAlerts() {
+	const request = ++alertRefreshRequest;
 	misskeyApi('admin/abuse-user-reports', {
 		state: 'unresolved',
 		limit: 1,
 	}).then(reports => {
-		thereIsUnresolvedAbuseReport.value = reports.length > 0;
+		if (request === alertRefreshRequest) thereIsUnresolvedAbuseReport.value = reports.length > 0;
 	});
 
 	misskeyApi('admin/agents/review/pending-exists', {}).then(res => {
-		thereArePendingAgentReviews.value = res.pending;
+		if (request === alertRefreshRequest) thereArePendingAgentReviews.value = res.pending;
 	}).catch(() => {
-		thereArePendingAgentReviews.value = false;
+		if (request === alertRefreshRequest) thereArePendingAgentReviews.value = false;
 	});
 
 	(misskeyApi as unknown as (ep: string, data: Record<string, unknown>) => Promise<{ pending: boolean }>)('admin/agents/governance/model-reports/pending-exists', {}).then(res => {
-		thereAreUnresolvedAgentModelReports.value = res.pending;
+		if (request === alertRefreshRequest) thereAreUnresolvedAgentModelReports.value = res.pending;
 	}).catch(() => {
-		thereAreUnresolvedAgentModelReports.value = false;
+		if (request === alertRefreshRequest) thereAreUnresolvedAgentModelReports.value = false;
 	});
 
 	(misskeyApi as unknown as (ep: string, data: Record<string, unknown>) => Promise<{ pending: boolean }>)('admin/agents/governance/external-audit/review-pending-exists', {}).then(res => {
-		thereArePendingAgentExternalAuditReviews.value = res.pending;
+		if (request === alertRefreshRequest) thereArePendingAgentExternalAuditReviews.value = res.pending;
 	}).catch(() => {
-		thereArePendingAgentExternalAuditReviews.value = false;
+		if (request === alertRefreshRequest) thereArePendingAgentExternalAuditReviews.value = false;
 	});
 }
 
@@ -291,6 +295,9 @@ onMounted(() => {
 		router.replace('/admin/overview');
 	}
 	refreshAdminPanelAlerts();
+	alertRefreshTimer = window.setInterval(() => {
+		if (window.document.visibilityState === 'visible') refreshAdminPanelAlerts();
+	}, 15000);
 });
 
 onActivated(() => {
@@ -303,8 +310,14 @@ onActivated(() => {
 	refreshAdminPanelAlerts();
 });
 
+const stopGovernanceEvents = onGovernanceEvent(event => {
+	refreshAdminPanelAlerts();
+});
+
 onUnmounted(() => {
 	ro.disconnect();
+	stopGovernanceEvents();
+	if (alertRefreshTimer != null) window.clearInterval(alertRefreshTimer);
 });
 
 watch(router.currentRef, (to) => {

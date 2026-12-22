@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, normalizeClass, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
+import { nextTick, normalizeClass, onBeforeUnmount, onMounted, onUnmounted, provide, watch, ref, useTemplateRef, computed } from 'vue';
 import type { Keymap } from '@/utility/hotkey.js';
 import * as os from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -338,6 +338,7 @@ onMounted(() => {
 			}
 		} else {
 			releaseFocusTrap?.();
+			releaseFocusTrap = null;
 			focusParent(props.returnFocusTo ?? props.anchorElement, true, false);
 		}
 	}, { immediate: true });
@@ -345,6 +346,11 @@ onMounted(() => {
 	nextTick(() => {
 		if (content.value) alignObserver.observe(content.value);
 	});
+});
+
+onBeforeUnmount(() => {
+	releaseFocusTrap?.();
+	releaseFocusTrap = null;
 });
 
 onUnmounted(() => {

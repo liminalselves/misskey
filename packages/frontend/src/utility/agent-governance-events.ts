@@ -26,7 +26,8 @@ export type GovernanceEvent =
 	| { type: 'reviewResolved'; kind: 'character' | 'style'; id: string; reviewStatus: string }
 	| { type: 'reviewAiUpdated'; kind: 'character' | 'style'; id: string; reviewAiSuggestion: ReviewAiSuggestion | null }
 	| { type: 'characterBanChanged'; id: string; banned: boolean }
-	| { type: 'sessionBanChanged'; id: string; banned: boolean };
+	| { type: 'sessionBanChanged'; id: string; banned: boolean }
+	| { type: 'externalAuditReviewChanged' };
 
 const CHANNEL_NAME = 'misskey-agent-governance';
 
