@@ -592,7 +592,7 @@ function openModelSortMenu(ev: MouseEvent) {
 }
 
 const modelFiltersActive = computed(() =>
-	modelSearch.value.trim() !== '' || modelGroupFilter.value !== '__all__',
+	modelSearch.value.trim() !== '' || (activeModelKind.value === 'chat' && modelGroupFilter.value !== '__all__'),
 );
 
 function resetModelFilters() {
