@@ -6,6 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div ref="rootEl">
 	<MkLoading v-if="fetching"/>
+	<MkError v-else-if="error" @retry="renderChart"/>
+	<div v-else-if="empty" :class="$style.empty">
+		<i class="ti ti-chart-dots"></i>
+		<span>暂无留存统计数据（需累计多日活跃后自动生成）</span>
+	</div>
 	<div v-else>
 		<canvas ref="chartEl"></canvas>
 	</div>
@@ -26,7 +31,10 @@ initChart();
 const rootEl = useTemplateRef('rootEl');
 const chartEl = useTemplateRef('chartEl');
 let chartInstance: Chart | null = null;
+let disposed = false;
 const fetching = ref(true);
+const error = ref(false);
+const empty = ref(false);
 
 const { handler: externalTooltipHandler } = useChartTooltip({
 	position: 'middle',
@@ -36,14 +44,30 @@ async function renderChart() {
 	if (rootEl.value == null) return;
 	if (chartInstance) {
 		chartInstance.destroy();
+		chartInstance = null;
 	}
+
+	fetching.value = true;
+	error.value = false;
+	empty.value = false;
 
 	const wide = rootEl.value.offsetWidth > 600;
 	const narrow = rootEl.value.offsetWidth < 400;
 
 	const maxDays = wide ? 10 : narrow ? 5 : 7;
 
-	let raw = await misskeyApi('retention', { });
+	let raw;
+	try {
+		raw = await misskeyApi('retention', {});
+	} catch {
+		if (!disposed) {
+			error.value = true;
+			fetching.value = false;
+		}
+		return;
+	}
+
+	if (disposed) return;
 
 	raw = raw.slice(0, maxDays + 1);
 
@@ -71,9 +95,17 @@ async function renderChart() {
 		}
 	}
 
+	if (data.length === 0) {
+		empty.value = true;
+		fetching.value = false;
+		return;
+	}
+
 	fetching.value = false;
 
 	await nextTick();
+
+	if (disposed || chartEl.value == null) return;
 
 	const color = store.s.darkMode ? '#b4e900' : '#86b300';
 
@@ -87,8 +119,6 @@ async function renderChart() {
 	const max = (createdAt: string) => raw.find(x => x.createdAt === createdAt)!.users;
 
 	const marginEachCell = 12;
-
-	if (chartEl.value == null) return;
 
 	chartInstance = new Chart(chartEl.value, {
 		type: 'matrix',
@@ -142,7 +172,7 @@ async function renderChart() {
 						maxRotation: 0,
 						autoSkipPadding: 0,
 						autoSkip: false,
-						callback: (value, index, values) => value,
+						callback: (value) => value,
 					},
 					title: {
 						display: true,
@@ -192,7 +222,6 @@ async function renderChart() {
 							}
 						},
 					},
-					//mode: 'index',
 					animation: {
 						duration: 0,
 					},
@@ -204,10 +233,24 @@ async function renderChart() {
 }
 
 onMounted(() => {
-	renderChart();
+	void renderChart();
 });
 
 onUnmounted(() => {
+	disposed = true;
 	chartInstance?.destroy();
+	chartInstance = null;
 });
 </script>
+
+<style lang="scss" module>
+.empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 36px 12px;
+	font-size: 0.88em;
+	opacity: 0.65;
+}
+</style>

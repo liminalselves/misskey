@@ -57,36 +57,40 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>用户增长与活跃使用</span>
 		</div>
 
-		<div :class="$style.grid">
-			<MkFoldableSection>
-				<template #header>用户注册与增长趋势</template>
-				<XUserGrowth ref="userGrowthRef"/>
-			</MkFoldableSection>
+		<div :class="$style.columns">
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>用户注册与增长趋势</template>
+					<XUserGrowth ref="userGrowthRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewActiveUsers }}</template>
-				<XActiveUsers ref="activeUsersRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>站内发帖与媒体上传</template>
+					<XContentActivity ref="contentActivityRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>站内发帖与媒体上传</template>
-				<XContentActivity ref="contentActivityRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>新注册与最近活跃用户</template>
+					<XUsers ref="usersRef"/>
+				</MkFoldableSection>
+			</div>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewRetentionRate }}</template>
-				<XRetention/>
-			</MkFoldableSection>
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewActiveUsers }}</template>
+					<XActiveUsers ref="activeUsersRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>新注册与最近活跃用户</template>
-				<XUsers ref="usersRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewRetentionRate }}</template>
+					<XRetention/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewHeatmap }}</template>
-				<XHeatmap/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewHeatmap }}</template>
+					<XHeatmap/>
+				</MkFoldableSection>
+			</div>
 		</div>
 
 		<!-- 第二区：服务器、风控与管理动态 -->
@@ -95,26 +99,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>服务器、风控与管理动态</span>
 		</div>
 
-		<div :class="$style.grid">
-			<MkFoldableSection>
-				<template #header>服务器状态与环境信息</template>
-				<XServer ref="serverRef"/>
-			</MkFoldableSection>
+		<div :class="$style.columns">
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>服务器状态与环境信息</template>
+					<XServer ref="serverRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>最近管理日志</template>
-				<XModLog ref="modLogRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>外审模型健康监控（近 1 小时）</template>
+					<XExternalAudit ref="externalAuditRef"/>
+				</MkFoldableSection>
+			</div>
 
-			<MkFoldableSection>
-				<template #header>外审模型健康监控（近 1 小时）</template>
-				<XExternalAudit ref="externalAuditRef"/>
-			</MkFoldableSection>
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>最近管理日志</template>
+					<XModLog ref="modLogRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewModerators }}</template>
-				<XModerators ref="moderatorsRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewModerators }}</template>
+					<XModerators ref="moderatorsRef"/>
+				</MkFoldableSection>
+			</div>
 		</div>
 
 		<!-- 第三区：联邦与底层队列 -->
@@ -123,31 +131,35 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span>联邦通信与队列监控</span>
 		</div>
 
-		<div :class="$style.grid">
-			<MkFoldableSection :class="$style.fullWidth">
-				<template #header>{{ i18n.ts.adminOverviewApRequests }}</template>
-				<XApRequests ref="apRequestsRef"/>
-			</MkFoldableSection>
+		<MkFoldableSection>
+			<template #header>{{ i18n.ts.adminOverviewApRequests }}</template>
+			<XApRequests ref="apRequestsRef"/>
+		</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.federation }}</template>
-				<XFederation ref="federationRef"/>
-			</MkFoldableSection>
+		<div :class="$style.columns">
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.federation }}</template>
+					<XFederation ref="federationRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.instances }}</template>
-				<XInstances ref="instancesRef"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewDeliverQueue }}</template>
+					<XQueue ref="deliverQueueRef" domain="deliver"/>
+				</MkFoldableSection>
+			</div>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewDeliverQueue }}</template>
-				<XQueue ref="deliverQueueRef" domain="deliver"/>
-			</MkFoldableSection>
+			<div :class="$style.col">
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.instances }}</template>
+					<XInstances ref="instancesRef"/>
+				</MkFoldableSection>
 
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewInboxQueue }}</template>
-				<XQueue ref="inboxQueueRef" domain="inbox"/>
-			</MkFoldableSection>
+				<MkFoldableSection>
+					<template #header>{{ i18n.ts.adminOverviewInboxQueue }}</template>
+					<XQueue ref="inboxQueueRef" domain="inbox"/>
+				</MkFoldableSection>
+			</div>
 		</div>
 	</div>
 </div>
@@ -359,20 +371,27 @@ definePage(() => ({
 	color: var(--MI_THEME-accent);
 }
 
-.grid {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	grid-gap: 14px;
-	align-items: start;
+.columns {
+	display: flex;
+	gap: 14px;
+	align-items: flex-start;
 }
 
-.fullWidth {
-	grid-column: 1 / -1;
+.col {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 }
 
 @media (max-width: 860px) {
-	.grid {
-		grid-template-columns: minmax(0, 1fr);
+	.columns {
+		flex-direction: column;
+	}
+
+	.col {
+		width: 100%;
 	}
 }
 </style>

@@ -190,8 +190,16 @@ onMounted(() => {
 <style lang="scss" module>
 .root {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(185px, 100%), 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	grid-gap: 12px;
+
+	@media (max-width: 720px) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	@media (max-width: 460px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .item {
