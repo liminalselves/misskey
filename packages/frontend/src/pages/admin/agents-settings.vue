@@ -1114,6 +1114,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { getScrollContainer, getStickyBottom, getStickyTop } from '@@/js/scroll.js';
 import type * as Misskey from 'misskey-js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -3042,9 +3043,17 @@ const modelRowDrag = ref<ModelRowDrag | null>(null);
 
 let dragHoldTimer: number | null = null;
 let dragSnapTimer: number | null = null;
+let dragScrollContainer: HTMLElement | null = null;
+let dragStartScrollTop = 0;
+let dragLastClientY = 0;
+let dragAutoScrollRaf: number | null = null;
+let dragAutoScrollLastTs = 0;
+let dragTopInset = 0;
+let dragBottomInset = 0;
 
 function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { id: string }) {
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+	if (!ev.isPrimary) return;
 	ev.preventDefault();
 	const startX = ev.clientX;
 	const startY = ev.clientY;
@@ -3073,37 +3082,90 @@ function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
 	return Array.from(window.document.querySelectorAll<HTMLElement>('[data-model-row-id]')).filter(el => activeIds.has(el.dataset.modelRowId!));
 }
 
-function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
-	const rows = activeModelRows(kind);
-	const from = rows.findIndex(r => r.id === id);
-	// 行距 = 行高 + 间距，用相邻行 offsetTop 差量取（不受 transform 影响）；量不到时退化为自身高度
-	const els = activeModelRowEls(kind);
-	const selfIndex = els.findIndex(el => el.dataset.modelRowId === id);
-	const self = selfIndex >= 0 ? els[selfIndex] : null;
-	let rowH = 0;
-	if (self) {
-		if (selfIndex < els.length - 1) rowH = els[selfIndex + 1].offsetTop - self.offsetTop;
-		else if (selfIndex > 0) rowH = self.offsetTop - els[selfIndex - 1].offsetTop;
-		else rowH = self.offsetHeight;
+function resolveAutoScrollDelta(clientY: number, dtMs: number): number {
+	const container = dragScrollContainer;
+	if (!container) return 0;
+
+	const isRootScroller = container === window.document.scrollingElement || container === window.document.documentElement;
+	const rect = isRootScroller
+		? { top: 0, bottom: window.innerHeight }
+		: container.getBoundingClientRect();
+	const visibleTop = rect.top + dragTopInset;
+	const visibleBottom = rect.bottom - dragBottomInset;
+	const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+	if (visibleHeight <= 0) return 0;
+
+	const edgeZone = Math.min(80, Math.max(48, visibleHeight * 0.2));
+	let speed = 0;
+	if (clientY < visibleTop + edgeZone) {
+		const ratio = Math.min(1.5, Math.max(0, (visibleTop + edgeZone - clientY) / edgeZone));
+		speed = -(4 + ratio * ratio * 10);
+	} else if (clientY > visibleBottom - edgeZone) {
+		const ratio = Math.min(1.5, Math.max(0, (clientY - (visibleBottom - edgeZone)) / edgeZone));
+		speed = 4 + ratio * ratio * 10;
 	}
-	modelRowDrag.value = { kind, id, startY, dy: 0, overId: null, overPos: 'before', from, rowH, insertIndex: from, snapping: false };
-	window.addEventListener('pointermove', onModelRowDragMove, { passive: false });
-	window.addEventListener('pointerup', endModelRowDrag);
-	window.addEventListener('pointercancel', cancelModelRowDrag);
+	if (speed === 0) return 0;
+
+	const frameScale = Math.min(2.5, Math.max(0.5, dtMs / 16.67));
+	return speed * frameScale;
 }
 
-function onModelRowDragMove(ev: PointerEvent) {
+function stopModelRowAutoScroll() {
+	if (dragAutoScrollRaf != null) {
+		window.cancelAnimationFrame(dragAutoScrollRaf);
+		dragAutoScrollRaf = null;
+	}
+	dragAutoScrollLastTs = 0;
+}
+
+function stepModelRowAutoScroll(ts: number) {
+	dragAutoScrollRaf = null;
+	const drag = modelRowDrag.value;
+	const container = dragScrollContainer;
+	if (!drag || drag.snapping || !container) {
+		dragAutoScrollLastTs = 0;
+		return;
+	}
+
+	const dt = dragAutoScrollLastTs > 0 ? ts - dragAutoScrollLastTs : 16.67;
+	dragAutoScrollLastTs = ts;
+	const delta = resolveAutoScrollDelta(dragLastClientY, dt);
+	if (delta === 0) {
+		dragAutoScrollLastTs = 0;
+		return;
+	}
+
+	const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+	const prevTop = container.scrollTop;
+	const nextTop = Math.min(Math.max(prevTop + delta, 0), maxScroll);
+	if (nextTop !== prevTop) {
+		container.scrollTop = nextTop;
+		updateModelRowDrag(dragLastClientY);
+		dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
+	} else {
+		dragAutoScrollLastTs = 0;
+	}
+}
+
+function ensureModelRowAutoScroll() {
+	if (dragAutoScrollRaf != null) return;
+	if (resolveAutoScrollDelta(dragLastClientY, 16.67) === 0) return;
+	dragAutoScrollLastTs = 0;
+	dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
+}
+
+function updateModelRowDrag(clientY: number) {
 	const drag = modelRowDrag.value;
 	if (!drag || drag.snapping) return;
-	ev.preventDefault();
-	drag.dy = ev.clientY - drag.startY;
+	const scrollDelta = dragScrollContainer ? dragScrollContainer.scrollTop - dragStartScrollTop : 0;
+	drag.dy = (clientY - drag.startY) + scrollDelta;
 	// 用 offsetTop（布局坐标）而非 getBoundingClientRect：让位行的 transform 不能反馈影响命中计算，否则会抖动
 	const els = activeModelRowEls(drag.kind).filter(el => el.dataset.modelRowId !== drag.id);
 	const parent = els[0]?.offsetParent as HTMLElement | null;
 	let overId: string | null = null;
 	let overPos: 'before' | 'after' = 'before';
 	if (parent) {
-		const pointerY = ev.clientY - parent.getBoundingClientRect().top;
+		const pointerY = clientY - parent.getBoundingClientRect().top;
 		for (const el of els) {
 			const center = el.offsetTop + el.offsetHeight / 2;
 			if (pointerY < center) {
@@ -3124,6 +3186,50 @@ function onModelRowDragMove(ev: PointerEvent) {
 		const k = others.findIndex(r => r.id === overId);
 		drag.insertIndex = k < 0 ? drag.from : k + (overPos === 'after' ? 1 : 0);
 	}
+}
+
+function onModelRowDragTouchMove(ev: TouchEvent) {
+	const drag = modelRowDrag.value;
+	if (!drag || drag.snapping) return;
+	ev.preventDefault();
+}
+
+function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
+	const rows = activeModelRows(kind);
+	const from = rows.findIndex(r => r.id === id);
+	// 行距 = 行高 + 间距，用相邻行 offsetTop 差量取（不受 transform 影响）；量不到时退化为自身高度
+	const els = activeModelRowEls(kind);
+	const selfIndex = els.findIndex(el => el.dataset.modelRowId === id);
+	const self = selfIndex >= 0 ? els[selfIndex] : null;
+	let rowH = 0;
+	if (self) {
+		if (selfIndex < els.length - 1) rowH = els[selfIndex + 1].offsetTop - self.offsetTop;
+		else if (selfIndex > 0) rowH = self.offsetTop - els[selfIndex - 1].offsetTop;
+		else rowH = self.offsetHeight;
+	}
+	dragScrollContainer = self
+		? (getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null))
+		: (window.document.scrollingElement as HTMLElement | null);
+	dragStartScrollTop = dragScrollContainer?.scrollTop ?? 0;
+	dragLastClientY = startY;
+	dragTopInset = self ? getStickyTop(self, dragScrollContainer) : 0;
+	const stickyBottom = self ? getStickyBottom(self, dragScrollContainer) : 0;
+	dragBottomInset = Math.max(stickyBottom, window.innerWidth <= 600 ? 64 : 0);
+
+	modelRowDrag.value = { kind, id, startY, dy: 0, overId: null, overPos: 'before', from, rowH, insertIndex: from, snapping: false };
+	window.addEventListener('pointermove', onModelRowDragMove, { passive: false });
+	window.addEventListener('touchmove', onModelRowDragTouchMove, { passive: false });
+	window.addEventListener('pointerup', endModelRowDrag);
+	window.addEventListener('pointercancel', cancelModelRowDrag);
+}
+
+function onModelRowDragMove(ev: PointerEvent) {
+	const drag = modelRowDrag.value;
+	if (!drag || drag.snapping) return;
+	ev.preventDefault();
+	dragLastClientY = ev.clientY;
+	updateModelRowDrag(ev.clientY);
+	ensureModelRowAutoScroll();
 }
 
 function endModelRowDrag() {
@@ -3188,7 +3294,10 @@ function reorderModelRowById<T extends { id: string }>(rows: T[], fromId: string
 }
 
 function cleanupModelRowDragListeners() {
+	stopModelRowAutoScroll();
+	dragScrollContainer = null;
 	window.removeEventListener('pointermove', onModelRowDragMove);
+	window.removeEventListener('touchmove', onModelRowDragTouchMove);
 	window.removeEventListener('pointerup', endModelRowDrag);
 	window.removeEventListener('pointercancel', cancelModelRowDrag);
 }
