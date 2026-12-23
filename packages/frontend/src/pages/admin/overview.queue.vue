@@ -5,32 +5,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div :class="$style.root">
-	<div class="_table status">
-		<div class="_row">
-			<div class="_cell" style="text-align: center;"><div class="_label">{{ i18n.ts.adminOverviewProcess }}</div>{{ number(activeSincePrevTick) }}</div>
-			<div class="_cell" style="text-align: center;"><div class="_label">{{ i18n.ts.active }}</div>{{ number(active) }}</div>
-			<div class="_cell" style="text-align: center;"><div class="_label">{{ i18n.ts.adminOverviewWaiting }}</div>{{ number(waiting) }}</div>
-			<div class="_cell" style="text-align: center;"><div class="_label">{{ i18n.ts.delayed }}</div>{{ number(delayed) }}</div>
+	<div class="_panel" :class="$style.statusPanel">
+		<div :class="$style.metric">
+			<div :class="$style.metricLabel">{{ i18n.ts.adminOverviewProcess }}</div>
+			<div :class="$style.metricValue">{{ number(activeSincePrevTick) }}</div>
+		</div>
+		<div :class="$style.metric">
+			<div :class="$style.metricLabel">{{ i18n.ts.active }}</div>
+			<div :class="$style.metricValue">{{ number(active) }}</div>
+		</div>
+		<div :class="$style.metric">
+			<div :class="$style.metricLabel">{{ i18n.ts.adminOverviewWaiting }}</div>
+			<div :class="$style.metricValue">{{ number(waiting) }}</div>
+		</div>
+		<div :class="$style.metric">
+			<div :class="$style.metricLabel">{{ i18n.ts.delayed }}</div>
+			<div :class="[$style.metricValue, delayed > 0 ? $style.metricWarn : '']">{{ number(delayed) }}</div>
 		</div>
 	</div>
-	<div class="charts">
-		<div class="chart">
-			<div class="title">{{ i18n.ts.adminOverviewProcess }}</div>
+	<div :class="$style.charts">
+		<div class="_panel" :class="$style.chart">
+			<div :class="$style.chartTitle">{{ i18n.ts.adminOverviewProcess }}</div>
 			<XChart ref="chartProcess" type="process"/>
 		</div>
-		<div class="chart">
-			<div class="title">{{ i18n.ts.active }}</div>
+		<div class="_panel" :class="$style.chart">
+			<div :class="$style.chartTitle">{{ i18n.ts.active }}</div>
 			<XChart ref="chartActive" type="active"/>
 		</div>
-		<div class="chart">
-			<div class="title">{{ i18n.ts.delayed }}</div>
+		<div class="_panel" :class="$style.chart">
+			<div :class="$style.chartTitle">{{ i18n.ts.delayed }}</div>
 			<XChart ref="chartDelayed" type="delayed"/>
 		</div>
-		<div class="chart">
-			<div class="title">{{ i18n.ts.adminOverviewWaiting }}</div>
+		<div class="_panel" :class="$style.chart">
+			<div :class="$style.chartTitle">{{ i18n.ts.adminOverviewWaiting }}</div>
 			<XChart ref="chartWaiting" type="waiting"/>
 		</div>
 	</div>
+	<MkA to="/admin/federation-job-queue" :class="$style.moreLink" class="_link">
+		查看队列详情 <i class="ti ti-arrow-right"></i>
+	</MkA>
 </div>
 </template>
 
@@ -90,13 +103,19 @@ function onStatsLog(statsLog: Misskey.entities.QueueStatsLog) {
 	chartWaiting.value?.setData(dataWaiting);
 }
 
-onMounted(() => {
-	connection.on('stats', onStats);
-	connection.on('statsLog', onStatsLog);
+function refresh() {
 	connection.send('requestLog', {
 		id: genId(),
 		length: 100,
 	});
+}
+
+defineExpose({ refresh });
+
+onMounted(() => {
+	connection.on('stats', onStats);
+	connection.on('statsLog', onStatsLog);
+	refresh();
 });
 
 onUnmounted(() => {
@@ -108,27 +127,63 @@ onUnmounted(() => {
 
 <style lang="scss" module>
 .root {
-	&:global {
-		> .status {
-			padding: 0 0 16px 0;
-		}
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
 
-		> .charts {
-			display: grid;
-			grid-template-columns: 1fr 1fr;
-			gap: 12px;
+.statusPanel {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	padding: 10px 8px;
+}
 
-			> .chart {
-				min-width: 0;
-				padding: 16px;
-				background: var(--MI_THEME-panel);
-				border-radius: var(--MI-radius);
+.metric {
+	text-align: center;
+	min-width: 0;
+}
 
-				> .title {
-					font-size: 0.85em;
-				}
-			}
-		}
-	}
+.metricLabel {
+	font-size: 0.76em;
+	opacity: 0.65;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.metricValue {
+	font-size: 1.05em;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	margin-top: 2px;
+}
+
+.metricWarn {
+	color: var(--MI_THEME-warn);
+}
+
+.charts {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+}
+
+.chart {
+	min-width: 0;
+	padding: 12px;
+}
+
+.chartTitle {
+	font-size: 0.8em;
+	opacity: 0.78;
+	margin-bottom: 4px;
+}
+
+.moreLink {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	font-size: 0.84em;
 }
 </style>

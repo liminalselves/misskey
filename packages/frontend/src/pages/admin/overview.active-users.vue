@@ -4,10 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div>
-	<MkLoading v-if="fetching"/>
-	<MkError v-else-if="error" @retry="renderChart"/>
-	<div v-show="!fetching && !error" :class="$style.root" class="_panel">
+<div class="_panel" :class="$style.root">
+	<div :class="$style.toolbar">
+		<div :class="$style.legend">
+			<span :class="$style.legendItem">
+				<span :class="[$style.swatch, $style.swatchRead]"></span>
+				{{ i18n.ts.adminOverviewRead }}
+				<b v-if="latestRead != null">{{ number(latestRead) }}</b>
+			</span>
+			<span :class="$style.legendItem">
+				<span :class="[$style.swatch, $style.swatchWrite]"></span>
+				{{ i18n.ts.adminOverviewWrite }}
+				<b v-if="latestWrite != null">{{ number(latestWrite) }}</b>
+			</span>
+		</div>
+		<div :class="$style.ranges">
+			<button
+				v-for="opt in rangeOptions"
+				:key="opt"
+				type="button"
+				class="_button"
+				:class="[$style.rangeBtn, chartLimit === opt ? $style.rangeBtnActive : '']"
+				@click="setRange(opt)"
+			>
+				{{ opt }}天
+			</button>
+		</div>
+	</div>
+
+	<MkLoading v-if="fetching && !hasRendered"/>
+	<MkError v-else-if="error && !hasRendered" @retry="refresh"/>
+	<div v-show="hasRendered" :class="$style.chartWrap">
 		<canvas ref="chartEl"></canvas>
 	</div>
 </div>
@@ -23,55 +50,54 @@ import { useChartTooltip } from '@/composables/use-chart-tooltip.js';
 import { chartVLine } from '@/utility/chart-vline.js';
 import { initChart } from '@/utility/init-chart.js';
 import { i18n } from '@/i18n.js';
+import number from '@/filters/number.js';
 
 initChart();
 
+const rangeOptions = [7, 30, 90] as const;
+const chartLimit = ref<(typeof rangeOptions)[number]>(7);
 const chartEl = useTemplateRef('chartEl');
-const now = new Date();
+const fetching = ref(false);
+const hasRendered = ref(false);
+const error = ref(false);
+const latestRead = ref<number | null>(null);
+const latestWrite = ref<number | null>(null);
+
 let chartInstance: Chart | null = null;
 let disposed = false;
-const chartLimit = 7;
-const fetching = ref(true);
-const error = ref(false);
+let reqSeq = 0;
 
 const { handler: externalTooltipHandler } = useChartTooltip();
 
-async function renderChart() {
-	if (chartInstance) {
-		chartInstance.destroy();
-		chartInstance = null;
-	}
+function setRange(days: (typeof rangeOptions)[number]) {
+	if (chartLimit.value === days) return;
+	chartLimit.value = days;
+	void refresh();
+}
 
+async function refresh(): Promise<void> {
+	const seq = ++reqSeq;
 	fetching.value = true;
 	error.value = false;
 	try {
-		if (chartEl.value == null) return;
+		const raw = await misskeyApi('charts/active-users', { limit: chartLimit.value, span: 'day' });
+		if (disposed || seq !== reqSeq || chartEl.value == null) return;
 
-		const getDate = (ago: number) => {
-			const y = now.getFullYear();
-			const m = now.getMonth();
-			const d = now.getDate();
+		latestRead.value = raw.read[0] ?? 0;
+		latestWrite.value = raw.write[0] ?? 0;
 
-			return new Date(y, m, d - ago);
-		};
-
-		const format = (arr: number[]) => {
-			return arr.map((v, i) => ({
-				x: getDate(i).getTime(),
-				y: v,
-			}));
-		};
-
-		const raw = await misskeyApi('charts/active-users', { limit: chartLimit, span: 'day' });
-
-		if (disposed || chartEl.value == null) return;
+		const now = new Date();
+		const getDate = (ago: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago);
+		const format = (arr: number[]) => arr.map((v, i) => ({ x: getDate(i).getTime(), y: v }));
 
 		const vLineColor = store.s.darkMode ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)';
-
 		const colorRead = '#3498db';
 		const colorWrite = '#2ecc71';
 
-		const max = Math.max(...raw.read);
+		if (chartInstance) {
+			chartInstance.destroy();
+			chartInstance = null;
+		}
 
 		chartInstance = new Chart(chartEl.value, {
 			type: 'bar',
@@ -85,8 +111,8 @@ async function renderChart() {
 					borderJoinStyle: 'round',
 					borderRadius: 4,
 					backgroundColor: colorRead,
-					barPercentage: 0.7,
-					categoryPercentage: 0.5,
+					barPercentage: 0.75,
+					categoryPercentage: chartLimit.value > 30 ? 0.85 : 0.55,
 					fill: true,
 				}, {
 					parsing: false,
@@ -97,13 +123,13 @@ async function renderChart() {
 					borderJoinStyle: 'round',
 					borderRadius: 4,
 					backgroundColor: colorWrite,
-					barPercentage: 0.7,
-					categoryPercentage: 0.5,
+					barPercentage: 0.75,
+					categoryPercentage: chartLimit.value > 30 ? 0.85 : 0.55,
 					fill: true,
 				}],
 			},
 			options: {
-				aspectRatio: 2.5,
+				aspectRatio: 2.35,
 				layout: {
 					padding: {
 						left: 0,
@@ -117,9 +143,10 @@ async function renderChart() {
 						type: 'time',
 						offset: true,
 						time: {
-							unit: 'day',
+							unit: chartLimit.value > 45 ? 'week' : 'day',
 							displayFormats: {
 								day: 'M/d',
+								week: 'M/d',
 								month: 'Y/M',
 							},
 						},
@@ -129,7 +156,7 @@ async function renderChart() {
 						ticks: {
 							display: true,
 							maxRotation: 0,
-							autoSkipPadding: 8,
+							autoSkipPadding: 10,
 						},
 					},
 					y: {
@@ -140,7 +167,6 @@ async function renderChart() {
 						},
 						ticks: {
 							display: true,
-							//mirror: true,
 						},
 					},
 				},
@@ -160,32 +186,106 @@ async function renderChart() {
 						},
 						external: externalTooltipHandler,
 					},
-					...({ // TSを黙らすため
+					...({
 						gradient,
 					}),
 				},
 			},
 			plugins: [chartVLine(vLineColor)],
 		});
+
+		hasRendered.value = true;
 	} catch {
-		if (!disposed) error.value = true;
+		if (!disposed && seq === reqSeq) error.value = true;
 	} finally {
-		if (!disposed) fetching.value = false;
+		if (!disposed && seq === reqSeq) fetching.value = false;
 	}
 }
 
+defineExpose({ refresh });
+
 onMounted(() => {
-	renderChart();
+	void refresh();
 });
 
 onUnmounted(() => {
 	disposed = true;
 	chartInstance?.destroy();
+	chartInstance = null;
 });
 </script>
 
 <style lang="scss" module>
 .root {
-	padding: 20px;
+	padding: 16px;
+}
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	font-size: 0.82em;
+}
+
+.legendItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	opacity: 0.85;
+	font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+}
+
+.swatchRead {
+	background: #3498db;
+}
+
+.swatchWrite {
+	background: #2ecc71;
+}
+
+.ranges {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--MI_THEME-fg) 6%, transparent);
+}
+
+.rangeBtn {
+	padding: 4px 10px;
+	font-size: 0.78em;
+	border-radius: 6px;
+	opacity: 0.7;
+
+	&:hover {
+		opacity: 1;
+	}
+}
+
+.rangeBtnActive {
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	opacity: 1;
+}
+
+.chartWrap {
+	position: relative;
 }
 </style>
