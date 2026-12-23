@@ -11,11 +11,13 @@ import { MiChatRoom } from './ChatRoom.js';
 
 @Entity('chat_message')
 // 以下インデックスはマイグレーションで DEFINITION（部分条件・DESC）を持つため synchronize: false。
-// 実体は migration/1770400000001・1784200000000 に従う。
+// 実体は migration/1770400000001・1784200000000・1796600000000 に従う。
 @Index('IDX_chat_message_1on1_timeline', { synchronize: false })
 @Index('IDX_chat_message_1on1_from', { synchronize: false })
 @Index('IDX_chat_message_1on1_to', { synchronize: false })
 @Index('IDX_chat_message_room_timeline', { synchronize: false })
+@Index('IDX_chat_message_from_active_id', { synchronize: false })
+@Index('IDX_chat_message_to_active_id', { synchronize: false })
 export class MiChatMessage {
 	@PrimaryColumn(id())
 	public id: string;
