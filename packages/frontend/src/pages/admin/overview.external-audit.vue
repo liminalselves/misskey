@@ -142,10 +142,9 @@ onMounted(() => {
 	justify-content: space-between;
 	gap: 10px;
 	padding: 9px 0;
-	border-bottom: 0.5px solid var(--MI_THEME-divider);
 
-	&:last-of-type {
-		border-bottom: none;
+	& + .row {
+		border-top: 0.5px solid var(--MI_THEME-divider);
 	}
 }
 
