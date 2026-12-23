@@ -38,7 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkResult>
 		<div v-else-if="searchResults.length > 0" class="_gaps_s">
 			<div v-for="message in searchResults" :key="message.id" :class="$style.searchResultItem">
-				<XMessage :message="message" :isSearchResult="true" @navigate="navigateToMessage(message, $event)"/>
+				<XMessage :message="message" :isSearchResult="true" :highlightQuery="activeSearchQuery" @navigate="navigateToMessage(message, $event)"/>
 			</div>
 			<div v-if="hasMoreSearchResults" :class="$style.loadMore">
 				<MkButton small rounded :disabled="loadingMoreSearch" @click="loadMoreSearchResults">
@@ -88,7 +88,7 @@ const loadingMoreSearch = ref(false);
 const searchError = ref(false);
 const hasMoreSearchResults = ref(false);
 const searchResults = ref<Misskey.entities.ChatMessage[]>([]);
-let activeSearchQuery = '';
+const activeSearchQuery = ref('');
 let searchSeq = 0;
 
 const searchMessagesApi = misskeyApi as unknown as (
@@ -109,7 +109,7 @@ watch(searchQuery, value => {
 		searchError.value = false;
 		hasMoreSearchResults.value = false;
 		searchResults.value = [];
-		activeSearchQuery = '';
+		activeSearchQuery.value = '';
 	}
 });
 
@@ -210,7 +210,7 @@ async function search() {
 	if (!q) return;
 
 	const seq = ++searchSeq;
-	activeSearchQuery = q;
+	activeSearchQuery.value = q;
 	searched.value = true;
 	searching.value = true;
 	searchError.value = false;
@@ -237,7 +237,7 @@ async function search() {
 }
 
 async function loadMoreSearchResults() {
-	if (searching.value || loadingMoreSearch.value || !hasMoreSearchResults.value || !activeSearchQuery) return;
+	if (searching.value || loadingMoreSearch.value || !hasMoreSearchResults.value || !activeSearchQuery.value) return;
 	const untilId = searchResults.value.at(-1)?.id;
 	if (!untilId) return;
 
@@ -245,7 +245,7 @@ async function loadMoreSearchResults() {
 	loadingMoreSearch.value = true;
 	try {
 		const res = await searchMessagesApi('chat/messages/search', {
-			query: activeSearchQuery,
+			query: activeSearchQuery.value,
 			limit: SEARCH_PAGE_SIZE + 1,
 			untilId,
 		});
@@ -287,9 +287,15 @@ function navigateToMessage(message: Misskey.entities.ChatMessage, messageId: str
 }
 
 .searchResultItem {
-	padding: 12px;
+	padding: 12px 14px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 12px;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+		background-color: color-mix(in srgb, var(--MI_THEME-fg) 2%, transparent);
+	}
 }
 
 .loadMore {

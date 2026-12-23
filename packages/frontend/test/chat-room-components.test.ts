@@ -558,4 +558,30 @@ describe('Chat room components', () => {
 			query: { messageId: 'msg99' },
 		});
 	});
+
+	test('XMessage highlights highlightQuery directly inside the rendered message bubble', async () => {
+		const sender = { id: 'u2', username: 'alice', name: 'Alice', host: null } as unknown as Misskey.entities.UserLite;
+		const { container } = render(XMessage, {
+			props: {
+				message: {
+					id: 'msg100',
+					createdAt: '2026-11-21T00:00:00Z',
+					fromUserId: 'u2',
+					fromUser: sender,
+					toRoomId: 'room42',
+					text: '灯箱测试群消息 1',
+					reactions: [],
+				} as unknown as Misskey.entities.ChatMessage,
+				isSearchResult: true,
+				highlightQuery: '1',
+			},
+			global: globalStubs,
+		});
+
+		await vi.waitFor(() => {
+			const mark = container.querySelector('[class*="fukidashi"] mark[data-chat-search-mark]');
+			expect(mark).not.toBeNull();
+			expect(mark?.textContent).toBe('1');
+		});
+	});
 });

@@ -226,3 +226,71 @@ export async function scrollElementIntoChatView(
 	const ok = await waitForScrollIdle(container, isCancelled);
 	return ok ? 'scrolled' : 'cancelled';
 }
+
+const SEARCH_MARK_ATTR = 'data-chat-search-mark';
+const SKIP_HIGHLIGHT_TAGS = new Set(['MARK', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'BUTTON', 'SVG']);
+
+/** 移除元素内先前包裹的搜索高亮 <mark> 并合并相邻文本节点 */
+export function clearSearchHighlightsInElement(root: HTMLElement | null | undefined): void {
+	if (root == null) return;
+	const marks = root.querySelectorAll(`mark[${SEARCH_MARK_ATTR}]`);
+	if (marks.length === 0) return;
+	for (const mark of marks) {
+		const parent = mark.parentNode;
+		if (parent == null) continue;
+		parent.replaceChild(window.document.createTextNode(mark.textContent ?? ''), mark);
+	}
+	root.normalize();
+}
+
+/** 在已渲染的富文本容器内按不区分大小写的纯字符串高亮关键词（保留原有 MFM 结构与事件） */
+export function highlightSearchTextInElement(root: HTMLElement | null | undefined, query: string | null | undefined): void {
+	if (root == null) return;
+	clearSearchHighlightsInElement(root);
+
+	const q = query?.trim() ?? '';
+	if (q === '') return;
+	const lowerQ = q.toLowerCase();
+	if (lowerQ === '') return;
+
+	const walker = window.document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	const targets: Text[] = [];
+	let node: Node | null;
+	while ((node = walker.nextNode()) != null) {
+		const textNode = node as Text;
+		const parentEl = textNode.parentElement;
+		if (parentEl == null || SKIP_HIGHLIGHT_TAGS.has(parentEl.tagName) || parentEl.closest('svg') != null) {
+			continue;
+		}
+		const val = textNode.nodeValue;
+		if (val && val.toLowerCase().includes(lowerQ)) {
+			targets.push(textNode);
+		}
+	}
+
+	for (const textNode of targets) {
+		const value = textNode.nodeValue ?? '';
+		const lowerVal = value.toLowerCase();
+		if (lowerVal.length !== value.length) continue;
+
+		const frag = window.document.createDocumentFragment();
+		let cursor = 0;
+		while (cursor < value.length) {
+			const idx = lowerVal.indexOf(lowerQ, cursor);
+			if (idx < 0) {
+				frag.appendChild(window.document.createTextNode(value.slice(cursor)));
+				break;
+			}
+			if (idx > cursor) {
+				frag.appendChild(window.document.createTextNode(value.slice(cursor, idx)));
+			}
+			const mark = window.document.createElement('mark');
+			mark.setAttribute(SEARCH_MARK_ATTR, '1');
+			mark.textContent = value.slice(idx, idx + q.length);
+			frag.appendChild(mark);
+			cursor = idx + q.length;
+		}
+		textNode.parentNode?.replaceChild(frag, textNode);
+	}
+}
+

@@ -29,16 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 		<div v-if="searchResults.length > 0" class="_gaps_s">
 			<div v-for="message in searchResults" :key="message.id" :class="$style.searchResultItem">
-				<div v-if="message.text && activeQuery" :class="$style.matchExcerpt">
-					<template v-for="(part, idx) in splitHighlightParts(message.text, activeQuery)" :key="idx">
-						<mark v-if="part.match" :class="$style.highlight">{{ part.text }}</mark>
-						<span v-else>{{ part.text }}</span>
-					</template>
-				</div>
 				<XMessage
 					:message="message"
 					:roomOwnerId="resolvedRoomOwnerId"
 					:isSearchResult="true"
+					:highlightQuery="activeQuery"
 					@navigate="onNavigate"
 				/>
 			</div>
@@ -266,28 +261,15 @@ function onNavigate(messageId: string) {
 
 <style lang="scss" module>
 .searchResultItem {
-	padding: 12px;
+	padding: 12px 14px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: var(--MI-radius);
-}
+	transition: border-color 0.15s ease, background-color 0.15s ease;
 
-.matchExcerpt {
-	margin-bottom: 8px;
-	padding: 4px 8px;
-	border-radius: 6px;
-	font-size: 0.85em;
-	color: var(--MI_THEME-fgTransparentWeak);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 4%, transparent);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.highlight {
-	background: color-mix(in srgb, var(--MI_THEME-accent) 28%, transparent);
-	color: var(--MI_THEME-fg);
-	border-radius: 3px;
-	padding: 0 2px;
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+		background-color: color-mix(in srgb, var(--MI_THEME-fg) 2%, transparent);
+	}
 }
 
 .loadMore {

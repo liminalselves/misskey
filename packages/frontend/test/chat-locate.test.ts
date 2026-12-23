@@ -5,7 +5,9 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+	clearSearchHighlightsInElement,
 	computeChatLocateScrollTop,
+	highlightSearchTextInElement,
 	resolveChatStickyInsets,
 	scrollElementIntoChatView,
 } from '@/utility/chat-locate.js';
@@ -175,5 +177,31 @@ describe('chat-locate helpers', () => {
 		cancelled = true;
 		await vi.advanceTimersByTimeAsync(60);
 		await expect(promise).resolves.toBe('cancelled');
+	});
+
+	test('highlightSearchTextInElement wraps matches case-insensitively and clears cleanly', () => {
+		const root = document.createElement('div');
+		root.innerHTML = '<span>灯箱测试群消息 1 和 <strong>1</strong></span><svg><text>1</text></svg>';
+		document.body.appendChild(root);
+
+		highlightSearchTextInElement(root, '1');
+		const marks = root.querySelectorAll('mark[data-chat-search-mark]');
+		expect(marks).toHaveLength(2);
+		expect(Array.from(marks).map(m => m.textContent)).toEqual(['1', '1']);
+		expect(root.querySelector('svg mark')).toBeNull();
+
+		// Re-applying with a different query replaces old marks without nesting
+		highlightSearchTextInElement(root, '灯箱');
+		const marks2 = root.querySelectorAll('mark[data-chat-search-mark]');
+		expect(marks2).toHaveLength(1);
+		expect(marks2[0].textContent).toBe('灯箱');
+
+		// Special regex chars match literally
+		root.innerHTML = '<span>price is (10.5)+</span>';
+		highlightSearchTextInElement(root, '(10.5)+');
+		expect(root.querySelectorAll('mark[data-chat-search-mark]')).toHaveLength(1);
+
+		clearSearchHighlightsInElement(root);
+		expect(root.querySelectorAll('mark[data-chat-search-mark]')).toHaveLength(0);
 	});
 });
