@@ -36,6 +36,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<i class="ti ti-chevron-right" :class="$style.arrow"></i>
 		</MkA>
 	</div>
+	<div v-if="governanceSummary" :class="$style.statusStrip">
+		<span :class="$style.statusItem">
+			自动 AI 审核：<b :class="governanceSummary.autoAiReviewEnabled ? $style.statusOn : $style.statusOff">{{ governanceSummary.autoAiReviewEnabled ? '已开启' : '未开启' }}</b>
+		</span>
+		<span :class="$style.statusItem">
+			外审拦截累计：<b>{{ governanceSummary.blockedExternalAudits }}</b>
+		</span>
+		<span :class="$style.statusItem">
+			已封禁角色：<b>{{ governanceSummary.bannedCharacters }}</b>
+		</span>
+		<span :class="$style.statusItem">
+			已封禁会话：<b>{{ governanceSummary.bannedSessions }}</b>
+		</span>
+	</div>
 </div>
 </template>
 
@@ -62,6 +76,9 @@ type AgentGovernanceSummary = {
 	blockedImages: number;
 	unresolvedModelReports: number;
 	pendingReviewSessions: number;
+	autoAiReviewEnabled?: boolean;
+	hasExternalAuditModels?: boolean;
+	externalAuditModelCount?: number;
 };
 
 const loading = ref(false);
@@ -317,5 +334,31 @@ onMounted(() => {
 .arrow {
 	opacity: 0.45;
 	flex-shrink: 0;
+}
+
+.statusStrip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	margin-top: 8px;
+	padding: 0 4px;
+	font-size: 0.78em;
+	opacity: 0.72;
+	font-variant-numeric: tabular-nums;
+}
+
+.statusItem {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.statusOn {
+	color: var(--MI_THEME-success);
+}
+
+.statusOff {
+	opacity: 0.8;
 }
 </style>
