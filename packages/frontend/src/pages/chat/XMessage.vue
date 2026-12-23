@@ -574,7 +574,20 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 
 .root {
 	position: relative;
+	isolation: isolate;
 	display: flex;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -5px -8px;
+		border-radius: var(--MI-radius);
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
 
 	&.isMe {
 		flex-direction: row-reverse;
@@ -618,25 +631,46 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		}
 	}
 
-	&.highlighted {
-		animation: highlightBlink 1s ease-in-out 1;
-		border-radius: var(--MI-radius);
+	&.highlighted::after {
+		animation: highlightPulse 1.6s ease-out 1 forwards;
 	}
 }
 
-/* 高光闪烁动画：1秒一次循环，只执行1次 */
-@keyframes highlightBlink {
+/* 定位高亮：仅驱动 ::after 透明度，避免内边距/布局抖动与闪断 */
+@keyframes highlightPulse {
 	0% {
-		background-color: transparent;
+		opacity: 0;
 	}
-	5% {
-		background-color: var(--MI_THEME-accentedBg);
+	12% {
+		opacity: 1;
 	}
-	95% {
-		background-color: var(--MI_THEME-accentedBg);
+	32% {
+		opacity: 0.55;
+	}
+	52% {
+		opacity: 1;
 	}
 	100% {
-		background-color: transparent;
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.root.highlighted::after,
+	.recalledRoot.highlighted::after {
+		animation: highlightFade 1.6s ease-out 1 forwards;
+	}
+}
+
+@keyframes highlightFade {
+	0% {
+		opacity: 0;
+	}
+	15%, 75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
 	}
 }
 
@@ -731,13 +765,27 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .recalledRoot {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	justify-content: center;
 	padding: 4px 12px;
 	border-radius: var(--MI-radius);
 
-	&.highlighted {
-		animation: highlightBlink 1s ease-in-out 1;
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -4px -8px;
+		border-radius: var(--MI-radius);
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
+
+	&.highlighted::after {
+		animation: highlightPulse 1.6s ease-out 1 forwards;
 	}
 }
 

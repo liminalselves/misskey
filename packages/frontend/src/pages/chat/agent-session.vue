@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<!-- Aliya Web 推荐横幅：每个会话仅首次打开时显示，状态存 cookie -->
 		<Transition :name="prefer.s.animation ? 'fade' : ''">
-			<div v-if="showAliyaBanner" :class="$style.aliyaBanner">
+			<div v-if="showAliyaBanner" ref="aliyaBannerEl" :class="$style.aliyaBanner">
 				<div :class="$style.aliyaBannerBody">
 					<i :class="['ti ti-sparkles', $style.aliyaBannerIcon]"></i>
 					<span :class="$style.aliyaBannerText"><b>{{ character?.name || 'Aliya' }}</b> {{ i18n.ts._agents.aliyaWebBanner }}</span>
@@ -72,6 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Transition :name="prefer.s.animation ? 'fade' : ''">
 			<button
 				v-if="showAgentUnreadJump"
+				ref="unreadJumpEl"
 				type="button"
 				class="_button"
 				:class="$style.unreadJump"
@@ -122,11 +123,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkButton :class="$style.more" :wait="moreFetching" primary rounded @click="fetchOlderMessages">{{ i18n.ts.loadMore }}</MkButton>
 				</div>
 				<TransitionGroup
-					:enterActiveClass="prefer.s.animation ? $style.transition_x_enterActive : ''"
-					:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
-					:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
-					:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
-					:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
+					:enterActiveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_enterActive : ''"
+					:leaveActiveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_leaveActive : ''"
+					:enterFromClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_enterFrom : ''"
+					:leaveToClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_leaveTo : ''"
+					:moveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_move : ''"
 					tag="div" class="_gaps"
 				>
 					<template v-for="item in timelineForChat" :key="item.id">
@@ -1016,6 +1017,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { getScrollContainer } from '@@/js/scroll.js';
+import { CHAT_HIGHLIGHT_CLEAR_MS, scrollElementIntoChatView, waitAnimationFrame } from '@/utility/chat-locate.js';
 import XAgentMessage from './agent-session.message.vue';
 import XForm from './agent-session.form.vue';
 import XAgentSearch from './agent-session.search.vue';
@@ -1255,6 +1257,9 @@ const canFetchNewer = ref(false);
 const moreFetching = ref(false);
 const fetchingNewer = ref(false);
 const highlightedMessageId = ref<string | null>(null);
+const suppressTimelineTransition = ref(false);
+const aliyaBannerEl = useTemplateRef('aliyaBannerEl');
+const unreadJumpEl = useTemplateRef('unreadJumpEl');
 const pendingWorldbookMatches = ref<PendingWorldbookMatch[]>([]);
 const worldbookEntries = ref<SessionWorldbookEntry[]>([]);
 const worldbookListLoading = ref(false);
@@ -1271,6 +1276,8 @@ const stickerSaving = ref(false);
 const showWorldbookHitHint = ref(localStorage.getItem('agent.showWorldbookHitHint') !== '0');
 const worldbookHitPopoverOpen = ref(false);
 let highlightTimeoutId: number | null = null;
+let locateSeq = 0;
+let suppressAutoScrollUntil = 0;
 const session = ref<{
 	id: string;
 	name: string;
@@ -1461,6 +1468,7 @@ useMutationObserver(timelineEl, {
 	attributes: false,
 }, () => {
 	if (canFetchNewer.value) return;
+	if (Date.now() < suppressAutoScrollUntil) return;
 	const el = timelineEl.value;
 	if (el == null) return;
 	const scrollContainer = getScrollContainer(el);
@@ -3512,16 +3520,22 @@ async function loadContextAround(targetId: string, limit = PAGE_LIMIT) {
 			callAgentApi('agents/messages/timeline', { sessionId, limit, sinceId: targetId }),
 		]) as [AgentMsg[], AgentMsg[]];
 		const newerDesc = [...newer].reverse();
+		suppressTimelineTransition.value = true;
 		messages.value = [...newerDesc, target, ...older];
 		canFetchMore.value = older.length === limit;
 		canFetchNewer.value = newer.length === limit;
+		void nextTick().then(() => waitAnimationFrame()).then(() => {
+			suppressTimelineTransition.value = false;
+		});
+		return true;
 	} catch (e) {
 		os.alert({ type: 'error', text: formatApiError(e) });
 		await loadInitialTimeline();
+		return false;
 	} finally {
 		chatInitializing.value = false;
+		void refreshContextWindow();
 	}
-	void refreshContextWindow();
 }
 
 async function fetchOlderMessages() {
@@ -3841,70 +3855,92 @@ function onAgentMessageDeleted(messageId: string) {
 	void refreshContextWindow();
 }
 
-async function scrollToMessage(targetMessageId: string) {
+function clearMessageHighlight() {
+	locateSeq++;
+	suppressAutoScrollUntil = 0;
 	if (highlightTimeoutId != null) {
 		window.clearTimeout(highlightTimeoutId);
 		highlightTimeoutId = null;
 	}
 	highlightedMessageId.value = null;
+}
 
-	const performScrollAndHighlight = (targetEl: HTMLElement) => {
-		targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		highlightTimeoutId = window.setTimeout(() => {
-			highlightedMessageId.value = targetMessageId;
-			highlightTimeoutId = window.setTimeout(() => {
-				highlightedMessageId.value = null;
-				highlightTimeoutId = null;
-			}, 1000);
-		}, 500);
-	};
+async function scrollToMessage(targetMessageId: string, opts: { smooth?: boolean } = {}) {
+	clearMessageHighlight();
+	clearContextDividerHighlight();
+	const mySeq = locateSeq;
+	const isCancelled = () => mySeq !== locateSeq || isComponentUnmounted || !isPageActivated;
+	suppressAutoScrollUntil = Date.now() + 1500;
 
 	const queryTargetEl = (): HTMLElement | null => {
-		const sel = `[data-message-id="${CSS.escape(targetMessageId)}"]`;
 		const root = timelineEl.value;
-		if (root) {
-			const inTimeline = root.querySelector(sel) as HTMLElement | null;
-			if (inTimeline) return inTimeline;
-		}
-		return window.document.querySelector(sel) as HTMLElement | null;
+		if (!root) return null;
+		return root.querySelector(`[data-message-id="${CSS.escape(targetMessageId)}"]`) as HTMLElement | null;
 	};
 
-	const tryScrollToTarget = async (maxRetries: number, intervalMs: number): Promise<boolean> => {
+	const findTargetEl = async (maxRetries: number, intervalMs: number): Promise<HTMLElement | null> => {
 		for (let i = 0; i < maxRetries; i++) {
+			if (isCancelled()) return null;
 			const el = queryTargetEl();
-			if (el) {
-				performScrollAndHighlight(el);
-				return true;
-			}
+			if (el) return el;
 			if (i < maxRetries - 1) {
 				await new Promise(r => window.setTimeout(r, intervalMs));
 			}
 		}
-		return false;
+		return null;
 	};
 
-	if (await tryScrollToTarget(4, 100)) return;
+	const scrollAndHighlight = async (targetEl: HTMLElement, smooth: boolean) => {
+		const container = getScrollContainer(timelineEl.value);
+		const result = await scrollElementIntoChatView(container, targetEl, {
+			topStickyEls: [aliyaBannerEl.value, unreadJumpEl.value],
+			smooth,
+			isCancelled,
+		});
+		if (result === 'cancelled' || isCancelled()) return;
 
-	if (messages.value.some(m => m.id === targetMessageId)) {
+		// 重新置空并在下一帧挂载，确保重复定位同一条消息也能完整重播动画
+		highlightedMessageId.value = null;
+		await waitAnimationFrame();
+		if (isCancelled()) return;
+
+		highlightedMessageId.value = targetMessageId;
+		suppressAutoScrollUntil = Date.now() + 400;
+		highlightTimeoutId = window.setTimeout(() => {
+			if (mySeq !== locateSeq) return;
+			highlightedMessageId.value = null;
+			highlightTimeoutId = null;
+		}, CHAT_HIGHLIGHT_CLEAR_MS);
+	};
+
+	let didLoadContext = false;
+	let targetEl = await findTargetEl(4, 60);
+	if (isCancelled()) return;
+
+	if (!targetEl && messages.value.some(m => m.id === targetMessageId)) {
 		await nextTick();
-		await nextTick();
-		if (await tryScrollToTarget(12, 80)) return;
+		targetEl = await findTargetEl(10, 60);
+		if (isCancelled()) return;
 	}
 
-	await loadContextAround(targetMessageId);
-	await nextTick();
-	await nextTick();
-	await new Promise(r => window.setTimeout(r, 300));
-	if (await tryScrollToTarget(20, 100)) return;
-	await new Promise(r => window.setTimeout(r, 200));
-	await tryScrollToTarget(15, 100);
+	if (!targetEl) {
+		const loaded = await loadContextAround(targetMessageId);
+		if (!loaded || isCancelled()) return;
+		didLoadContext = true;
+		await nextTick();
+		await waitAnimationFrame();
+		targetEl = await findTargetEl(15, 60);
+		if (!targetEl || isCancelled()) return;
+	}
+
+	const smooth = didLoadContext ? false : (opts.smooth ?? prefer.s.animation);
+	await scrollAndHighlight(targetEl, smooth);
 }
 
 async function handleScrollToMessageFromSearch(messageId: string) {
 	tab.value = 'chat';
 	await nextTick();
-	await nextTick();
-	await new Promise(r => window.setTimeout(r, 50));
+	await waitAnimationFrame();
 	await scrollToMessage(messageId);
 }
 
@@ -3925,7 +3961,11 @@ async function scrollToContextWindowDivider() {
 		return;
 	}
 
+	clearMessageHighlight();
 	clearContextDividerHighlight();
+	const mySeq = locateSeq;
+	const isCancelled = () => mySeq !== locateSeq || isComponentUnmounted || !isPageActivated;
+	suppressAutoScrollUntil = Date.now() + 1500;
 
 	const queryDividerEl = (): HTMLElement | null => {
 		const root = timelineEl.value;
@@ -3933,49 +3973,66 @@ async function scrollToContextWindowDivider() {
 		return root.querySelector(`[data-agent-context-window-divider="${CSS.escape(boundary)}"]`) as HTMLElement | null;
 	};
 
-	const performScroll = (targetEl: HTMLElement) => {
-		targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		clearContextDividerHighlight();
-		contextDividerHighlightTimer = window.setTimeout(() => {
-			highlightedContextDivider.value = true;
-			contextDividerHighlightTimer = window.setTimeout(() => {
-				highlightedContextDivider.value = false;
-				contextDividerHighlightTimer = null;
-			}, 1200);
-		}, 500);
-	};
+	const scrollAndHighlightDivider = async (targetEl: HTMLElement, smooth: boolean): Promise<boolean> => {
+		const container = getScrollContainer(timelineEl.value);
+		const result = await scrollElementIntoChatView(container, targetEl, {
+			topStickyEls: [aliyaBannerEl.value, unreadJumpEl.value],
+			smooth,
+			isCancelled,
+		});
+		if (result === 'cancelled' || isCancelled()) return true;
 
-	const tryScrollOnce = (): boolean => {
-		const el = queryDividerEl();
-		if (el) {
-			performScroll(el);
-			return true;
-		}
-		return false;
+		clearContextDividerHighlight();
+		await waitAnimationFrame();
+		if (isCancelled()) return true;
+
+		highlightedContextDivider.value = true;
+		suppressAutoScrollUntil = Date.now() + 400;
+		contextDividerHighlightTimer = window.setTimeout(() => {
+			if (mySeq !== locateSeq) return;
+			highlightedContextDivider.value = false;
+			contextDividerHighlightTimer = null;
+		}, 1500);
+		return true;
 	};
 
 	tab.value = 'chat';
 	await nextTick();
-	await nextTick();
-	await new Promise(r => window.setTimeout(r, 50));
+	await waitAnimationFrame();
+	if (isCancelled()) return;
 
-	if (tryScrollOnce()) return;
+	let dividerEl = queryDividerEl();
+	if (dividerEl) {
+		await scrollAndHighlightDivider(dividerEl, prefer.s.animation);
+		return;
+	}
 
 	if (messages.value.some(m => m.id === boundary)) {
 		await nextTick();
-		await nextTick();
-		await new Promise(r => window.setTimeout(r, 100));
-		if (tryScrollOnce()) return;
+		await waitAnimationFrame();
+		if (isCancelled()) return;
+		dividerEl = queryDividerEl();
+		if (dividerEl) {
+			await scrollAndHighlightDivider(dividerEl, prefer.s.animation);
+			return;
+		}
 	}
 
-	await loadContextAround(boundary);
+	const loaded = await loadContextAround(boundary);
+	if (!loaded || isCancelled()) return;
 	await refreshContextWindow();
 	await nextTick();
-	await nextTick();
-	await new Promise(r => window.setTimeout(r, 300));
-	if (tryScrollOnce()) return;
-	await new Promise(r => window.setTimeout(r, 200));
-	if (tryScrollOnce()) return;
+	await waitAnimationFrame();
+	if (isCancelled()) return;
+	for (let i = 0; i < 10; i++) {
+		dividerEl = queryDividerEl();
+		if (dividerEl) {
+			await scrollAndHighlightDivider(dividerEl, false);
+			return;
+		}
+		await new Promise(r => window.setTimeout(r, 60));
+		if (isCancelled()) return;
+	}
 
 	os.alert({ type: 'error', text: i18n.ts._agents.sessionMemoryLocateContextDividerFailed });
 }
@@ -4263,10 +4320,10 @@ onMounted(async () => {
 					refreshPanelLiveData(tab.value, 'enter');
 				}
 				if (props.messageId) {
+					loading.value = false;
 					await loadContextAround(props.messageId);
 					await nextTick();
-					await new Promise(r => window.setTimeout(r, 300));
-					await scrollToMessage(props.messageId);
+					await scrollToMessage(props.messageId, { smooth: false });
 				} else {
 					await loadInitialTimeline();
 					void evaluateAgentUnreadJump();
@@ -4324,6 +4381,8 @@ onActivated(() => {
 onDeactivated(() => {
 	// 被 KeepAlive 缓存（用户点返回离开）：组件仍存活，但不得再清未读
 	isPageActivated = false;
+	clearMessageHighlight();
+	clearContextDividerHighlight();
 	// 后台页不再需要 2.5s 轮询会话状态，避免多个缓存页叠加出后台请求风暴
 	stopReplyPendingPoll();
 	stopPanelLiveDataRefresh();
@@ -4349,6 +4408,7 @@ onBeforeUnmount(() => {
 	// 卸载前冲刷未保存的生图配置；drawSaving 中则交由在飞请求完成
 	if (drawConfigDirty.value && !drawSaving.value) void flushDrawSettingsSave();
 	finishSegmentPlayback(false);
+	clearMessageHighlight();
 	clearContextDividerHighlight();
 	if (memoryAddHintTimer != null) {
 		window.clearTimeout(memoryAddHintTimer);
@@ -6189,7 +6249,7 @@ async function onAbortRequest() {
 }
 
 .contextWindowDividerHighlight {
-	animation: agentContextDividerHighlight 1.2s ease-in-out 1;
+	animation: agentContextDividerHighlight 1.4s ease-out 1 forwards;
 }
 
 @container (max-width: 820px) {
@@ -6203,8 +6263,8 @@ async function onAbortRequest() {
 	0%, 100% {
 		filter: none;
 	}
-	40%, 60% {
-		filter: drop-shadow(0 0 6px color-mix(in srgb, var(--MI_THEME-accent) 55%, transparent));
+	15%, 55% {
+		filter: drop-shadow(0 0 8px color-mix(in srgb, var(--MI_THEME-accent) 60%, transparent));
 	}
 }
 

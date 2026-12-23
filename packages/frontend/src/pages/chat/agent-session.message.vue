@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	v-if="message.role === 'system'"
-	:class="[$style.systemRoot, { [$style.clickable]: isSearchResult }]"
+	:class="[$style.systemRoot, { [$style.highlighted]: highlighted, [$style.clickable]: isSearchResult }]"
 	:data-message-id="message.id"
 	@click="onSearchResultClick"
 >
@@ -1274,6 +1274,8 @@ async function confirmDelete() {
 
 <style lang="scss" module>
 .systemRoot {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1284,6 +1286,26 @@ async function confirmDelete() {
 	text-align: center;
 	font-size: 85%;
 	opacity: 0.72;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -4px -8px;
+		border-radius: 12px;
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
+
+	&.highlighted {
+		opacity: 1;
+
+		&::after {
+			animation: highlightPulse 1.6s ease-out 1 forwards;
+		}
+	}
 
 	&.clickable {
 		cursor: pointer;
@@ -1319,7 +1341,20 @@ async function confirmDelete() {
 
 .root {
 	position: relative;
+	isolation: isolate;
 	display: flex;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -5px -8px;
+		border-radius: 12px;
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
 
 	&.isMe {
 		flex-direction: row-reverse;
@@ -1330,9 +1365,8 @@ async function confirmDelete() {
 		}
 	}
 
-	&.highlighted {
-		animation: highlightBlink 1s ease-in-out 1;
-		border-radius: 12px;
+	&.highlighted::after {
+		animation: highlightPulse 1.6s ease-out 1 forwards;
 	}
 
 	&.clickable {
@@ -1346,19 +1380,41 @@ async function confirmDelete() {
 	}
 }
 
-/* 与私信 XMessage 一致：定位后整行背景闪烁一次 */
-@keyframes highlightBlink {
+/* 与私信 XMessage 一致：仅驱动 ::after 透明度，避免布局抖动与闪断 */
+@keyframes highlightPulse {
 	0% {
-		background-color: transparent;
+		opacity: 0;
 	}
-	5% {
-		background-color: var(--MI_THEME-accentedBg);
+	12% {
+		opacity: 1;
 	}
-	95% {
-		background-color: var(--MI_THEME-accentedBg);
+	32% {
+		opacity: 0.55;
+	}
+	52% {
+		opacity: 1;
 	}
 	100% {
-		background-color: transparent;
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.root.highlighted::after,
+	.systemRoot.highlighted::after {
+		animation: highlightFade 1.6s ease-out 1 forwards;
+	}
+}
+
+@keyframes highlightFade {
+	0% {
+		opacity: 0;
+	}
+	15%, 75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
 	}
 }
 
