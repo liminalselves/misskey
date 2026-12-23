@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div class="_spacer" style="--MI_SPACER-w: 1200px;">
 	<div :class="$style.root">
-		<!-- 顶部指令栏：以智能体运维优先 -->
+		<!-- 顶部指令栏 -->
 		<div class="_panel" :class="$style.quickBar">
 			<div :class="$style.brand">
 				<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.brandIcon"/>
@@ -19,20 +19,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</div>
 			<div :class="$style.quickActions">
-				<MkA to="/admin/agents-review" :class="[$style.quickBtn, $style.quickBtnPrimary]" class="_button">
-					<i class="ti ti-checkbox"></i><span>智能体治理</span>
+				<MkA to="/admin/users" :class="[$style.quickBtn, $style.quickBtnPrimary]" class="_button">
+					<i class="ti ti-users"></i><span>用户管理</span>
 				</MkA>
-				<MkA to="/admin/agents-settings" :class="$style.quickBtn" class="_button">
-					<i class="ti ti-robot"></i><span>智能体设置</span>
-				</MkA>
-				<MkA to="/admin/agents-settings?view=reports" :class="$style.quickBtn" class="_button">
-					<i class="ti ti-report-analytics"></i><span>模型报表</span>
-				</MkA>
-				<MkA to="/admin/users" :class="$style.quickBtn" class="_button">
-					<i class="ti ti-users"></i><span>用户</span>
+				<MkA to="/admin/invites" :class="$style.quickBtn" class="_button">
+					<i class="ti ti-user-plus"></i><span>邀请码</span>
 				</MkA>
 				<MkA to="/admin/abuses" :class="$style.quickBtn" class="_button">
 					<i class="ti ti-exclamation-circle"></i><span>举报</span>
+				</MkA>
+				<MkA to="/admin/agents-review" :class="$style.quickBtn" class="_button">
+					<i class="ti ti-checkbox"></i><span>智能体治理</span>
+				</MkA>
+				<MkA to="/admin/agents-settings?view=reports" :class="$style.quickBtn" class="_button">
+					<i class="ti ti-report-analytics"></i><span>模型报表</span>
 				</MkA>
 				<MkA to="/admin/settings" :class="$style.quickBtn" class="_button">
 					<i class="ti ti-settings"></i><span>系统设置</span>
@@ -46,28 +46,55 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<!-- 待办与治理提醒条 -->
 		<XAttention ref="attentionRef"/>
 
-		<!-- 第一核心区：智能体运营舱 -->
+		<!-- 核心站点 KPI 条：注册 / 在线 / 活跃登录 / 签到 / 发帖 / 实例 -->
 		<section :class="$style.section">
-			<XAgents ref="agentsRef"/>
-		</section>
-
-		<!-- 外审健康 + 站点社区指标 -->
-		<div :class="$style.grid">
-			<MkFoldableSection :class="$style.fullWidth">
-				<template #header>外审模型健康监控（近 1 小时）</template>
-				<XExternalAudit ref="externalAuditRef"/>
-			</MkFoldableSection>
-		</div>
-
-		<section :class="$style.section">
-			<div :class="$style.sectionHeading">
-				<i class="ti ti-world" :class="$style.sectionIcon"></i>
-				<span>社区与站点基础指标</span>
-			</div>
 			<XStats ref="statsRef"/>
 		</section>
 
-		<!-- 第二区：基础设施与社区管理 -->
+		<!-- 第一核心区：用户注册、活跃登录与使用趋势 -->
+		<div :class="$style.sectionHeading">
+			<i class="ti ti-chart-bar" :class="$style.sectionIcon"></i>
+			<span>用户增长与活跃使用</span>
+		</div>
+
+		<div :class="$style.grid">
+			<MkFoldableSection>
+				<template #header>用户注册与增长趋势</template>
+				<XUserGrowth ref="userGrowthRef"/>
+			</MkFoldableSection>
+
+			<MkFoldableSection>
+				<template #header>{{ i18n.ts.adminOverviewActiveUsers }}</template>
+				<XActiveUsers ref="activeUsersRef"/>
+			</MkFoldableSection>
+
+			<MkFoldableSection>
+				<template #header>站内发帖与媒体上传</template>
+				<XContentActivity ref="contentActivityRef"/>
+			</MkFoldableSection>
+
+			<MkFoldableSection>
+				<template #header>{{ i18n.ts.adminOverviewRetentionRate }}</template>
+				<XRetention/>
+			</MkFoldableSection>
+
+			<MkFoldableSection>
+				<template #header>新注册与最近活跃用户</template>
+				<XUsers ref="usersRef"/>
+			</MkFoldableSection>
+
+			<MkFoldableSection>
+				<template #header>{{ i18n.ts.adminOverviewHeatmap }}</template>
+				<XHeatmap/>
+			</MkFoldableSection>
+		</div>
+
+		<!-- 第二区：服务器、风控与管理动态 -->
+		<div :class="$style.sectionHeading">
+			<i class="ti ti-shield-check" :class="$style.sectionIcon"></i>
+			<span>服务器、风控与管理动态</span>
+		</div>
+
 		<div :class="$style.grid">
 			<MkFoldableSection>
 				<template #header>服务器状态与环境信息</template>
@@ -80,16 +107,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFoldableSection>
 
 			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewActiveUsers }}</template>
-				<XActiveUsers ref="activeUsersRef"/>
+				<template #header>外审模型健康监控（近 1 小时）</template>
+				<XExternalAudit ref="externalAuditRef"/>
 			</MkFoldableSection>
 
 			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewNewUsers }}</template>
-				<XUsers ref="usersRef"/>
-			</MkFoldableSection>
-
-			<MkFoldableSection :class="$style.fullWidth">
 				<template #header>{{ i18n.ts.adminOverviewModerators }}</template>
 				<XModerators ref="moderatorsRef"/>
 			</MkFoldableSection>
@@ -118,16 +140,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</MkFoldableSection>
 
 			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewHeatmap }}</template>
-				<XHeatmap/>
-			</MkFoldableSection>
-
-			<MkFoldableSection>
-				<template #header>{{ i18n.ts.adminOverviewRetentionRate }}</template>
-				<XRetention/>
-			</MkFoldableSection>
-
-			<MkFoldableSection>
 				<template #header>{{ i18n.ts.adminOverviewDeliverQueue }}</template>
 				<XQueue ref="deliverQueueRef" domain="deliver"/>
 			</MkFoldableSection>
@@ -144,20 +156,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import XAttention from './overview.attention.vue';
-import XAgents from './overview.agents.vue';
-import XExternalAudit from './overview.external-audit.vue';
-import XFederation from './overview.federation.vue';
-import XInstances from './overview.instances.vue';
-import XQueue from './overview.queue.vue';
-import XApRequests from './overview.ap-requests.vue';
-import XUsers from './overview.users.vue';
-import XActiveUsers from './overview.active-users.vue';
 import XStats from './overview.stats.vue';
+import XUserGrowth from './overview.user-growth.vue';
+import XActiveUsers from './overview.active-users.vue';
+import XContentActivity from './overview.content-activity.vue';
 import XRetention from './overview.retention.vue';
-import XModerators from './overview.moderators.vue';
+import XUsers from './overview.users.vue';
 import XHeatmap from './overview.heatmap.vue';
 import XServer from './overview.server.vue';
 import XModLog from './overview.modlog.vue';
+import XExternalAudit from './overview.external-audit.vue';
+import XModerators from './overview.moderators.vue';
+import XApRequests from './overview.ap-requests.vue';
+import XFederation from './overview.federation.vue';
+import XInstances from './overview.instances.vue';
+import XQueue from './overview.queue.vue';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import { version } from '@@/js/config.js';
@@ -165,19 +178,20 @@ import { definePage } from '@/page.js';
 import MkFoldableSection from '@/components/MkFoldableSection.vue';
 
 const attentionRef = useTemplateRef('attentionRef');
-const agentsRef = useTemplateRef('agentsRef');
-const externalAuditRef = useTemplateRef('externalAuditRef');
 const statsRef = useTemplateRef('statsRef');
-const apRequestsRef = useTemplateRef('apRequestsRef');
+const userGrowthRef = useTemplateRef('userGrowthRef');
 const activeUsersRef = useTemplateRef('activeUsersRef');
-const federationRef = useTemplateRef('federationRef');
-const deliverQueueRef = useTemplateRef('deliverQueueRef');
-const inboxQueueRef = useTemplateRef('inboxQueueRef');
+const contentActivityRef = useTemplateRef('contentActivityRef');
+const usersRef = useTemplateRef('usersRef');
 const serverRef = useTemplateRef('serverRef');
 const modLogRef = useTemplateRef('modLogRef');
-const usersRef = useTemplateRef('usersRef');
-const instancesRef = useTemplateRef('instancesRef');
+const externalAuditRef = useTemplateRef('externalAuditRef');
 const moderatorsRef = useTemplateRef('moderatorsRef');
+const apRequestsRef = useTemplateRef('apRequestsRef');
+const federationRef = useTemplateRef('federationRef');
+const instancesRef = useTemplateRef('instancesRef');
+const deliverQueueRef = useTemplateRef('deliverQueueRef');
+const inboxQueueRef = useTemplateRef('inboxQueueRef');
 
 const refreshing = ref(false);
 const lastRefreshedAt = ref<string | null>(null);
@@ -195,17 +209,18 @@ async function refreshAll(): Promise<void> {
 	try {
 		await Promise.allSettled([
 			attentionRef.value?.refresh(),
-			agentsRef.value?.refresh(),
-			externalAuditRef.value?.refresh(),
 			statsRef.value?.refresh(),
-			apRequestsRef.value?.refresh(),
+			userGrowthRef.value?.refresh(),
 			activeUsersRef.value?.refresh(),
-			federationRef.value?.refresh(),
+			contentActivityRef.value?.refresh(),
+			usersRef.value?.refresh(),
 			serverRef.value?.refresh(),
 			modLogRef.value?.refresh(),
-			usersRef.value?.refresh(),
-			instancesRef.value?.refresh(),
+			externalAuditRef.value?.refresh(),
 			moderatorsRef.value?.refresh(),
+			apRequestsRef.value?.refresh(),
+			federationRef.value?.refresh(),
+			instancesRef.value?.refresh(),
 		]);
 		deliverQueueRef.value?.refresh();
 		inboxQueueRef.value?.refresh();
