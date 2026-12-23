@@ -102,10 +102,6 @@ function onToTailButtonClicked() {
 		max-height: 2.5em;
 		padding: 4px;
 	}
-
-	@media (max-width: 500px) {
-		gap: 10px;
-	}
 }
 
 .buttons {
@@ -113,10 +109,6 @@ function onToTailButtonClicked() {
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-
-	@media (max-width: 500px) {
-		gap: 6px;
-	}
 }
 
 .headTailButtons {
@@ -127,10 +119,6 @@ function onToTailButtonClicked() {
 
 	span {
 		font-size: 0.75em;
-	}
-
-	@media (max-width: 500px) {
-		gap: 6px;
 	}
 }
 </style>

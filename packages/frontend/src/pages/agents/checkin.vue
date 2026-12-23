@@ -104,8 +104,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</span>
 				<span :class="[$style.recordReward, r.isMakeup && r.makeupSource !== 'admin' ? $style.recordCost : '']">{{ r.isMakeup ? (r.makeupSource === 'admin' ? '免费' : `-${(r.makeupCost ?? 0).toFixed(2)}`) : `+${r.reward.toFixed(2)}` }}</span>
 			</div>
-			<div v-if="recordTotalPages > 1" :class="$style.recordsPager">
-				<MkPagingButtons :current="recordPage" :max="recordTotalPages" :buttonCount="5" @pageChanged="onRecordPageChanged"/>
+			<div v-if="status.monthRecords.length > RECORD_PAGE_SIZE" :class="$style.recordsPager">
+				<MkPagerBar
+					:page="recordPage"
+					:total="status.monthRecords.length"
+					:pageSize="RECORD_PAGE_SIZE"
+					:loading="false"
+					:sizes="null"
+					@update:page="onRecordPageChanged"
+				/>
 			</div>
 		</template>
 	</div>
@@ -114,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { ref, computed, onMounted } from 'vue';
-import MkPagingButtons from '@/components/MkPagingButtons.vue';
+import MkPagerBar from '@/components/agent-report/MkPagerBar.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
