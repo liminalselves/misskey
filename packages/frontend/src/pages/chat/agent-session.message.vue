@@ -6,12 +6,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <div
 	v-if="message.role === 'system'"
+	ref="messageRoot"
 	:class="[$style.systemRoot, { [$style.highlighted]: highlighted, [$style.clickable]: isSearchResult }]"
 	:data-message-id="message.id"
 	@click="onSearchResultClick"
 >
 	<span
 		:class="$style.systemText"
+		data-agent-search-text
 		v-html="systemHtml"
 	></span>
 	<div :class="$style.systemFooter" @click.stop>
@@ -21,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </div>
 <div
 	v-else
+	ref="messageRoot"
 	:class="[$style.root, { [$style.isMe]: isUser, [$style.highlighted]: highlighted, [$style.clickable]: isSearchResult }]"
 	:data-message-id="message.id"
 	@click="onSearchResultClick"
@@ -59,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkMediaList v-if="isUser && segmentIndex === 0 && message.file" :class="$style.attachedMedia" :mediaList="[message.file]"/>
 				<div v-if="segment.content" :class="[$style.mdRoot, segment.drawOnly ? $style.drawSegmentContent : null, '_selectable']">
 					<template v-for="part in segment.parts" :key="part.key">
-						<div v-if="part.type === 'text'" v-html="part.html"></div>
+						<div v-if="part.type === 'text'" data-agent-search-text v-html="part.html"></div>
 						<div v-else-if="part.type === 'emoji'" :class="$style.stickerWrap">
 							<!-- 复用站内 MkCustomEmoji：点击弹出与私信一致的表情菜单（复制/详情/静音/管理编辑）；
 							     智能体消息无表态功能，不传 menuReaction -->
@@ -271,7 +274,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue';
+import { clearSearchHighlightsInElement, highlightSearchTextInElement } from '@/utility/chat-locate.js';
 import { isLink } from '@@/js/is-link.js';
 import type { DriveFile, UserLite } from 'misskey-js/entities.js';
 import { renderAgentChatMarkdown } from '@/utility/agent-chat-markdown.js';
@@ -323,6 +327,7 @@ const props = defineProps<{
 	visibleSegmentCount?: number;
 	/** 与私信 XMessage 搜索结果一致：点击行跳转到该条消息 */
 	isSearchResult?: boolean;
+	highlightQuery?: string;
 	/** 自动生图开关（默认开）；关闭后所有占位符进入待手动生成 */
 	autoDrawEnabled?: boolean;
 	/** 单轮自动生图张数上限；超出索引的占位符进入待手动生成 */
@@ -1142,7 +1147,44 @@ onMounted(() => startDraws());
 onUnmounted(() => {
 	drawCheckGeneration++;
 	stopDrawPolling();
+	clearSearchHighlights();
 });
+
+const messageRootRef = useTemplateRef('messageRoot');
+
+function clearSearchHighlights() {
+	const root = messageRootRef.value;
+	if (!root) return;
+	for (const el of root.querySelectorAll<HTMLElement>('[data-agent-search-text]')) {
+		clearSearchHighlightsInElement(el);
+	}
+}
+
+function applySearchHighlights() {
+	const root = messageRootRef.value;
+	if (!root) return;
+	const q = props.highlightQuery?.trim() ?? '';
+	for (const el of root.querySelectorAll<HTMLElement>('[data-agent-search-text]')) {
+		if (q === '') {
+			clearSearchHighlightsInElement(el);
+		} else {
+			highlightSearchTextInElement(el, q);
+		}
+	}
+}
+
+watch(
+	[() => props.highlightQuery, () => props.message.content, () => props.message.role, messageRootRef],
+	async () => {
+		if (!props.highlightQuery?.trim()) {
+			clearSearchHighlights();
+			return;
+		}
+		await nextTick();
+		applySearchHighlights();
+	},
+	{ immediate: true },
+);
 watch(() => props.drawUpdateSignal?.seq, () => {
 	const signal = props.drawUpdateSignal;
 	if (!signal || signal.messageId !== props.message.id) return;
@@ -1322,6 +1364,15 @@ async function confirmDelete() {
 .systemText {
 	white-space: pre-wrap;
 	word-break: break-word;
+
+	:global(mark[data-chat-search-mark]) {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
+		color: inherit;
+		border-radius: 4px;
+		padding: 0 3px;
+		box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
+		font-weight: 600;
+	}
 }
 
 .systemFooter {
@@ -1491,6 +1542,21 @@ async function confirmDelete() {
 
 .fukidashi {
 	text-align: left;
+
+	:global(mark[data-chat-search-mark]) {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
+		color: inherit;
+		border-radius: 4px;
+		padding: 0 3px;
+		box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
+		font-weight: 600;
+	}
+}
+
+.root.isMe .fukidashi :global(mark[data-chat-search-mark]) {
+	background: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 22%, transparent);
+	color: var(--MI_THEME-fgOnAccent);
+	box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-fgOnAccent) 70%, transparent);
 }
 
 .drawFukidashi {

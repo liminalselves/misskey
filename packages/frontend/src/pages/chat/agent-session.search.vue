@@ -29,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					:assistantName="assistantName ?? null"
 					:assistantAvatarUrl="assistantAvatarUrl ?? null"
 					isSearchResult
+					:highlightQuery="activeQuery"
 					@navigate="onNavigate"
 					@deleted="onSearchResultDeleted"
 				/>
@@ -66,6 +67,7 @@ const emit = defineEmits<{
 }>();
 
 const searchQuery = ref('');
+const activeQuery = ref('');
 const searched = ref(false);
 const searchResults = ref<{ id: string; role: string; content: string; createdAt: string }[]>([]);
 
@@ -83,6 +85,7 @@ async function search() {
 			query: q,
 			limit: 30,
 		});
+		activeQuery.value = q;
 		searchResults.value = Array.isArray(res) ? res : [];
 		searched.value = true;
 	} catch (e) {
@@ -102,8 +105,14 @@ function onSearchResultDeleted(messageId: string) {
 
 <style lang="scss" module>
 .searchResultItem {
-	padding: 12px;
+	padding: 12px 14px;
 	border: solid 1px var(--MI_THEME-divider);
 	border-radius: 12px;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+
+	&:hover {
+		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+		background-color: color-mix(in srgb, var(--MI_THEME-fg) 2%, transparent);
+	}
 }
 </style>
