@@ -1111,11 +1111,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Teleport to="body">
 				<div
 					v-if="modelRowDrag != null"
+					ref="modelRowGhost"
 					:class="$style.modelRowGhost"
 					:style="{
 						left: `${modelRowDrag.ghostLeft}px`,
-						top: `${modelRowDrag.ghostTop}px`,
 						width: `${modelRowDrag.ghostWidth}px`,
+						transform: `translate3d(0, ${modelRowDrag.ghostInitialTop}px, 0)`,
 					}"
 				>
 					<i class="ti ti-chevron-right" :class="$style.modelRowChevron"></i>
@@ -1130,7 +1131,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { getScrollContainer, getStickyBottom, getStickyTop } from '@@/js/scroll.js';
 import type * as Misskey from 'misskey-js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
@@ -3043,26 +3044,40 @@ type ModelRowDrag = {
 	id: string;
 	overId: string | null;
 	overPos: 'before' | 'after';
-	/** 浮层在 viewport 中的横向坐标与宽度 */
+	/** 浮层在 viewport 中的横向坐标、宽度与初始纵向位置（后续仅直接改 DOM transform，不触发 Vue 重渲染） */
 	ghostLeft: number;
 	ghostWidth: number;
-	ghostTop: number;
-	ghostGrabOffsetY: number;
+	ghostInitialTop: number;
 	ghostTitle: string;
 	ghostMeta: string;
 };
 
+type CachedDragRow = {
+	id: string;
+	centerY: number;
+};
+
 const modelRowDrag = ref<ModelRowDrag | null>(null);
+const modelRowGhostRef = useTemplateRef('modelRowGhost');
 
 let dragHoldTimer: number | null = null;
 let dragCancelHold: (() => void) | null = null;
 let dragPointerId: number | null = null;
 let dragScrollContainer: HTMLElement | null = null;
 let dragLastClientY = 0;
+let dragGhostGrabOffsetY = 0;
+let dragMoveRaf: number | null = null;
 let dragAutoScrollRaf: number | null = null;
 let dragAutoScrollLastTs = 0;
 let dragTopInset = 0;
 let dragBottomInset = 0;
+let dragContainerTop = 0;
+let dragContainerBottom = 0;
+let dragMaxScroll = 0;
+let dragStartScrollTop = 0;
+let dragCurrentScrollTop = 0;
+let dragParentInitialTop = 0;
+let dragCachedRows: CachedDragRow[] = [];
 
 function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { id: string }) {
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
@@ -3128,15 +3143,10 @@ function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
 }
 
 function resolveAutoScrollDelta(clientY: number, dtMs: number): number {
-	const container = dragScrollContainer;
-	if (!container) return 0;
+	if (!dragScrollContainer) return 0;
 
-	const isRootScroller = container === window.document.scrollingElement || container === window.document.documentElement;
-	const rect = isRootScroller
-		? { top: 0, bottom: window.innerHeight }
-		: container.getBoundingClientRect();
-	const visibleTop = rect.top + dragTopInset;
-	const visibleBottom = rect.bottom - dragBottomInset;
+	const visibleTop = dragContainerTop + dragTopInset;
+	const visibleBottom = dragContainerBottom - dragBottomInset;
 	const visibleHeight = Math.max(0, visibleBottom - visibleTop);
 	if (visibleHeight <= 0) return 0;
 
@@ -3163,6 +3173,13 @@ function stopModelRowAutoScroll() {
 	dragAutoScrollLastTs = 0;
 }
 
+function stopModelRowMoveRaf() {
+	if (dragMoveRaf != null) {
+		window.cancelAnimationFrame(dragMoveRaf);
+		dragMoveRaf = null;
+	}
+}
+
 function stepModelRowAutoScroll(ts: number) {
 	dragAutoScrollRaf = null;
 	const drag = modelRowDrag.value;
@@ -3180,10 +3197,10 @@ function stepModelRowAutoScroll(ts: number) {
 		return;
 	}
 
-	const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-	const prevTop = container.scrollTop;
-	const nextTop = Math.min(Math.max(prevTop + delta, 0), maxScroll);
+	const prevTop = dragCurrentScrollTop;
+	const nextTop = Math.min(Math.max(prevTop + delta, 0), dragMaxScroll);
 	if (nextTop !== prevTop) {
+		dragCurrentScrollTop = nextTop;
 		container.scrollTop = nextTop;
 		updateModelRowDrag(dragLastClientY);
 		dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
@@ -3197,6 +3214,12 @@ function ensureModelRowAutoScroll() {
 	if (resolveAutoScrollDelta(dragLastClientY, 16.67) === 0) return;
 	dragAutoScrollLastTs = 0;
 	dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
+}
+
+function onModelRowDragContainerScroll() {
+	if (!dragScrollContainer || !modelRowDrag.value) return;
+	dragCurrentScrollTop = dragScrollContainer.scrollTop;
+	updateModelRowDrag(dragLastClientY);
 }
 
 function modelRowGhostLabel(kind: ModelRowKind, id: string): { title: string; meta: string } {
@@ -3215,27 +3238,29 @@ function modelRowGhostLabel(kind: ModelRowKind, id: string): { title: string; me
 function updateModelRowDrag(clientY: number) {
 	const drag = modelRowDrag.value;
 	if (!drag) return;
-	drag.ghostTop = clientY - drag.ghostGrabOffsetY;
-	// 用 offsetTop（布局坐标）而非 getBoundingClientRect：避免滚动/样式反馈引起抖动
-	const els = activeModelRowEls(drag.kind).filter(el => el.dataset.modelRowId !== drag.id);
-	const parent = els[0]?.offsetParent as HTMLElement | null;
+	// 直接操作浮层 transform，走 GPU 合成层，不触发 Vue 重渲染与布局
+	const ghostEl = modelRowGhostRef.value;
+	if (ghostEl) {
+		ghostEl.style.transform = `translate3d(0, ${clientY - dragGhostGrabOffsetY}px, 0)`;
+	}
+	// 全程使用缓存的初始布局坐标 + 滚动差值，零 querySelectorAll / getBoundingClientRect / offsetTop
+	const scrollDelta = dragCurrentScrollTop - dragStartScrollTop;
+	const pointerY = clientY - (dragParentInitialTop - scrollDelta);
 	let overId: string | null = null;
 	let overPos: 'before' | 'after' = 'before';
-	if (parent) {
-		const pointerY = clientY - parent.getBoundingClientRect().top;
-		for (const el of els) {
-			const center = el.offsetTop + el.offsetHeight / 2;
-			if (pointerY < center) {
-				overId = el.dataset.modelRowId!;
-				overPos = 'before';
-				break;
-			}
-			overId = el.dataset.modelRowId!;
-			overPos = 'after';
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		const row = dragCachedRows[i];
+		if (pointerY < row.centerY) {
+			overId = row.id;
+			overPos = 'before';
+			break;
 		}
+		overId = row.id;
+		overPos = 'after';
 	}
-	drag.overId = overId;
-	drag.overPos = overPos;
+	// 仅在真正跨行时才写响应式字段，避免每帧触发整个大组件重渲染
+	if (drag.overId !== overId) drag.overId = overId;
+	if (drag.overPos !== overPos) drag.overPos = overPos;
 }
 
 function onModelRowDragTouchMove(ev: TouchEvent) {
@@ -3252,11 +3277,38 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, point
 	const { title: ghostTitle, meta: ghostMeta } = modelRowGhostLabel(kind, id);
 
 	dragPointerId = pointerId;
+	dragGhostGrabOffsetY = ghostGrabOffsetY;
 	dragScrollContainer = getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null);
 	dragLastClientY = startY;
 	dragTopInset = getStickyTop(self, dragScrollContainer);
 	const stickyBottom = getStickyBottom(self, dragScrollContainer);
 	dragBottomInset = Math.max(stickyBottom, window.innerWidth <= 600 ? 64 : 0);
+
+	if (dragScrollContainer) {
+		const isRootScroller = dragScrollContainer === window.document.scrollingElement || dragScrollContainer === window.document.documentElement;
+		const cRect = isRootScroller
+			? { top: 0, bottom: window.innerHeight }
+			: dragScrollContainer.getBoundingClientRect();
+		dragContainerTop = cRect.top;
+		dragContainerBottom = cRect.bottom;
+		dragMaxScroll = Math.max(0, dragScrollContainer.scrollHeight - dragScrollContainer.clientHeight);
+		dragStartScrollTop = dragScrollContainer.scrollTop;
+		dragCurrentScrollTop = dragStartScrollTop;
+	} else {
+		dragContainerTop = 0;
+		dragContainerBottom = window.innerHeight;
+		dragMaxScroll = 0;
+		dragStartScrollTop = 0;
+		dragCurrentScrollTop = 0;
+	}
+
+	const others = els.filter(el => el.dataset.modelRowId !== id);
+	const parent = others[0]?.offsetParent as HTMLElement | null;
+	dragParentInitialTop = parent ? parent.getBoundingClientRect().top : 0;
+	dragCachedRows = others.map(el => ({
+		id: el.dataset.modelRowId!,
+		centerY: el.offsetTop + el.offsetHeight / 2,
+	}));
 
 	modelRowDrag.value = {
 		kind,
@@ -3265,13 +3317,13 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, point
 		overPos: 'before',
 		ghostLeft: rect.left,
 		ghostWidth: rect.width,
-		ghostTop: startY - ghostGrabOffsetY,
-		ghostGrabOffsetY,
+		ghostInitialTop: startY - ghostGrabOffsetY,
 		ghostTitle,
 		ghostMeta,
 	};
 	window.addEventListener('pointermove', onModelRowDragMove, { passive: false, capture: true });
 	window.addEventListener('touchmove', onModelRowDragTouchMove, { passive: false });
+	dragScrollContainer?.addEventListener('scroll', onModelRowDragContainerScroll, { passive: true });
 	window.addEventListener('pointerup', onModelRowDragPointerUp, true);
 	window.addEventListener('pointercancel', onModelRowDragPointerCancel, true);
 	window.addEventListener('mouseup', onModelRowDragMouseUp, true);
@@ -3292,8 +3344,13 @@ function onModelRowDragMove(ev: PointerEvent) {
 	}
 	ev.preventDefault();
 	dragLastClientY = ev.clientY;
-	updateModelRowDrag(ev.clientY);
-	ensureModelRowAutoScroll();
+	if (dragMoveRaf == null) {
+		dragMoveRaf = window.requestAnimationFrame(() => {
+			dragMoveRaf = null;
+			updateModelRowDrag(dragLastClientY);
+			ensureModelRowAutoScroll();
+		});
+	}
 }
 
 function onModelRowDragPointerUp(ev: PointerEvent) {
@@ -3351,9 +3408,12 @@ function reorderModelRowById<T extends { id: string }>(rows: T[], fromId: string
 }
 
 function cleanupModelRowDragListeners() {
+	stopModelRowMoveRaf();
 	stopModelRowAutoScroll();
+	dragScrollContainer?.removeEventListener('scroll', onModelRowDragContainerScroll);
 	dragPointerId = null;
 	dragScrollContainer = null;
+	dragCachedRows = [];
 	window.removeEventListener('pointermove', onModelRowDragMove, true);
 	window.removeEventListener('touchmove', onModelRowDragTouchMove);
 	window.removeEventListener('pointerup', onModelRowDragPointerUp, true);
@@ -3762,6 +3822,7 @@ onMounted(() => {
 
 .modelRowGhost {
 	position: fixed;
+	top: 0;
 	z-index: 2000;
 	display: flex;
 	align-items: center;
@@ -3775,6 +3836,7 @@ onMounted(() => {
 	pointer-events: none;
 	box-sizing: border-box;
 	opacity: 0.96;
+	will-change: transform;
 }
 
 .modelRowGhostGrip {
