@@ -294,7 +294,11 @@ function navigateToMessage(message: Misskey.entities.ChatMessage, messageId: str
 
 	&:hover {
 		border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
-		background-color: color-mix(in srgb, var(--MI_THEME-fg) 2%, transparent);
+		background-color: var(--MI_THEME-panelHighlight);
+	}
+
+	:global([data-message-id]):hover {
+		background-color: transparent;
 	}
 }
 

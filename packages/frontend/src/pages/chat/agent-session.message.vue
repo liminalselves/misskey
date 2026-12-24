@@ -1366,12 +1366,15 @@ async function confirmDelete() {
 	word-break: break-word;
 
 	:global(mark[data-chat-search-mark]) {
-		background: color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
-		color: inherit;
-		border-radius: 4px;
-		padding: 0 3px;
-		box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
+		background: var(--MI_THEME-accent);
+		color: var(--MI_THEME-fgOnAccent);
+		border-radius: 0.3em;
+		padding: 0.02em 0.2em;
+		margin: 0 0.04em;
 		font-weight: 600;
+		line-height: inherit;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
 	}
 }
 
@@ -1544,19 +1547,16 @@ async function confirmDelete() {
 	text-align: left;
 
 	:global(mark[data-chat-search-mark]) {
-		background: color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
-		color: inherit;
-		border-radius: 4px;
-		padding: 0 3px;
-		box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
+		background: var(--MI_THEME-accent);
+		color: var(--MI_THEME-fgOnAccent);
+		border-radius: 0.3em;
+		padding: 0.02em 0.2em;
+		margin: 0 0.04em;
 		font-weight: 600;
+		line-height: inherit;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
 	}
-}
-
-.root.isMe .fukidashi :global(mark[data-chat-search-mark]) {
-	background: color-mix(in srgb, var(--MI_THEME-fgOnAccent) 22%, transparent);
-	color: var(--MI_THEME-fgOnAccent);
-	box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--MI_THEME-fgOnAccent) 70%, transparent);
 }
 
 .drawFukidashi {
