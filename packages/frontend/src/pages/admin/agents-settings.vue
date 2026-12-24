@@ -3055,6 +3055,8 @@ type ModelRowDrag = {
 const modelRowDrag = ref<ModelRowDrag | null>(null);
 
 let dragHoldTimer: number | null = null;
+let dragCancelHold: (() => void) | null = null;
+let dragPointerId: number | null = null;
 let dragScrollContainer: HTMLElement | null = null;
 let dragLastClientY = 0;
 let dragAutoScrollRaf: number | null = null;
@@ -3066,26 +3068,58 @@ function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { 
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
 	if (!ev.isPrimary) return;
 	ev.preventDefault();
+	// 清理可能残留的上一次按住/拖拽状态
+	if (dragCancelHold) dragCancelHold();
+	if (modelRowDrag.value) cancelModelRowDrag();
+
+	const pointerId = ev.pointerId;
 	const startX = ev.clientX;
 	const startY = ev.clientY;
 	const onHoldMove = (e: PointerEvent) => {
+		if (e.pointerId !== pointerId) return;
+		if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+			cancelHold();
+			return;
+		}
 		// 按住期间明显移动视为滚动/选择意图，取消长按判定
 		if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) cancelHold();
+	};
+	const onHoldPointerEnd = (e: PointerEvent) => {
+		if (e.pointerId !== pointerId) return;
+		cancelHold();
+	};
+	const onHoldMouseUp = (e: MouseEvent) => {
+		if (e.button === 0) cancelHold();
+	};
+	const onHoldVisibility = () => {
+		if (window.document.hidden) cancelHold();
 	};
 	const cancelHold = () => {
 		if (dragHoldTimer != null) window.clearTimeout(dragHoldTimer);
 		dragHoldTimer = null;
-		window.removeEventListener('pointermove', onHoldMove);
-		window.removeEventListener('pointerup', cancelHold);
-		window.removeEventListener('pointercancel', cancelHold);
+		dragCancelHold = null;
+		window.removeEventListener('pointermove', onHoldMove, true);
+		window.removeEventListener('pointerup', onHoldPointerEnd, true);
+		window.removeEventListener('pointercancel', onHoldPointerEnd, true);
+		window.removeEventListener('mouseup', onHoldMouseUp, true);
+		window.removeEventListener('touchend', cancelHold, true);
+		window.removeEventListener('touchcancel', cancelHold, true);
+		window.removeEventListener('blur', cancelHold);
+		window.document.removeEventListener('visibilitychange', onHoldVisibility);
 	};
+	dragCancelHold = cancelHold;
 	dragHoldTimer = window.setTimeout(() => {
 		cancelHold();
-		beginModelRowDrag(kind, row.id, startY);
+		beginModelRowDrag(kind, row.id, startY, pointerId);
 	}, MODEL_ROW_DRAG_HOLD_MS);
-	window.addEventListener('pointermove', onHoldMove);
-	window.addEventListener('pointerup', cancelHold);
-	window.addEventListener('pointercancel', cancelHold);
+	window.addEventListener('pointermove', onHoldMove, true);
+	window.addEventListener('pointerup', onHoldPointerEnd, true);
+	window.addEventListener('pointercancel', onHoldPointerEnd, true);
+	window.addEventListener('mouseup', onHoldMouseUp, true);
+	window.addEventListener('touchend', cancelHold, true);
+	window.addEventListener('touchcancel', cancelHold, true);
+	window.addEventListener('blur', cancelHold);
+	window.document.addEventListener('visibilitychange', onHoldVisibility);
 }
 
 function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
@@ -3209,7 +3243,7 @@ function onModelRowDragTouchMove(ev: TouchEvent) {
 	ev.preventDefault();
 }
 
-function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
+function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, pointerId: number) {
 	const els = activeModelRowEls(kind);
 	const self = els.find(el => el.dataset.modelRowId === id) ?? null;
 	if (!self) return;
@@ -3217,6 +3251,7 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
 	const ghostGrabOffsetY = Math.min(Math.max(startY - rect.top, 10), 36);
 	const { title: ghostTitle, meta: ghostMeta } = modelRowGhostLabel(kind, id);
 
+	dragPointerId = pointerId;
 	dragScrollContainer = getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null);
 	dragLastClientY = startY;
 	dragTopInset = getStickyTop(self, dragScrollContainer);
@@ -3235,18 +3270,52 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
 		ghostTitle,
 		ghostMeta,
 	};
-	window.addEventListener('pointermove', onModelRowDragMove, { passive: false });
+	window.addEventListener('pointermove', onModelRowDragMove, { passive: false, capture: true });
 	window.addEventListener('touchmove', onModelRowDragTouchMove, { passive: false });
-	window.addEventListener('pointerup', endModelRowDrag);
-	window.addEventListener('pointercancel', cancelModelRowDrag);
+	window.addEventListener('pointerup', onModelRowDragPointerUp, true);
+	window.addEventListener('pointercancel', onModelRowDragPointerCancel, true);
+	window.addEventListener('mouseup', onModelRowDragMouseUp, true);
+	window.addEventListener('touchend', endModelRowDrag, true);
+	window.addEventListener('touchcancel', cancelModelRowDrag, true);
+	window.addEventListener('blur', cancelModelRowDrag);
+	window.addEventListener('keydown', onModelRowDragKeyDown);
+	window.document.addEventListener('visibilitychange', onModelRowDragVisibilityChange);
 }
 
 function onModelRowDragMove(ev: PointerEvent) {
 	if (!modelRowDrag.value) return;
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	// 鼠标左键已松开（例如在窗口外/滚动条/失去焦点时释放漏掉 pointerup），立即结束拖拽避免持续跟随
+	if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
+		endModelRowDrag();
+		return;
+	}
 	ev.preventDefault();
 	dragLastClientY = ev.clientY;
 	updateModelRowDrag(ev.clientY);
 	ensureModelRowAutoScroll();
+}
+
+function onModelRowDragPointerUp(ev: PointerEvent) {
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	endModelRowDrag();
+}
+
+function onModelRowDragPointerCancel(ev: PointerEvent) {
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	cancelModelRowDrag();
+}
+
+function onModelRowDragMouseUp(ev: MouseEvent) {
+	if (ev.button === 0) endModelRowDrag();
+}
+
+function onModelRowDragKeyDown(ev: KeyboardEvent) {
+	if (ev.key === 'Escape') cancelModelRowDrag();
+}
+
+function onModelRowDragVisibilityChange() {
+	if (window.document.hidden) cancelModelRowDrag();
 }
 
 function endModelRowDrag() {
@@ -3283,14 +3352,22 @@ function reorderModelRowById<T extends { id: string }>(rows: T[], fromId: string
 
 function cleanupModelRowDragListeners() {
 	stopModelRowAutoScroll();
+	dragPointerId = null;
 	dragScrollContainer = null;
-	window.removeEventListener('pointermove', onModelRowDragMove);
+	window.removeEventListener('pointermove', onModelRowDragMove, true);
 	window.removeEventListener('touchmove', onModelRowDragTouchMove);
-	window.removeEventListener('pointerup', endModelRowDrag);
-	window.removeEventListener('pointercancel', cancelModelRowDrag);
+	window.removeEventListener('pointerup', onModelRowDragPointerUp, true);
+	window.removeEventListener('pointercancel', onModelRowDragPointerCancel, true);
+	window.removeEventListener('mouseup', onModelRowDragMouseUp, true);
+	window.removeEventListener('touchend', endModelRowDrag, true);
+	window.removeEventListener('touchcancel', cancelModelRowDrag, true);
+	window.removeEventListener('blur', cancelModelRowDrag);
+	window.removeEventListener('keydown', onModelRowDragKeyDown);
+	window.document.removeEventListener('visibilitychange', onModelRowDragVisibilityChange);
 }
 
 onBeforeUnmount(() => {
+	if (dragCancelHold) dragCancelHold();
 	if (dragHoldTimer != null) window.clearTimeout(dragHoldTimer);
 	cleanupModelRowDragListeners();
 });
