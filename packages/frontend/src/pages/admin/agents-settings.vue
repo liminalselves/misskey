@@ -132,7 +132,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="section.key === 'active' && section.rows.length === 0" :class="$style.emptyModels">
 							{{ i18n.ts._agents.adminModelListEmpty }}
 						</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`llm:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `llm:${row.id}` ? $style.anchorHighlight : null, row.unlisted ? $style.modelRowUnlisted : null, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`llm:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `llm:${row.id}` ? $style.anchorHighlight : null, row.unlisted ? $style.modelRowUnlisted : null, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]">
 							<div :class="$style.modelRowHead" @click="toggleLlmModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isLlmModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名模型' }}</span>
@@ -580,7 +580,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span>{{ section.label }}<span :class="$style.modelSectionCount">{{ section.rows.length }}</span></span>
 							<MkButton v-if="section.key === 'active'" small rounded @click="onAddImageModelMenu"><i class="ti ti-plus"></i> 添加生图模型</MkButton>
 						</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`image:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `image:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`image:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `image:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]">
 							<div :class="$style.modelRowHead" @click="toggleImageModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isImageModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名生图模型' }}</span>
@@ -928,7 +928,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton v-if="section.key === 'active'" small rounded @click="addVisionModel"><i class="ti ti-plus"></i> {{ i18n.ts._agents.adminVisionAddModel }}</MkButton>
 						</div>
 						<div v-if="section.key === 'active' && section.rows.length === 0" :class="$style.emptyModels">当前没有上架中的识图模型。</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]">
 							<div :class="$style.modelRowHead" @click="toggleVisionModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isVisionModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名识图模型' }}</span>
@@ -1107,6 +1107,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkFormFooter :form="form"/>
 				</div>
 			</div>
+			<!-- 拖拽预览浮层挂到 body，彻底逃离 MkFolder / MkStickyContainer 的 z-index: 0 层叠上下文 -->
+			<Teleport to="body">
+				<div
+					v-if="modelRowDrag != null"
+					:class="$style.modelRowGhost"
+					:style="{
+						left: `${modelRowDrag.ghostLeft}px`,
+						top: `${modelRowDrag.ghostTop}px`,
+						width: `${modelRowDrag.ghostWidth}px`,
+					}"
+				>
+					<i class="ti ti-chevron-right" :class="$style.modelRowChevron"></i>
+					<span :class="$style.modelRowTitle">{{ modelRowDrag.ghostTitle }}</span>
+					<span :class="$style.modelRowMeta">{{ modelRowDrag.ghostMeta }}</span>
+					<span :class="$style.modelRowGhostGrip"><i class="ti ti-grip-vertical"></i></span>
+				</div>
+			</Teleport>
 		</div>
 	</div>
 </PageWithHeader>
@@ -3009,9 +3026,8 @@ function copyModelRow(src: AgentLlmModelRow) {
 	expandedLlmModelIds.value.push(copy.id);
 }
 
-/** 长按拖动手柄排序：按住手柄 400ms 进入拖拽（行跟随指针、其余行实时让位），松手吸附落位；仅上架区可拖 */
+/** 长按拖动手柄排序：按住手柄 400ms 进入拖拽（独立浮层跟随指针、虚线占位、插入线提示）；仅上架区可拖 */
 const MODEL_ROW_DRAG_HOLD_MS = 400;
-const MODEL_ROW_SNAP_MS = 170;
 
 type ModelRowKind = 'llm' | 'image' | 'vision';
 
@@ -3025,26 +3041,21 @@ function activeModelRows(kind: ModelRowKind): { id: string }[] {
 type ModelRowDrag = {
 	kind: ModelRowKind;
 	id: string;
-	startY: number;
-	dy: number;
 	overId: string | null;
 	overPos: 'before' | 'after';
-	/** 拖动行在上架区（含自身）的原始索引 */
-	from: number;
-	/** 行距（行高 + 间距），让位与吸附的位移单位 */
-	rowH: number;
-	/** 插入点在不包含拖动行的上架区数组中的索引 */
-	insertIndex: number;
-	/** 松手后的吸附动画中：锁定 dy，不再响应指针移动 */
-	snapping: boolean;
+	/** 浮层在 viewport 中的横向坐标与宽度 */
+	ghostLeft: number;
+	ghostWidth: number;
+	ghostTop: number;
+	ghostGrabOffsetY: number;
+	ghostTitle: string;
+	ghostMeta: string;
 };
 
 const modelRowDrag = ref<ModelRowDrag | null>(null);
 
 let dragHoldTimer: number | null = null;
-let dragSnapTimer: number | null = null;
 let dragScrollContainer: HTMLElement | null = null;
-let dragStartScrollTop = 0;
 let dragLastClientY = 0;
 let dragAutoScrollRaf: number | null = null;
 let dragAutoScrollLastTs = 0;
@@ -3122,7 +3133,7 @@ function stepModelRowAutoScroll(ts: number) {
 	dragAutoScrollRaf = null;
 	const drag = modelRowDrag.value;
 	const container = dragScrollContainer;
-	if (!drag || drag.snapping || !container) {
+	if (!drag || !container) {
 		dragAutoScrollLastTs = 0;
 		return;
 	}
@@ -3154,12 +3165,24 @@ function ensureModelRowAutoScroll() {
 	dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
 }
 
+function modelRowGhostLabel(kind: ModelRowKind, id: string): { title: string; meta: string } {
+	if (kind === 'llm') {
+		const row = form.state.agentLlmModelRows.find(r => r.id === id);
+		return { title: row?.name.trim() || '未命名模型', meta: row ? llmModelRowMeta(row) : '' };
+	}
+	if (kind === 'image') {
+		const row = form.state.agentImageModelRows.find(r => r.id === id);
+		return { title: row?.name.trim() || '未命名生图模型', meta: row ? imageModelRowMeta(row) : '' };
+	}
+	const row = form.state.agentVisionModelRows.find(r => r.id === id);
+	return { title: row?.name.trim() || '未命名识图模型', meta: row ? visionModelRowMeta(row) : '' };
+}
+
 function updateModelRowDrag(clientY: number) {
 	const drag = modelRowDrag.value;
-	if (!drag || drag.snapping) return;
-	const scrollDelta = dragScrollContainer ? dragScrollContainer.scrollTop - dragStartScrollTop : 0;
-	drag.dy = (clientY - drag.startY) + scrollDelta;
-	// 用 offsetTop（布局坐标）而非 getBoundingClientRect：让位行的 transform 不能反馈影响命中计算，否则会抖动
+	if (!drag) return;
+	drag.ghostTop = clientY - drag.ghostGrabOffsetY;
+	// 用 offsetTop（布局坐标）而非 getBoundingClientRect：避免滚动/样式反馈引起抖动
 	const els = activeModelRowEls(drag.kind).filter(el => el.dataset.modelRowId !== drag.id);
 	const parent = els[0]?.offsetParent as HTMLElement | null;
 	let overId: string | null = null;
@@ -3179,44 +3202,39 @@ function updateModelRowDrag(clientY: number) {
 	}
 	drag.overId = overId;
 	drag.overPos = overPos;
-	if (overId == null) {
-		drag.insertIndex = drag.from;
-	} else {
-		const others = activeModelRows(drag.kind).filter(r => r.id !== drag.id);
-		const k = others.findIndex(r => r.id === overId);
-		drag.insertIndex = k < 0 ? drag.from : k + (overPos === 'after' ? 1 : 0);
-	}
 }
 
 function onModelRowDragTouchMove(ev: TouchEvent) {
-	const drag = modelRowDrag.value;
-	if (!drag || drag.snapping) return;
+	if (!modelRowDrag.value) return;
 	ev.preventDefault();
 }
 
 function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
-	const rows = activeModelRows(kind);
-	const from = rows.findIndex(r => r.id === id);
-	// 行距 = 行高 + 间距，用相邻行 offsetTop 差量取（不受 transform 影响）；量不到时退化为自身高度
 	const els = activeModelRowEls(kind);
-	const selfIndex = els.findIndex(el => el.dataset.modelRowId === id);
-	const self = selfIndex >= 0 ? els[selfIndex] : null;
-	let rowH = 0;
-	if (self) {
-		if (selfIndex < els.length - 1) rowH = els[selfIndex + 1].offsetTop - self.offsetTop;
-		else if (selfIndex > 0) rowH = self.offsetTop - els[selfIndex - 1].offsetTop;
-		else rowH = self.offsetHeight;
-	}
-	dragScrollContainer = self
-		? (getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null))
-		: (window.document.scrollingElement as HTMLElement | null);
-	dragStartScrollTop = dragScrollContainer?.scrollTop ?? 0;
+	const self = els.find(el => el.dataset.modelRowId === id) ?? null;
+	if (!self) return;
+	const rect = self.getBoundingClientRect();
+	const ghostGrabOffsetY = Math.min(Math.max(startY - rect.top, 10), 36);
+	const { title: ghostTitle, meta: ghostMeta } = modelRowGhostLabel(kind, id);
+
+	dragScrollContainer = getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null);
 	dragLastClientY = startY;
-	dragTopInset = self ? getStickyTop(self, dragScrollContainer) : 0;
-	const stickyBottom = self ? getStickyBottom(self, dragScrollContainer) : 0;
+	dragTopInset = getStickyTop(self, dragScrollContainer);
+	const stickyBottom = getStickyBottom(self, dragScrollContainer);
 	dragBottomInset = Math.max(stickyBottom, window.innerWidth <= 600 ? 64 : 0);
 
-	modelRowDrag.value = { kind, id, startY, dy: 0, overId: null, overPos: 'before', from, rowH, insertIndex: from, snapping: false };
+	modelRowDrag.value = {
+		kind,
+		id,
+		overId: null,
+		overPos: 'before',
+		ghostLeft: rect.left,
+		ghostWidth: rect.width,
+		ghostTop: startY - ghostGrabOffsetY,
+		ghostGrabOffsetY,
+		ghostTitle,
+		ghostMeta,
+	};
 	window.addEventListener('pointermove', onModelRowDragMove, { passive: false });
 	window.addEventListener('touchmove', onModelRowDragTouchMove, { passive: false });
 	window.addEventListener('pointerup', endModelRowDrag);
@@ -3224,8 +3242,7 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
 }
 
 function onModelRowDragMove(ev: PointerEvent) {
-	const drag = modelRowDrag.value;
-	if (!drag || drag.snapping) return;
+	if (!modelRowDrag.value) return;
 	ev.preventDefault();
 	dragLastClientY = ev.clientY;
 	updateModelRowDrag(ev.clientY);
@@ -3235,49 +3252,20 @@ function onModelRowDragMove(ev: PointerEvent) {
 function endModelRowDrag() {
 	const drag = modelRowDrag.value;
 	cleanupModelRowDragListeners();
-	if (!drag) return;
-	// 吸附：先动画到目标格位，再一次性提交重排并清除 transform——新 flow 位置恰好等于吸附落点，视觉无缝
-	const noMove = drag.overId == null || drag.overId === drag.id;
-	snapModelRowDrag(drag, noMove ? 0 : (drag.insertIndex - drag.from) * drag.rowH, () => {
-		if (noMove) return;
-		if (drag.kind === 'llm') {
-			reorderModelRowById(form.state.agentLlmModelRows, drag.id, drag.overId!, drag.overPos);
-		} else if (drag.kind === 'image') {
-			reorderModelRowById(form.state.agentImageModelRows, drag.id, drag.overId!, drag.overPos);
-		} else {
-			reorderModelRowById(form.state.agentVisionModelRows, drag.id, drag.overId!, drag.overPos);
-		}
-	});
+	modelRowDrag.value = null;
+	if (!drag || drag.overId == null || drag.overId === drag.id) return;
+	if (drag.kind === 'llm') {
+		reorderModelRowById(form.state.agentLlmModelRows, drag.id, drag.overId, drag.overPos);
+	} else if (drag.kind === 'image') {
+		reorderModelRowById(form.state.agentImageModelRows, drag.id, drag.overId, drag.overPos);
+	} else {
+		reorderModelRowById(form.state.agentVisionModelRows, drag.id, drag.overId, drag.overPos);
+	}
 }
 
 function cancelModelRowDrag() {
-	const drag = modelRowDrag.value;
 	cleanupModelRowDragListeners();
-	if (!drag) return;
-	snapModelRowDrag(drag, 0, () => {});
-}
-
-function snapModelRowDrag(drag: ModelRowDrag, targetDy: number, commit: () => void) {
-	drag.snapping = true;
-	drag.dy = targetDy;
-	dragSnapTimer = window.setTimeout(() => {
-		dragSnapTimer = null;
-		modelRowDrag.value = null;
-		commit();
-	}, MODEL_ROW_SNAP_MS);
-}
-
-/** 拖拽中某行的位移样式：拖动行跟随指针；被跨越的行反向让出拖动行的高度（自身高度无关，跨过即平移一个行距） */
-function modelRowDragStyle(rowId: string): { transform: string } | null {
-	const drag = modelRowDrag.value;
-	if (!drag) return null;
-	if (drag.id === rowId) return { transform: `translateY(${drag.dy}px)` };
-	const rows = activeModelRows(drag.kind);
-	const j = rows.filter(r => r.id !== drag.id).findIndex(r => r.id === rowId);
-	if (j < 0) return null;
-	if (j >= drag.from && j < drag.insertIndex) return { transform: `translateY(${-drag.rowH}px)` };
-	if (j >= drag.insertIndex && j < drag.from) return { transform: `translateY(${drag.rowH}px)` };
-	return null;
+	modelRowDrag.value = null;
 }
 
 /** 把 fromId 行移动到 overId 行的前/后；目标缺失时放回原位 */
@@ -3304,7 +3292,6 @@ function cleanupModelRowDragListeners() {
 
 onBeforeUnmount(() => {
 	if (dragHoldTimer != null) window.clearTimeout(dragHoldTimer);
-	if (dragSnapTimer != null) window.clearTimeout(dragSnapTimer);
 	cleanupModelRowDragListeners();
 });
 
@@ -3690,20 +3677,35 @@ onMounted(() => {
 }
 
 .modelRowDragging {
-	z-index: 4;
+	opacity: 0.35;
+	border-style: dashed;
 	border-color: var(--MI_THEME-accent);
-	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-	cursor: grabbing;
+	pointer-events: none;
 }
 
-/* 拖拽中被跨越的行平滑让位 */
-.modelRowShiftable {
-	transition: transform 0.16s ease;
+.modelRowGhost {
+	position: fixed;
+	z-index: 2000;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	border: solid 1.5px var(--MI_THEME-accent);
+	background: var(--MI_THEME-panel);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+	color: var(--MI_THEME-fg);
+	pointer-events: none;
+	box-sizing: border-box;
+	opacity: 0.96;
 }
 
-/* 松手后被拖行吸附到目标格位 */
-.modelRowSnapping {
-	transition: transform 0.16s ease;
+.modelRowGhostGrip {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 4px;
+	color: var(--MI_THEME-accent);
+	flex-shrink: 0;
 }
 
 .modelRowDropBefore,
@@ -3713,9 +3715,10 @@ onMounted(() => {
 		position: absolute;
 		left: 8px;
 		right: 8px;
-		height: 2px;
+		height: 3px;
 		border-radius: 999px;
 		background: var(--MI_THEME-accent);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--MI_THEME-accent) 60%, transparent);
 		z-index: 3;
 		pointer-events: none;
 	}
