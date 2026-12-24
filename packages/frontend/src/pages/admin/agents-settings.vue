@@ -3056,6 +3056,8 @@ type ModelRowDrag = {
 type CachedDragRow = {
 	id: string;
 	el: HTMLElement;
+	top: number;
+	height: number;
 	centerY: number;
 };
 
@@ -3064,6 +3066,8 @@ const modelRowGhostRef = useTemplateRef('modelRowGhost');
 
 let dragHoldTimer: number | null = null;
 let dragCancelHold: (() => void) | null = null;
+let dragSnapTimer: number | null = null;
+let dragFinishSnap: (() => void) | null = null;
 let dragPointerId: number | null = null;
 let dragScrollContainer: HTMLElement | null = null;
 let dragLastClientY = 0;
@@ -3080,39 +3084,90 @@ let dragStartScrollTop = 0;
 let dragCurrentScrollTop = 0;
 let dragParentInitialTop = 0;
 let dragCachedRows: CachedDragRow[] = [];
-let dragOverId: string | null = null;
-let dragOverPos: 'before' | 'after' = 'before';
-let dragOverEl: HTMLElement | null = null;
+let dragFromIndex = 0;
+let dragSelfInitialTop = 0;
+let dragSelfHeight = 0;
+let dragRowStep = 0;
+let dragInsertIndex = 0;
+let dragSnapping = false;
 let dragPrevBodyCursor = '';
 let dragPrevBodyUserSelect = '';
 
-function clearDragOverIndicator() {
-	if (dragOverEl) {
-		dragOverEl.removeAttribute('data-drop-pos');
-		dragOverEl = null;
+function clearShiftedRows() {
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		const el = dragCachedRows[i].el;
+		el.style.transition = 'none';
+		el.style.transform = '';
+		el.style.willChange = '';
 	}
-	dragOverId = null;
-	dragOverPos = 'before';
+	const cleared = dragCachedRows.map(r => r.el);
+	window.requestAnimationFrame(() => {
+		for (let i = 0; i < cleared.length; i++) {
+			cleared[i].style.transition = '';
+		}
+	});
 }
 
-function setDragOverIndicator(el: HTMLElement | null, id: string | null, pos: 'before' | 'after') {
-	if (dragOverEl === el && dragOverId === id && dragOverPos === pos) return;
-	if (dragOverEl && dragOverEl !== el) {
-		dragOverEl.removeAttribute('data-drop-pos');
+function applyRowParting(nextInsertIndex: number) {
+	if (nextInsertIndex === dragInsertIndex) return;
+	dragInsertIndex = nextInsertIndex;
+	const shiftUp = `translate3d(0, ${-dragRowStep}px, 0)`;
+	const shiftDown = `translate3d(0, ${dragRowStep}px, 0)`;
+	for (let j = 0; j < dragCachedRows.length; j++) {
+		const el = dragCachedRows[j].el;
+		if (j >= dragFromIndex && j < nextInsertIndex) {
+			el.style.transform = shiftUp;
+		} else if (j >= nextInsertIndex && j < dragFromIndex) {
+			el.style.transform = shiftDown;
+		} else {
+			el.style.transform = 'translate3d(0, 0, 0)';
+		}
 	}
-	dragOverEl = el;
-	dragOverId = id;
-	dragOverPos = pos;
-	if (el) {
-		el.setAttribute('data-drop-pos', pos);
+}
+
+function computeTargetSlotViewportY(insertIndex: number): number {
+	let slotOffsetTop = dragSelfInitialTop;
+	if (insertIndex !== dragFromIndex && dragCachedRows.length > 0) {
+		if (insertIndex < dragFromIndex) {
+			slotOffsetTop = dragCachedRows[insertIndex].top;
+		} else {
+			const prev = dragCachedRows[insertIndex - 1];
+			slotOffsetTop = prev.top + prev.height - dragSelfHeight;
+		}
 	}
+	const scrollDelta = dragCurrentScrollTop - dragStartScrollTop;
+	return (dragParentInitialTop - scrollDelta) + slotOffsetTop;
+}
+
+function collapseModelRowIfExpanded(kind: ModelRowKind, id: string): boolean {
+	if (kind === 'llm') {
+		const idx = expandedLlmModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedLlmModelIds.value.splice(idx, 1);
+			return true;
+		}
+	} else if (kind === 'image') {
+		const idx = expandedImageModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedImageModelIds.value.splice(idx, 1);
+			return true;
+		}
+	} else {
+		const idx = expandedVisionModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedVisionModelIds.value.splice(idx, 1);
+			return true;
+		}
+	}
+	return false;
 }
 
 function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { id: string }) {
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
 	if (!ev.isPrimary) return;
 	ev.preventDefault();
-	// 清理可能残留的上一次按住/拖拽状态
+	// 清理可能残留的上一次按住/拖拽/吸附状态
+	if (dragFinishSnap) dragFinishSnap();
 	if (dragCancelHold) dragCancelHold();
 	if (modelRowDrag.value) cancelModelRowDrag();
 
@@ -3284,7 +3339,7 @@ function modelRowGhostLabel(kind: ModelRowKind, id: string): { title: string; me
 
 function updateModelRowDrag(clientY: number) {
 	const drag = modelRowDrag.value;
-	if (!drag) return;
+	if (!drag || dragSnapping) return;
 	// 直接操作浮层 transform，走 GPU 合成层，不触发 Vue 重渲染与布局
 	const ghostEl = modelRowGhostRef.value;
 	if (ghostEl) {
@@ -3293,38 +3348,36 @@ function updateModelRowDrag(clientY: number) {
 	// 全程使用缓存的初始布局坐标 + 滚动差值，零 querySelectorAll / getBoundingClientRect / offsetTop
 	const scrollDelta = dragCurrentScrollTop - dragStartScrollTop;
 	const pointerY = clientY - (dragParentInitialTop - scrollDelta);
-	let overId: string | null = null;
-	let overPos: 'before' | 'after' = 'before';
-	let overEl: HTMLElement | null = null;
+	let nextInsertIndex = dragCachedRows.length;
 	for (let i = 0; i < dragCachedRows.length; i++) {
-		const row = dragCachedRows[i];
-		if (pointerY < row.centerY) {
-			overId = row.id;
-			overPos = 'before';
-			overEl = row.el;
+		if (pointerY < dragCachedRows[i].centerY) {
+			nextInsertIndex = i;
 			break;
 		}
-		overId = row.id;
-		overPos = 'after';
-		overEl = row.el;
 	}
-	// 直接切换目标行的 data-drop-pos 属性，拖拽全程零 Vue 重渲染
-	setDragOverIndicator(overEl, overId, overPos);
+	// 仅跨行时用 GPU translate3d 平滑让位开槽（无横向插入线、无重绘、零 Vue 重渲染）
+	applyRowParting(nextInsertIndex);
 }
 
 function onModelRowDragTouchMove(ev: TouchEvent) {
-	if (!modelRowDrag.value) return;
+	if (!modelRowDrag.value || dragSnapping) return;
 	ev.preventDefault();
 }
 
-function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, pointerId: number) {
+async function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, pointerId: number) {
+	// 展开的大卡片起拖时自动收起为单行，确保让位间距紧凑自然
+	if (collapseModelRowIfExpanded(kind, id)) {
+		await nextTick();
+	}
 	const els = activeModelRowEls(kind);
-	const self = els.find(el => el.dataset.modelRowId === id) ?? null;
+	const selfIndex = els.findIndex(el => el.dataset.modelRowId === id);
+	const self = selfIndex >= 0 ? els[selfIndex] : null;
 	if (!self) return;
 	const rect = self.getBoundingClientRect();
-	const ghostGrabOffsetY = Math.min(Math.max(startY - rect.top, 10), 36);
+	const ghostGrabOffsetY = Math.min(Math.max(startY - rect.top, 10), Math.max(10, rect.height - 10));
 	const { title: ghostTitle, meta: ghostMeta } = modelRowGhostLabel(kind, id);
 
+	dragSnapping = false;
 	dragPointerId = pointerId;
 	dragGhostGrabOffsetY = ghostGrabOffsetY;
 	dragScrollContainer = getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null);
@@ -3351,14 +3404,39 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, point
 		dragCurrentScrollTop = 0;
 	}
 
+	const selfTop = self.offsetTop;
+	const selfHeight = self.offsetHeight;
+	let rowStep = selfHeight;
+	if (selfIndex < els.length - 1) {
+		rowStep = els[selfIndex + 1].offsetTop - selfTop;
+	} else if (selfIndex > 0) {
+		const prevEl = els[selfIndex - 1];
+		rowStep = selfHeight + (selfTop - (prevEl.offsetTop + prevEl.offsetHeight));
+	}
+
 	const others = els.filter(el => el.dataset.modelRowId !== id);
-	const parent = others[0]?.offsetParent as HTMLElement | null;
+	const parent = (self.offsetParent ?? others[0]?.offsetParent) as HTMLElement | null;
 	dragParentInitialTop = parent ? parent.getBoundingClientRect().top : 0;
+	dragFromIndex = selfIndex;
+	dragInsertIndex = selfIndex;
+	dragSelfInitialTop = selfTop;
+	dragSelfHeight = selfHeight;
+	dragRowStep = rowStep;
 	dragCachedRows = others.map(el => ({
 		id: el.dataset.modelRowId!,
 		el,
+		top: el.offsetTop,
+		height: el.offsetHeight,
 		centerY: el.offsetTop + el.offsetHeight / 2,
 	}));
+
+	// 为其余行一次性开启 GPU transform 过渡，拖拽期间只改 transform，全程零重绘
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		const el = dragCachedRows[i].el;
+		el.style.willChange = 'transform';
+		el.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)';
+		el.style.transform = 'translate3d(0, 0, 0)';
+	}
 
 	dragPrevBodyCursor = window.document.body.style.cursor;
 	dragPrevBodyUserSelect = window.document.body.style.userSelect;
@@ -3388,7 +3466,7 @@ function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, point
 }
 
 function onModelRowDragMove(ev: PointerEvent) {
-	if (!modelRowDrag.value) return;
+	if (!modelRowDrag.value || dragSnapping) return;
 	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
 	// 鼠标左键已松开（例如在窗口外/滚动条/失去焦点时释放漏掉 pointerup），立即结束拖拽避免持续跟随
 	if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
@@ -3407,16 +3485,19 @@ function onModelRowDragMove(ev: PointerEvent) {
 }
 
 function onModelRowDragPointerUp(ev: PointerEvent) {
+	if (dragSnapping) return;
 	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
 	endModelRowDrag();
 }
 
 function onModelRowDragPointerCancel(ev: PointerEvent) {
+	if (dragSnapping) return;
 	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
 	cancelModelRowDrag();
 }
 
 function onModelRowDragMouseUp(ev: MouseEvent) {
+	if (dragSnapping) return;
 	if (ev.button === 0) endModelRowDrag();
 }
 
@@ -3428,46 +3509,76 @@ function onModelRowDragVisibilityChange() {
 	if (window.document.hidden) cancelModelRowDrag();
 }
 
-function animateDroppedModelRow(id: string, fromViewportY: number) {
-	void nextTick(() => {
-		const el = window.document.querySelector<HTMLElement>(`[data-model-row-id="${CSS.escape(id)}"]`);
-		if (!el) return;
-		const dy = fromViewportY - el.getBoundingClientRect().top;
-		if (Math.abs(dy) < 2) return;
-		el.style.transition = 'none';
-		el.style.transform = `translate3d(0, ${dy}px, 0)`;
-		window.requestAnimationFrame(() => {
-			el.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
-			el.style.transform = 'translate3d(0, 0, 0)';
-			window.setTimeout(() => {
-				el.style.transition = '';
-				el.style.transform = '';
-			}, 220);
-		});
-	});
+function finishDragWithGlide(commit: boolean) {
+	const drag = modelRowDrag.value;
+	if (!drag || dragSnapping) return;
+
+	const targetIndex = commit ? dragInsertIndex : dragFromIndex;
+	if (!commit) {
+		applyRowParting(dragFromIndex);
+	}
+	const targetY = computeTargetSlotViewportY(targetIndex);
+	const moved = commit && targetIndex !== dragFromIndex && dragCachedRows.length > 0;
+	const targetOverId = moved
+		? (targetIndex < dragCachedRows.length ? dragCachedRows[targetIndex].id : dragCachedRows[dragCachedRows.length - 1].id)
+		: null;
+	const targetOverPos: 'before' | 'after' = targetIndex < dragCachedRows.length ? 'before' : 'after';
+
+	dragSnapping = true;
+	stopModelRowMoveRaf();
+	stopModelRowAutoScroll();
+	detachDragListeners();
+
+	const ghostEl = modelRowGhostRef.value;
+	const finalize = () => {
+		if (dragSnapTimer != null) {
+			window.clearTimeout(dragSnapTimer);
+			dragSnapTimer = null;
+		}
+		dragFinishSnap = null;
+		dragSnapping = false;
+		clearShiftedRows();
+		dragCachedRows = [];
+		window.document.body.style.cursor = dragPrevBodyCursor;
+		window.document.body.style.userSelect = dragPrevBodyUserSelect;
+		modelRowDrag.value = null;
+		if (moved && targetOverId != null) {
+			if (drag.kind === 'llm') {
+				reorderModelRowById(form.state.agentLlmModelRows, drag.id, targetOverId, targetOverPos);
+			} else if (drag.kind === 'image') {
+				reorderModelRowById(form.state.agentImageModelRows, drag.id, targetOverId, targetOverPos);
+			} else {
+				reorderModelRowById(form.state.agentVisionModelRows, drag.id, targetOverId, targetOverPos);
+			}
+		}
+	};
+
+	if (ghostEl) {
+		dragFinishSnap = finalize;
+		ghostEl.style.transition = 'transform 170ms cubic-bezier(0.2, 0, 0, 1)';
+		ghostEl.style.transform = `translate3d(0, ${targetY}px, 0)`;
+		const inner = ghostEl.firstElementChild as HTMLElement | null;
+		if (inner) {
+			inner.style.transition = 'transform 170ms cubic-bezier(0.2, 0, 0, 1), box-shadow 170ms ease';
+			inner.style.transform = 'scale(1)';
+			inner.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.16)';
+		}
+		dragSnapTimer = window.setTimeout(finalize, 175);
+	} else {
+		finalize();
+	}
 }
 
 function endModelRowDrag() {
-	const drag = modelRowDrag.value;
-	const targetOverId = dragOverId;
-	const targetOverPos = dragOverPos;
-	const dropViewportY = dragLastClientY - dragGhostGrabOffsetY;
-	cleanupModelRowDragListeners();
-	modelRowDrag.value = null;
-	if (!drag || targetOverId == null || targetOverId === drag.id) return;
-	if (drag.kind === 'llm') {
-		reorderModelRowById(form.state.agentLlmModelRows, drag.id, targetOverId, targetOverPos);
-	} else if (drag.kind === 'image') {
-		reorderModelRowById(form.state.agentImageModelRows, drag.id, targetOverId, targetOverPos);
-	} else {
-		reorderModelRowById(form.state.agentVisionModelRows, drag.id, targetOverId, targetOverPos);
-	}
-	animateDroppedModelRow(drag.id, dropViewportY);
+	finishDragWithGlide(true);
 }
 
 function cancelModelRowDrag() {
-	cleanupModelRowDragListeners();
-	modelRowDrag.value = null;
+	if (dragFinishSnap) {
+		dragFinishSnap();
+		return;
+	}
+	finishDragWithGlide(false);
 }
 
 /** 把 fromId 行移动到 overId 行的前/后；目标缺失时放回原位 */
@@ -3483,18 +3594,10 @@ function reorderModelRowById<T extends { id: string }>(rows: T[], fromId: string
 	rows.splice(overPos === 'after' ? target + 1 : target, 0, row);
 }
 
-function cleanupModelRowDragListeners() {
-	stopModelRowMoveRaf();
-	stopModelRowAutoScroll();
-	clearDragOverIndicator();
-	if (modelRowDrag.value != null) {
-		window.document.body.style.cursor = dragPrevBodyCursor;
-		window.document.body.style.userSelect = dragPrevBodyUserSelect;
-	}
+function detachDragListeners() {
 	dragScrollContainer?.removeEventListener('scroll', onModelRowDragContainerScroll);
 	dragPointerId = null;
 	dragScrollContainer = null;
-	dragCachedRows = [];
 	window.removeEventListener('pointermove', onModelRowDragMove, true);
 	window.removeEventListener('touchmove', onModelRowDragTouchMove);
 	window.removeEventListener('pointerup', onModelRowDragPointerUp, true);
@@ -3505,6 +3608,24 @@ function cleanupModelRowDragListeners() {
 	window.removeEventListener('blur', cancelModelRowDrag);
 	window.removeEventListener('keydown', onModelRowDragKeyDown);
 	window.document.removeEventListener('visibilitychange', onModelRowDragVisibilityChange);
+}
+
+function cleanupModelRowDragListeners() {
+	stopModelRowMoveRaf();
+	stopModelRowAutoScroll();
+	if (dragSnapTimer != null) {
+		window.clearTimeout(dragSnapTimer);
+		dragSnapTimer = null;
+	}
+	dragFinishSnap = null;
+	dragSnapping = false;
+	clearShiftedRows();
+	dragCachedRows = [];
+	if (modelRowDrag.value != null) {
+		window.document.body.style.cursor = dragPrevBodyCursor;
+		window.document.body.style.userSelect = dragPrevBodyUserSelect;
+	}
+	detachDragListeners();
 }
 
 onBeforeUnmount(() => {
@@ -3895,9 +4016,7 @@ onMounted(() => {
 }
 
 .modelRowDragging {
-	opacity: 0.35;
-	border-style: dashed;
-	border-color: var(--MI_THEME-accent);
+	visibility: hidden;
 	pointer-events: none;
 }
 
@@ -3925,8 +4044,8 @@ onMounted(() => {
 
 @keyframes modelRowGhostLift {
 	from {
-		opacity: 0.86;
-		transform: scale(0.985);
+		opacity: 0.9;
+		transform: scale(1);
 	}
 	to {
 		opacity: 0.98;
@@ -3940,30 +4059,6 @@ onMounted(() => {
 	margin-left: 4px;
 	color: var(--MI_THEME-accent);
 	flex-shrink: 0;
-}
-
-.modelRow[data-drop-pos='before'],
-.modelRow[data-drop-pos='after'] {
-	&::after {
-		content: '';
-		position: absolute;
-		left: 8px;
-		right: 8px;
-		height: 3px;
-		border-radius: 999px;
-		background: var(--MI_THEME-accent);
-		box-shadow: 0 0 8px color-mix(in srgb, var(--MI_THEME-accent) 60%, transparent);
-		z-index: 3;
-		pointer-events: none;
-	}
-}
-
-.modelRow[data-drop-pos='before']::after {
-	top: 0;
-}
-
-.modelRow[data-drop-pos='after']::after {
-	bottom: 0;
 }
 
 .modelRowGrip {
