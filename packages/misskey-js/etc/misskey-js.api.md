@@ -308,6 +308,12 @@ type AdminAgentsGovernanceSessionReviewExportRequest = operations['admin___agent
 type AdminAgentsGovernanceSessionReviewExportResponse = operations['admin___agents___governance___session-review___export']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryRequest = operations['admin___agents___governance___session-review___image-placeholder-history']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryResponse = operations['admin___agents___governance___session-review___image-placeholder-history']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminAgentsGovernanceSessionReviewImagePlaceholderStatusRequest = operations['admin___agents___governance___session-review___image-placeholder-status']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1142,6 +1148,12 @@ type AgentsCreditsMigrateRequest = operations['agents___credits___migrate']['req
 type AgentsCreditsMigrateResponse = operations['agents___credits___migrate']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AgentsImagesCancelPlaceholderRequest = operations['agents___images___cancel-placeholder']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsImagesCancelPlaceholderResponse = operations['agents___images___cancel-placeholder']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AgentsImagesGeneratePlaceholderRequest = operations['agents___images___generate-placeholder']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1155,6 +1167,12 @@ type AgentsImagesGenerateResponse = operations['agents___images___generate']['re
 
 // @public (undocumented)
 type AgentsImagesModelsListResponse = operations['agents___images___models___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsImagesPlaceholderHistoryRequest = operations['agents___images___placeholder-history']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsImagesPlaceholderHistoryResponse = operations['agents___images___placeholder-history']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AgentsImagesPlaceholderStatusRequest = operations['agents___images___placeholder-status']['requestBody']['content']['application/json'];
@@ -2812,6 +2830,8 @@ declare namespace entities {
         AdminAgentsGovernanceSessionReviewContextWindowResponse,
         AdminAgentsGovernanceSessionReviewExportRequest,
         AdminAgentsGovernanceSessionReviewExportResponse,
+        AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryRequest,
+        AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryResponse,
         AdminAgentsGovernanceSessionReviewImagePlaceholderStatusRequest,
         AdminAgentsGovernanceSessionReviewImagePlaceholderStatusResponse,
         AdminAgentsGovernanceSessionReviewMessageRequest,
@@ -3090,11 +3110,15 @@ declare namespace entities {
         AgentsCreditBalanceResponse,
         AgentsCreditsMigrateRequest,
         AgentsCreditsMigrateResponse,
+        AgentsImagesCancelPlaceholderRequest,
+        AgentsImagesCancelPlaceholderResponse,
         AgentsImagesGenerateRequest,
         AgentsImagesGenerateResponse,
         AgentsImagesGeneratePlaceholderRequest,
         AgentsImagesGeneratePlaceholderResponse,
         AgentsImagesModelsListResponse,
+        AgentsImagesPlaceholderHistoryRequest,
+        AgentsImagesPlaceholderHistoryResponse,
         AgentsImagesPlaceholderStatusRequest,
         AgentsImagesPlaceholderStatusResponse,
         AgentsImagesPresetsListResponse,

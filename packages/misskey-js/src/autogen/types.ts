@@ -484,6 +484,16 @@ export type paths = {
          */
         post: operations['admin___agents___governance___session-review___export'];
     };
+    '/admin/agents/governance/session-review/image-placeholder-history': {
+        /**
+         * admin/agents/governance/session-review/image-placeholder-history
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *read:admin*
+         */
+        post: operations['admin___agents___governance___session-review___image-placeholder-history'];
+    };
     '/admin/agents/governance/session-review/image-placeholder-status': {
         /**
          * admin/agents/governance/session-review/image-placeholder-status
@@ -2137,6 +2147,15 @@ export type paths = {
          */
         post: operations['agents___credits___migrate'];
     };
+    '/agents/images/cancel-placeholder': {
+        /**
+         * agents/images/cancel-placeholder
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:chat*
+         */
+        post: operations['agents___images___cancel-placeholder'];
+    };
     '/agents/images/generate': {
         /**
          * agents/images/generate
@@ -2163,6 +2182,15 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:chat*
          */
         post: operations['agents___images___models___list'];
+    };
+    '/agents/images/placeholder-history': {
+        /**
+         * agents/images/placeholder-history
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
+         */
+        post: operations['agents___images___placeholder-history'];
     };
     '/agents/images/placeholder-status': {
         /**
@@ -11877,6 +11905,98 @@ export interface operations {
             };
         };
     };
+    'admin___agents___governance___session-review___image-placeholder-history': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    sessionId: string;
+                    /** Format: misskey:id */
+                    messageId: string;
+                    placeholderIndex: number;
+                    /** @default 20 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        total: number;
+                        items: {
+                            /** Format: misskey:id */
+                            id: string;
+                            /** Format: misskey:id */
+                            messageId: string;
+                            placeholderIndex: number;
+                            status: string;
+                            fileId: string | null;
+                            url: string | null;
+                            file: components['schemas']['DriveFile'] | null;
+                            errorCode: string | null;
+                            errorMessage: string | null;
+                            tag: string;
+                            size: string;
+                            isBlocked: boolean;
+                            /** Format: date-time */
+                            autoCleanedAt: string | null;
+                            autoCleanedReason: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     'admin___agents___governance___session-review___image-placeholder-status': {
         requestBody: {
             content: {
@@ -19198,6 +19318,8 @@ export interface operations {
                         agentImageDefaultArtistPresetId: string | null;
                         agentImageTokenMinPoints: number;
                         agentImageTokenBalanceTtlSeconds: number;
+                        agentImageRequestTimeoutSeconds: number;
+                        agentImageDownloadTimeoutSeconds: number;
                         agentExternalAuditEnabled: boolean;
                         agentExternalAuditModels: {
                             [key: string]: unknown;
@@ -23086,6 +23208,8 @@ export interface operations {
                     agentImageDefaultArtistPresetId?: string | null;
                     agentImageTokenMinPoints?: number;
                     agentImageTokenBalanceTtlSeconds?: number;
+                    agentImageRequestTimeoutSeconds?: number;
+                    agentImageDownloadTimeoutSeconds?: number;
                     agentExternalAuditEnabled?: boolean;
                     agentExternalAuditModels?: {
                         id: string;
@@ -26915,6 +27039,101 @@ export interface operations {
             };
         };
     };
+    'agents___images___cancel-placeholder': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    sessionId: string;
+                    /** Format: misskey:id */
+                    messageId: string;
+                    placeholderIndex: number;
+                    /** Format: misskey:id */
+                    generationId?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** Format: misskey:id */
+                        id: string;
+                        /** Format: misskey:id */
+                        messageId: string;
+                        placeholderIndex: number;
+                        status: string;
+                        fileId: string | null;
+                        url: string | null;
+                        file: components['schemas']['DriveFile'] | null;
+                        errorCode: string | null;
+                        errorMessage: string | null;
+                        tag: string;
+                        size: string;
+                        isBlocked: boolean;
+                        /** Format: date-time */
+                        autoCleanedAt: string | null;
+                        autoCleanedReason: string | null;
+                    } | null;
+                };
+            };
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     agents___images___generate: {
         requestBody: {
             content: {
@@ -27014,6 +27233,11 @@ export interface operations {
                     regenerate?: boolean;
                     /** Format: misskey:id */
                     regenerationOfId?: string | null;
+                    /** @default false */
+                    async?: boolean;
+                    tagOverride?: string | null;
+                    /** @enum {string|null} */
+                    sizeOverride?: 'portrait' | 'landscape' | 'square' | null;
                 };
             };
         };
@@ -27126,6 +27350,98 @@ export interface operations {
                         defaultParams: Record<string, never>;
                         defaultArtistPresetId: string | null;
                     }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'agents___images___placeholder-history': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    sessionId: string;
+                    /** Format: misskey:id */
+                    messageId: string;
+                    placeholderIndex: number;
+                    /** @default 20 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        total: number;
+                        items: {
+                            /** Format: misskey:id */
+                            id: string;
+                            /** Format: misskey:id */
+                            messageId: string;
+                            placeholderIndex: number;
+                            status: string;
+                            fileId: string | null;
+                            url: string | null;
+                            file: components['schemas']['DriveFile'] | null;
+                            errorCode: string | null;
+                            errorMessage: string | null;
+                            tag: string;
+                            size: string;
+                            isBlocked: boolean;
+                            /** Format: date-time */
+                            autoCleanedAt: string | null;
+                            autoCleanedReason: string | null;
+                        }[];
+                    };
                 };
             };
             /** @description Client error */
