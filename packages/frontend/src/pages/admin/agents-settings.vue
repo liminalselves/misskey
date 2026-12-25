@@ -132,7 +132,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div v-if="section.key === 'active' && section.rows.length === 0" :class="$style.emptyModels">
 							{{ i18n.ts._agents.adminModelListEmpty }}
 						</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`llm:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `llm:${row.id}` ? $style.anchorHighlight : null, row.unlisted ? $style.modelRowUnlisted : null, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`llm:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `llm:${row.id}` ? $style.anchorHighlight : null, row.unlisted ? $style.modelRowUnlisted : null, modelRowDrag?.id === row.id ? $style.modelRowDragging : null]">
 							<div :class="$style.modelRowHead" @click="toggleLlmModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isLlmModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名模型' }}</span>
@@ -146,7 +146,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<button type="button" class="_button" :class="$style.iconWarn" :title="i18n.ts._agents.adminModelUnlist" @click="toggleUnlist(row, true)">
 											<i class="ti ti-archive"></i>
 										</button>
-										<span v-if="llmModelQuery.trim() === ''" :class="$style.modelRowGrip" title="长按拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'llm', row)" @contextmenu.prevent>
+										<span v-if="llmModelQuery.trim() === ''" :class="$style.modelRowGrip" title="拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'llm', row)" @contextmenu.prevent>
 											<i class="ti ti-grip-vertical"></i>
 										</span>
 									</template>
@@ -580,7 +580,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span>{{ section.label }}<span :class="$style.modelSectionCount">{{ section.rows.length }}</span></span>
 							<MkButton v-if="section.key === 'active'" small rounded @click="onAddImageModelMenu"><i class="ti ti-plus"></i> 添加生图模型</MkButton>
 						</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`image:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `image:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`image:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `image:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null]">
 							<div :class="$style.modelRowHead" @click="toggleImageModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isImageModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名生图模型' }}</span>
@@ -594,7 +594,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<button type="button" class="_button" :class="$style.iconWarn" :title="i18n.ts._agents.adminModelUnlist" @click="toggleImageModelEnabled(row, false)">
 											<i class="ti ti-archive"></i>
 										</button>
-										<span v-if="imageModelQuery.trim() === ''" :class="$style.modelRowGrip" title="长按拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'image', row)" @contextmenu.prevent>
+										<span v-if="imageModelQuery.trim() === ''" :class="$style.modelRowGrip" title="拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'image', row)" @contextmenu.prevent>
 											<i class="ti ti-grip-vertical"></i>
 										</span>
 									</template>
@@ -836,6 +836,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkInput v-if="hasAuroraImageModel" v-model="form.state.agentImageTokenMinPoints" type="text"><template #label>最低可用点数</template></MkInput>
 						<MkInput v-if="hasAuroraImageModel" v-model="form.state.agentImageTokenBalanceTtlSeconds" type="text"><template #label>余额缓存秒数</template></MkInput>
 					</FormSplit>
+					<FormSplit :minWidth="180" data-settings-anchor="image-timeouts">
+						<MkInput v-model="form.state.agentImageRequestTimeoutSeconds" type="text">
+							<template #label>生图总超时（秒）</template>
+							<template #caption>全局生效（10–600 秒，默认 180）。多 Key / 多 Token 重试共享同一总时间预算，避免单次生图长时间挂起。</template>
+						</MkInput>
+						<MkInput v-model="form.state.agentImageDownloadTimeoutSeconds" type="text">
+							<template #label>结果下载超时（秒）</template>
+							<template #caption>全局生效（5–300 秒，默认 60）。上游返回图片 URL 后独立计时，避免生成耗时较长时来不及下载。</template>
+						</MkInput>
+					</FormSplit>
 					<MkTextarea v-if="hasAuroraImageModel" v-model="form.state.agentImageDefaultNegativePrompt">
 						<template #label>默认负面提示词</template>
 						<template #caption>留空会使用内置默认负面词；后端始终会额外追加 NSFW、未成年、暴力等安全负面标签。</template>
@@ -918,7 +928,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkButton v-if="section.key === 'active'" small rounded @click="addVisionModel"><i class="ti ti-plus"></i> {{ i18n.ts._agents.adminVisionAddModel }}</MkButton>
 						</div>
 						<div v-if="section.key === 'active' && section.rows.length === 0" :class="$style.emptyModels">当前没有上架中的识图模型。</div>
-						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null, modelRowDrag?.id === row.id && modelRowDrag.snapping ? $style.modelRowSnapping : null, modelRowDrag != null && modelRowDrag.id !== row.id ? $style.modelRowShiftable : null, modelRowDrag != null && modelRowDrag.overId === row.id ? (modelRowDrag.overPos === 'before' ? $style.modelRowDropBefore : $style.modelRowDropAfter) : null]" :style="modelRowDragStyle(row.id)">
+						<div v-for="row in section.rows" :key="row.id" :data-settings-anchor="`vision:${row.id}`" :data-model-row-id="section.key === 'active' ? row.id : undefined" :class="[$style.modelRow, highlightedAnchor === `vision:${row.id}` ? $style.anchorHighlight : null, row.enabled ? null : $style.modelRowUnlisted, modelRowDrag?.id === row.id ? $style.modelRowDragging : null]">
 							<div :class="$style.modelRowHead" @click="toggleVisionModelExpanded(row.id)">
 								<i class="ti ti-chevron-right" :class="[$style.modelRowChevron, isVisionModelExpanded(row.id) ? $style.modelRowChevronOpen : null]"></i>
 								<span :class="$style.modelRowTitle">{{ row.name.trim() || '未命名识图模型' }}</span>
@@ -932,7 +942,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<button type="button" class="_button" :class="$style.iconWarn" :title="i18n.ts._agents.adminModelUnlist" @click="toggleVisionModelEnabled(row, false)">
 											<i class="ti ti-archive"></i>
 										</button>
-										<span v-if="visionModelQuery.trim() === ''" :class="$style.modelRowGrip" title="长按拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'vision', row)" @contextmenu.prevent>
+										<span v-if="visionModelQuery.trim() === ''" :class="$style.modelRowGrip" title="拖动排序" @pointerdown="onModelRowGripPointerDown($event, 'vision', row)" @contextmenu.prevent>
 											<i class="ti ti-grip-vertical"></i>
 										</span>
 									</template>
@@ -1097,13 +1107,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkFormFooter :form="form"/>
 				</div>
 			</div>
+			<!-- 拖拽预览浮层挂到 body，彻底逃离 MkFolder / MkStickyContainer 的 z-index: 0 层叠上下文 -->
+			<Teleport to="body">
+				<div
+					v-if="modelRowDrag != null"
+					ref="modelRowGhost"
+					:class="$style.modelRowGhost"
+					:style="{
+						left: `${modelRowDrag.ghostLeft}px`,
+						width: `${modelRowDrag.ghostWidth}px`,
+						transform: `translate3d(0, ${modelRowDrag.ghostInitialTop}px, 0)`,
+					}"
+				>
+					<div :class="$style.modelRowGhostInner">
+						<i class="ti ti-chevron-right" :class="$style.modelRowChevron"></i>
+						<span :class="$style.modelRowTitle">{{ modelRowDrag.ghostTitle }}</span>
+						<span :class="$style.modelRowMeta">{{ modelRowDrag.ghostMeta }}</span>
+						<span :class="$style.modelRowGhostGrip"><i class="ti ti-grip-vertical"></i></span>
+					</div>
+				</div>
+			</Teleport>
 		</div>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
+import { getScrollContainer, getStickyBottom, getStickyTop } from '@@/js/scroll.js';
 import type * as Misskey from 'misskey-js';
 import type { MkSelectItem } from '@/components/MkSelect.vue';
 import type { MenuItem } from '@/types/menu.js';
@@ -1632,6 +1663,8 @@ const initialFormState = {
 	agentImageCostPerCall: typeof meta.agentImageCostPerCall === 'number' ? String(meta.agentImageCostPerCall) : '0',
 	agentImageTokenMinPoints: String(numFromMeta(meta.agentImageTokenMinPoints, 1)),
 	agentImageTokenBalanceTtlSeconds: String(numFromMeta(meta.agentImageTokenBalanceTtlSeconds, 300)),
+	agentImageRequestTimeoutSeconds: String(numFromMeta((meta as Record<string, unknown>).agentImageRequestTimeoutSeconds, 180)),
+	agentImageDownloadTimeoutSeconds: String(numFromMeta((meta as Record<string, unknown>).agentImageDownloadTimeoutSeconds, 60)),
 	agentImageSteps: String(numFromMeta(imageParams.steps, 28)),
 	agentImageScale: typeof imageParams.scale === 'number' ? String(imageParams.scale) : '5',
 	agentImageCfgRescale: typeof imageParams.cfgRescale === 'number' ? String(imageParams.cfgRescale) : '0',
@@ -1965,6 +1998,8 @@ function buildImagesPayload(state: FormState): Record<string, unknown> {
 		agentImageCostPerCall: numField('images', state.agentImageCostPerCall || '0', 0, 1_000_000, '默认每张扣费', 'image-params'),
 		agentImageTokenMinPoints: intField('images', state.agentImageTokenMinPoints, 0, 1_000_000_000, '最低可用点数', 'image-max-per-reply'),
 		agentImageTokenBalanceTtlSeconds: intField('images', state.agentImageTokenBalanceTtlSeconds, 0, 86_400 * 30, '余额缓存秒数', 'image-max-per-reply'),
+		agentImageRequestTimeoutSeconds: intField('images', state.agentImageRequestTimeoutSeconds, 10, 600, '生图总超时（秒）', 'image-timeouts'),
+		agentImageDownloadTimeoutSeconds: intField('images', state.agentImageDownloadTimeoutSeconds, 5, 300, '结果下载超时（秒）', 'image-timeouts'),
 	};
 }
 
@@ -2994,9 +3029,9 @@ function copyModelRow(src: AgentLlmModelRow) {
 	expandedLlmModelIds.value.push(copy.id);
 }
 
-/** 长按拖动手柄排序：按住手柄 400ms 进入拖拽（行跟随指针、其余行实时让位），松手吸附落位；仅上架区可拖 */
-const MODEL_ROW_DRAG_HOLD_MS = 400;
-const MODEL_ROW_SNAP_MS = 170;
+/** 拖动手柄排序：桌面鼠标拉动 3px 即刻起拖，触屏长按 220ms 起拖（独立浮层 + 虚线占位 + 落点 FLIP 滑入）；仅上架区可拖 */
+const MODEL_ROW_DRAG_TOUCH_HOLD_MS = 220;
+const MODEL_ROW_DRAG_MOUSE_THRESHOLD_PX = 3;
 
 type ModelRowKind = 'llm' | 'image' | 'vision';
 
@@ -3010,48 +3045,195 @@ function activeModelRows(kind: ModelRowKind): { id: string }[] {
 type ModelRowDrag = {
 	kind: ModelRowKind;
 	id: string;
-	startY: number;
-	dy: number;
-	overId: string | null;
-	overPos: 'before' | 'after';
-	/** 拖动行在上架区（含自身）的原始索引 */
-	from: number;
-	/** 行距（行高 + 间距），让位与吸附的位移单位 */
-	rowH: number;
-	/** 插入点在不包含拖动行的上架区数组中的索引 */
-	insertIndex: number;
-	/** 松手后的吸附动画中：锁定 dy，不再响应指针移动 */
-	snapping: boolean;
+	/** 浮层在 viewport 中的横向坐标、宽度与初始纵向位置（后续仅直接改 DOM transform，全程零 Vue 重渲染） */
+	ghostLeft: number;
+	ghostWidth: number;
+	ghostInitialTop: number;
+	ghostTitle: string;
+	ghostMeta: string;
+};
+
+type CachedDragRow = {
+	id: string;
+	el: HTMLElement;
+	top: number;
+	height: number;
+	centerY: number;
 };
 
 const modelRowDrag = ref<ModelRowDrag | null>(null);
+const modelRowGhostRef = useTemplateRef('modelRowGhost');
 
 let dragHoldTimer: number | null = null;
+let dragCancelHold: (() => void) | null = null;
 let dragSnapTimer: number | null = null;
+let dragFinishSnap: (() => void) | null = null;
+let dragPointerId: number | null = null;
+let dragScrollContainer: HTMLElement | null = null;
+let dragLastClientY = 0;
+let dragGhostGrabOffsetY = 0;
+let dragMoveRaf: number | null = null;
+let dragAutoScrollRaf: number | null = null;
+let dragAutoScrollLastTs = 0;
+let dragTopInset = 0;
+let dragBottomInset = 0;
+let dragContainerTop = 0;
+let dragContainerBottom = 0;
+let dragMaxScroll = 0;
+let dragStartScrollTop = 0;
+let dragCurrentScrollTop = 0;
+let dragParentInitialTop = 0;
+let dragCachedRows: CachedDragRow[] = [];
+let dragFromIndex = 0;
+let dragSelfInitialTop = 0;
+let dragSelfHeight = 0;
+let dragRowStep = 0;
+let dragInsertIndex = 0;
+let dragSnapping = false;
+let dragPrevBodyCursor = '';
+let dragPrevBodyUserSelect = '';
+
+function clearShiftedRows() {
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		const el = dragCachedRows[i].el;
+		el.style.transition = 'none';
+		el.style.transform = '';
+		el.style.willChange = '';
+	}
+	const cleared = dragCachedRows.map(r => r.el);
+	window.requestAnimationFrame(() => {
+		for (let i = 0; i < cleared.length; i++) {
+			cleared[i].style.transition = '';
+		}
+	});
+}
+
+function applyRowParting(nextInsertIndex: number) {
+	if (nextInsertIndex === dragInsertIndex) return;
+	dragInsertIndex = nextInsertIndex;
+	const shiftUp = `translate3d(0, ${-dragRowStep}px, 0)`;
+	const shiftDown = `translate3d(0, ${dragRowStep}px, 0)`;
+	for (let j = 0; j < dragCachedRows.length; j++) {
+		const el = dragCachedRows[j].el;
+		if (j >= dragFromIndex && j < nextInsertIndex) {
+			el.style.transform = shiftUp;
+		} else if (j >= nextInsertIndex && j < dragFromIndex) {
+			el.style.transform = shiftDown;
+		} else {
+			el.style.transform = 'translate3d(0, 0, 0)';
+		}
+	}
+}
+
+function computeTargetSlotViewportY(insertIndex: number): number {
+	let slotOffsetTop = dragSelfInitialTop;
+	if (insertIndex !== dragFromIndex && dragCachedRows.length > 0) {
+		if (insertIndex < dragFromIndex) {
+			slotOffsetTop = dragCachedRows[insertIndex].top;
+		} else {
+			const prev = dragCachedRows[insertIndex - 1];
+			slotOffsetTop = prev.top + prev.height - dragSelfHeight;
+		}
+	}
+	const scrollDelta = dragCurrentScrollTop - dragStartScrollTop;
+	return (dragParentInitialTop - scrollDelta) + slotOffsetTop;
+}
+
+function collapseModelRowIfExpanded(kind: ModelRowKind, id: string): boolean {
+	if (kind === 'llm') {
+		const idx = expandedLlmModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedLlmModelIds.value.splice(idx, 1);
+			return true;
+		}
+	} else if (kind === 'image') {
+		const idx = expandedImageModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedImageModelIds.value.splice(idx, 1);
+			return true;
+		}
+	} else {
+		const idx = expandedVisionModelIds.value.indexOf(id);
+		if (idx >= 0) {
+			expandedVisionModelIds.value.splice(idx, 1);
+			return true;
+		}
+	}
+	return false;
+}
 
 function onModelRowGripPointerDown(ev: PointerEvent, kind: ModelRowKind, row: { id: string }) {
 	if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+	if (!ev.isPrimary) return;
 	ev.preventDefault();
+	// 清理可能残留的上一次按住/拖拽/吸附状态
+	if (dragFinishSnap) dragFinishSnap();
+	if (dragCancelHold) dragCancelHold();
+	if (modelRowDrag.value) cancelModelRowDrag();
+
+	const pointerId = ev.pointerId;
+	const isMouse = ev.pointerType === 'mouse';
 	const startX = ev.clientX;
 	const startY = ev.clientY;
 	const onHoldMove = (e: PointerEvent) => {
-		// 按住期间明显移动视为滚动/选择意图，取消长按判定
-		if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) cancelHold();
+		if (e.pointerId !== pointerId) return;
+		if (isMouse && (e.buttons & 1) === 0) {
+			cancelHold();
+			return;
+		}
+		const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+		if (isMouse) {
+			// 桌面鼠标在拖拽手柄上拉动超过 3px 立即起拖，零等待延迟
+			if (dist >= MODEL_ROW_DRAG_MOUSE_THRESHOLD_PX) {
+				cancelHold();
+				beginModelRowDrag(kind, row.id, e.clientY, pointerId);
+			}
+		} else if (dist > 8) {
+			// 触屏按住期间明显移动视为页面滚动，取消长按判定
+			cancelHold();
+		}
+	};
+	const onHoldPointerEnd = (e: PointerEvent) => {
+		if (e.pointerId !== pointerId) return;
+		cancelHold();
+	};
+	const onHoldMouseUp = (e: MouseEvent) => {
+		if (e.button === 0) cancelHold();
+	};
+	const onHoldVisibility = () => {
+		if (window.document.hidden) cancelHold();
 	};
 	const cancelHold = () => {
 		if (dragHoldTimer != null) window.clearTimeout(dragHoldTimer);
 		dragHoldTimer = null;
-		window.removeEventListener('pointermove', onHoldMove);
-		window.removeEventListener('pointerup', cancelHold);
-		window.removeEventListener('pointercancel', cancelHold);
+		dragCancelHold = null;
+		window.removeEventListener('pointermove', onHoldMove, true);
+		window.removeEventListener('pointerup', onHoldPointerEnd, true);
+		window.removeEventListener('pointercancel', onHoldPointerEnd, true);
+		window.removeEventListener('mouseup', onHoldMouseUp, true);
+		window.removeEventListener('touchend', cancelHold, true);
+		window.removeEventListener('touchcancel', cancelHold, true);
+		window.removeEventListener('blur', cancelHold);
+		window.document.removeEventListener('visibilitychange', onHoldVisibility);
 	};
-	dragHoldTimer = window.setTimeout(() => {
-		cancelHold();
-		beginModelRowDrag(kind, row.id, startY);
-	}, MODEL_ROW_DRAG_HOLD_MS);
-	window.addEventListener('pointermove', onHoldMove);
-	window.addEventListener('pointerup', cancelHold);
-	window.addEventListener('pointercancel', cancelHold);
+	dragCancelHold = cancelHold;
+	if (!isMouse) {
+		dragHoldTimer = window.setTimeout(() => {
+			cancelHold();
+			if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+				navigator.vibrate(10);
+			}
+			beginModelRowDrag(kind, row.id, startY, pointerId);
+		}, MODEL_ROW_DRAG_TOUCH_HOLD_MS);
+	}
+	window.addEventListener('pointermove', onHoldMove, true);
+	window.addEventListener('pointerup', onHoldPointerEnd, true);
+	window.addEventListener('pointercancel', onHoldPointerEnd, true);
+	window.addEventListener('mouseup', onHoldMouseUp, true);
+	window.addEventListener('touchend', cancelHold, true);
+	window.addEventListener('touchcancel', cancelHold, true);
+	window.addEventListener('blur', cancelHold);
+	window.document.addEventListener('visibilitychange', onHoldVisibility);
 }
 
 function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
@@ -3059,105 +3241,344 @@ function activeModelRowEls(kind: ModelRowKind): HTMLElement[] {
 	return Array.from(window.document.querySelectorAll<HTMLElement>('[data-model-row-id]')).filter(el => activeIds.has(el.dataset.modelRowId!));
 }
 
-function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number) {
-	const rows = activeModelRows(kind);
-	const from = rows.findIndex(r => r.id === id);
-	// 行距 = 行高 + 间距，用相邻行 offsetTop 差量取（不受 transform 影响）；量不到时退化为自身高度
+function resolveAutoScrollDelta(clientY: number, dtMs: number): number {
+	if (!dragScrollContainer) return 0;
+
+	const visibleTop = dragContainerTop + dragTopInset;
+	const visibleBottom = dragContainerBottom - dragBottomInset;
+	const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+	if (visibleHeight <= 0) return 0;
+
+	const edgeZone = Math.min(84, Math.max(52, visibleHeight * 0.2));
+	let speed = 0;
+	if (clientY < visibleTop + edgeZone) {
+		const ratio = Math.min(1.5, Math.max(0, (visibleTop + edgeZone - clientY) / edgeZone));
+		// 从 0 平滑起速，消除进入边缘区时的突兀冲量
+		speed = -(ratio * ratio * 12);
+	} else if (clientY > visibleBottom - edgeZone) {
+		const ratio = Math.min(1.5, Math.max(0, (clientY - (visibleBottom - edgeZone)) / edgeZone));
+		speed = ratio * ratio * 12;
+	}
+	if (Math.abs(speed) < 0.25) return 0;
+
+	const frameScale = Math.min(2.5, Math.max(0.5, dtMs / 16.67));
+	return speed * frameScale;
+}
+
+function stopModelRowAutoScroll() {
+	if (dragAutoScrollRaf != null) {
+		window.cancelAnimationFrame(dragAutoScrollRaf);
+		dragAutoScrollRaf = null;
+	}
+	dragAutoScrollLastTs = 0;
+}
+
+function stopModelRowMoveRaf() {
+	if (dragMoveRaf != null) {
+		window.cancelAnimationFrame(dragMoveRaf);
+		dragMoveRaf = null;
+	}
+}
+
+function stepModelRowAutoScroll(ts: number) {
+	dragAutoScrollRaf = null;
+	const drag = modelRowDrag.value;
+	const container = dragScrollContainer;
+	if (!drag || !container) {
+		dragAutoScrollLastTs = 0;
+		return;
+	}
+
+	const dt = dragAutoScrollLastTs > 0 ? ts - dragAutoScrollLastTs : 16.67;
+	dragAutoScrollLastTs = ts;
+	const delta = resolveAutoScrollDelta(dragLastClientY, dt);
+	if (delta === 0) {
+		dragAutoScrollLastTs = 0;
+		return;
+	}
+
+	const prevTop = dragCurrentScrollTop;
+	const nextTop = Math.min(Math.max(prevTop + delta, 0), dragMaxScroll);
+	if (nextTop !== prevTop) {
+		dragCurrentScrollTop = nextTop;
+		container.scrollTop = nextTop;
+		updateModelRowDrag(dragLastClientY);
+		dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
+	} else {
+		dragAutoScrollLastTs = 0;
+	}
+}
+
+function ensureModelRowAutoScroll() {
+	if (dragAutoScrollRaf != null) return;
+	if (resolveAutoScrollDelta(dragLastClientY, 16.67) === 0) return;
+	dragAutoScrollLastTs = 0;
+	dragAutoScrollRaf = window.requestAnimationFrame(stepModelRowAutoScroll);
+}
+
+function onModelRowDragContainerScroll() {
+	if (!dragScrollContainer || !modelRowDrag.value) return;
+	const top = dragScrollContainer.scrollTop;
+	if (top === dragCurrentScrollTop) return;
+	dragCurrentScrollTop = top;
+	updateModelRowDrag(dragLastClientY);
+}
+
+function modelRowGhostLabel(kind: ModelRowKind, id: string): { title: string; meta: string } {
+	if (kind === 'llm') {
+		const row = form.state.agentLlmModelRows.find(r => r.id === id);
+		return { title: row?.name.trim() || '未命名模型', meta: row ? llmModelRowMeta(row) : '' };
+	}
+	if (kind === 'image') {
+		const row = form.state.agentImageModelRows.find(r => r.id === id);
+		return { title: row?.name.trim() || '未命名生图模型', meta: row ? imageModelRowMeta(row) : '' };
+	}
+	const row = form.state.agentVisionModelRows.find(r => r.id === id);
+	return { title: row?.name.trim() || '未命名识图模型', meta: row ? visionModelRowMeta(row) : '' };
+}
+
+function updateModelRowDrag(clientY: number) {
+	const drag = modelRowDrag.value;
+	if (!drag || dragSnapping) return;
+	// 直接操作浮层 transform，走 GPU 合成层，不触发 Vue 重渲染与布局
+	const ghostEl = modelRowGhostRef.value;
+	if (ghostEl) {
+		ghostEl.style.transform = `translate3d(0, ${clientY - dragGhostGrabOffsetY}px, 0)`;
+	}
+	// 全程使用缓存的初始布局坐标 + 滚动差值，零 querySelectorAll / getBoundingClientRect / offsetTop
+	const scrollDelta = dragCurrentScrollTop - dragStartScrollTop;
+	const pointerY = clientY - (dragParentInitialTop - scrollDelta);
+	let nextInsertIndex = dragCachedRows.length;
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		if (pointerY < dragCachedRows[i].centerY) {
+			nextInsertIndex = i;
+			break;
+		}
+	}
+	// 仅跨行时用 GPU translate3d 平滑让位开槽（无横向插入线、无重绘、零 Vue 重渲染）
+	applyRowParting(nextInsertIndex);
+}
+
+function onModelRowDragTouchMove(ev: TouchEvent) {
+	if (!modelRowDrag.value || dragSnapping) return;
+	ev.preventDefault();
+}
+
+async function beginModelRowDrag(kind: ModelRowKind, id: string, startY: number, pointerId: number) {
+	// 展开的大卡片起拖时自动收起为单行，确保让位间距紧凑自然
+	if (collapseModelRowIfExpanded(kind, id)) {
+		await nextTick();
+	}
 	const els = activeModelRowEls(kind);
 	const selfIndex = els.findIndex(el => el.dataset.modelRowId === id);
 	const self = selfIndex >= 0 ? els[selfIndex] : null;
-	let rowH = 0;
-	if (self) {
-		if (selfIndex < els.length - 1) rowH = els[selfIndex + 1].offsetTop - self.offsetTop;
-		else if (selfIndex > 0) rowH = self.offsetTop - els[selfIndex - 1].offsetTop;
-		else rowH = self.offsetHeight;
+	if (!self) return;
+	const rect = self.getBoundingClientRect();
+	const ghostGrabOffsetY = Math.min(Math.max(startY - rect.top, 10), Math.max(10, rect.height - 10));
+	const { title: ghostTitle, meta: ghostMeta } = modelRowGhostLabel(kind, id);
+
+	dragSnapping = false;
+	dragPointerId = pointerId;
+	dragGhostGrabOffsetY = ghostGrabOffsetY;
+	dragScrollContainer = getScrollContainer(self) ?? (window.document.scrollingElement as HTMLElement | null);
+	dragLastClientY = startY;
+	dragTopInset = getStickyTop(self, dragScrollContainer);
+	const stickyBottom = getStickyBottom(self, dragScrollContainer);
+	dragBottomInset = Math.max(stickyBottom, window.innerWidth <= 600 ? 64 : 0);
+
+	if (dragScrollContainer) {
+		const isRootScroller = dragScrollContainer === window.document.scrollingElement || dragScrollContainer === window.document.documentElement;
+		const cRect = isRootScroller
+			? { top: 0, bottom: window.innerHeight }
+			: dragScrollContainer.getBoundingClientRect();
+		dragContainerTop = cRect.top;
+		dragContainerBottom = cRect.bottom;
+		dragMaxScroll = Math.max(0, dragScrollContainer.scrollHeight - dragScrollContainer.clientHeight);
+		dragStartScrollTop = dragScrollContainer.scrollTop;
+		dragCurrentScrollTop = dragStartScrollTop;
+	} else {
+		dragContainerTop = 0;
+		dragContainerBottom = window.innerHeight;
+		dragMaxScroll = 0;
+		dragStartScrollTop = 0;
+		dragCurrentScrollTop = 0;
 	}
-	modelRowDrag.value = { kind, id, startY, dy: 0, overId: null, overPos: 'before', from, rowH, insertIndex: from, snapping: false };
-	window.addEventListener('pointermove', onModelRowDragMove, { passive: false });
-	window.addEventListener('pointerup', endModelRowDrag);
-	window.addEventListener('pointercancel', cancelModelRowDrag);
+
+	const selfTop = self.offsetTop;
+	const selfHeight = self.offsetHeight;
+	let rowStep = selfHeight;
+	if (selfIndex < els.length - 1) {
+		rowStep = els[selfIndex + 1].offsetTop - selfTop;
+	} else if (selfIndex > 0) {
+		const prevEl = els[selfIndex - 1];
+		rowStep = selfHeight + (selfTop - (prevEl.offsetTop + prevEl.offsetHeight));
+	}
+
+	const others = els.filter(el => el.dataset.modelRowId !== id);
+	const parent = (self.offsetParent ?? others[0]?.offsetParent) as HTMLElement | null;
+	dragParentInitialTop = parent ? parent.getBoundingClientRect().top : 0;
+	dragFromIndex = selfIndex;
+	dragInsertIndex = selfIndex;
+	dragSelfInitialTop = selfTop;
+	dragSelfHeight = selfHeight;
+	dragRowStep = rowStep;
+	dragCachedRows = others.map(el => ({
+		id: el.dataset.modelRowId!,
+		el,
+		top: el.offsetTop,
+		height: el.offsetHeight,
+		centerY: el.offsetTop + el.offsetHeight / 2,
+	}));
+
+	// 为其余行一次性开启 GPU transform 过渡，拖拽期间只改 transform，全程零重绘
+	for (let i = 0; i < dragCachedRows.length; i++) {
+		const el = dragCachedRows[i].el;
+		el.style.willChange = 'transform';
+		el.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)';
+		el.style.transform = 'translate3d(0, 0, 0)';
+	}
+
+	dragPrevBodyCursor = window.document.body.style.cursor;
+	dragPrevBodyUserSelect = window.document.body.style.userSelect;
+	window.document.body.style.cursor = 'grabbing';
+	window.document.body.style.userSelect = 'none';
+
+	modelRowDrag.value = {
+		kind,
+		id,
+		ghostLeft: rect.left,
+		ghostWidth: rect.width,
+		ghostInitialTop: startY - ghostGrabOffsetY,
+		ghostTitle,
+		ghostMeta,
+	};
+	window.addEventListener('pointermove', onModelRowDragMove, { passive: false, capture: true });
+	window.addEventListener('touchmove', onModelRowDragTouchMove, { passive: false });
+	dragScrollContainer?.addEventListener('scroll', onModelRowDragContainerScroll, { passive: true });
+	window.addEventListener('pointerup', onModelRowDragPointerUp, true);
+	window.addEventListener('pointercancel', onModelRowDragPointerCancel, true);
+	window.addEventListener('mouseup', onModelRowDragMouseUp, true);
+	window.addEventListener('touchend', endModelRowDrag, true);
+	window.addEventListener('touchcancel', cancelModelRowDrag, true);
+	window.addEventListener('blur', cancelModelRowDrag);
+	window.addEventListener('keydown', onModelRowDragKeyDown);
+	window.document.addEventListener('visibilitychange', onModelRowDragVisibilityChange);
 }
 
 function onModelRowDragMove(ev: PointerEvent) {
-	const drag = modelRowDrag.value;
-	if (!drag || drag.snapping) return;
-	ev.preventDefault();
-	drag.dy = ev.clientY - drag.startY;
-	// 用 offsetTop（布局坐标）而非 getBoundingClientRect：让位行的 transform 不能反馈影响命中计算，否则会抖动
-	const els = activeModelRowEls(drag.kind).filter(el => el.dataset.modelRowId !== drag.id);
-	const parent = els[0]?.offsetParent as HTMLElement | null;
-	let overId: string | null = null;
-	let overPos: 'before' | 'after' = 'before';
-	if (parent) {
-		const pointerY = ev.clientY - parent.getBoundingClientRect().top;
-		for (const el of els) {
-			const center = el.offsetTop + el.offsetHeight / 2;
-			if (pointerY < center) {
-				overId = el.dataset.modelRowId!;
-				overPos = 'before';
-				break;
-			}
-			overId = el.dataset.modelRowId!;
-			overPos = 'after';
-		}
+	if (!modelRowDrag.value || dragSnapping) return;
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	// 鼠标左键已松开（例如在窗口外/滚动条/失去焦点时释放漏掉 pointerup），立即结束拖拽避免持续跟随
+	if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
+		endModelRowDrag();
+		return;
 	}
-	drag.overId = overId;
-	drag.overPos = overPos;
-	if (overId == null) {
-		drag.insertIndex = drag.from;
+	ev.preventDefault();
+	dragLastClientY = ev.clientY;
+	if (dragMoveRaf == null) {
+		dragMoveRaf = window.requestAnimationFrame(() => {
+			dragMoveRaf = null;
+			updateModelRowDrag(dragLastClientY);
+			ensureModelRowAutoScroll();
+		});
+	}
+}
+
+function onModelRowDragPointerUp(ev: PointerEvent) {
+	if (dragSnapping) return;
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	endModelRowDrag();
+}
+
+function onModelRowDragPointerCancel(ev: PointerEvent) {
+	if (dragSnapping) return;
+	if (dragPointerId != null && ev.pointerId !== dragPointerId) return;
+	cancelModelRowDrag();
+}
+
+function onModelRowDragMouseUp(ev: MouseEvent) {
+	if (dragSnapping) return;
+	if (ev.button === 0) endModelRowDrag();
+}
+
+function onModelRowDragKeyDown(ev: KeyboardEvent) {
+	if (ev.key === 'Escape') cancelModelRowDrag();
+}
+
+function onModelRowDragVisibilityChange() {
+	if (window.document.hidden) cancelModelRowDrag();
+}
+
+function finishDragWithGlide(commit: boolean) {
+	const drag = modelRowDrag.value;
+	if (!drag || dragSnapping) return;
+
+	const targetIndex = commit ? dragInsertIndex : dragFromIndex;
+	if (!commit) {
+		applyRowParting(dragFromIndex);
+	}
+	const targetY = computeTargetSlotViewportY(targetIndex);
+	const moved = commit && targetIndex !== dragFromIndex && dragCachedRows.length > 0;
+	const targetOverId = moved
+		? (targetIndex < dragCachedRows.length ? dragCachedRows[targetIndex].id : dragCachedRows[dragCachedRows.length - 1].id)
+		: null;
+	const targetOverPos: 'before' | 'after' = targetIndex < dragCachedRows.length ? 'before' : 'after';
+
+	dragSnapping = true;
+	stopModelRowMoveRaf();
+	stopModelRowAutoScroll();
+	detachDragListeners();
+
+	const ghostEl = modelRowGhostRef.value;
+	const finalize = () => {
+		if (dragSnapTimer != null) {
+			window.clearTimeout(dragSnapTimer);
+			dragSnapTimer = null;
+		}
+		dragFinishSnap = null;
+		dragSnapping = false;
+		clearShiftedRows();
+		dragCachedRows = [];
+		window.document.body.style.cursor = dragPrevBodyCursor;
+		window.document.body.style.userSelect = dragPrevBodyUserSelect;
+		modelRowDrag.value = null;
+		if (moved && targetOverId != null) {
+			if (drag.kind === 'llm') {
+				reorderModelRowById(form.state.agentLlmModelRows, drag.id, targetOverId, targetOverPos);
+			} else if (drag.kind === 'image') {
+				reorderModelRowById(form.state.agentImageModelRows, drag.id, targetOverId, targetOverPos);
+			} else {
+				reorderModelRowById(form.state.agentVisionModelRows, drag.id, targetOverId, targetOverPos);
+			}
+		}
+	};
+
+	if (ghostEl) {
+		dragFinishSnap = finalize;
+		ghostEl.style.transition = 'transform 170ms cubic-bezier(0.2, 0, 0, 1)';
+		ghostEl.style.transform = `translate3d(0, ${targetY}px, 0)`;
+		const inner = ghostEl.firstElementChild as HTMLElement | null;
+		if (inner) {
+			inner.style.transition = 'transform 170ms cubic-bezier(0.2, 0, 0, 1), box-shadow 170ms ease';
+			inner.style.transform = 'scale(1)';
+			inner.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.16)';
+		}
+		dragSnapTimer = window.setTimeout(finalize, 175);
 	} else {
-		const others = activeModelRows(drag.kind).filter(r => r.id !== drag.id);
-		const k = others.findIndex(r => r.id === overId);
-		drag.insertIndex = k < 0 ? drag.from : k + (overPos === 'after' ? 1 : 0);
+		finalize();
 	}
 }
 
 function endModelRowDrag() {
-	const drag = modelRowDrag.value;
-	cleanupModelRowDragListeners();
-	if (!drag) return;
-	// 吸附：先动画到目标格位，再一次性提交重排并清除 transform——新 flow 位置恰好等于吸附落点，视觉无缝
-	const noMove = drag.overId == null || drag.overId === drag.id;
-	snapModelRowDrag(drag, noMove ? 0 : (drag.insertIndex - drag.from) * drag.rowH, () => {
-		if (noMove) return;
-		if (drag.kind === 'llm') {
-			reorderModelRowById(form.state.agentLlmModelRows, drag.id, drag.overId!, drag.overPos);
-		} else if (drag.kind === 'image') {
-			reorderModelRowById(form.state.agentImageModelRows, drag.id, drag.overId!, drag.overPos);
-		} else {
-			reorderModelRowById(form.state.agentVisionModelRows, drag.id, drag.overId!, drag.overPos);
-		}
-	});
+	finishDragWithGlide(true);
 }
 
 function cancelModelRowDrag() {
-	const drag = modelRowDrag.value;
-	cleanupModelRowDragListeners();
-	if (!drag) return;
-	snapModelRowDrag(drag, 0, () => {});
-}
-
-function snapModelRowDrag(drag: ModelRowDrag, targetDy: number, commit: () => void) {
-	drag.snapping = true;
-	drag.dy = targetDy;
-	dragSnapTimer = window.setTimeout(() => {
-		dragSnapTimer = null;
-		modelRowDrag.value = null;
-		commit();
-	}, MODEL_ROW_SNAP_MS);
-}
-
-/** 拖拽中某行的位移样式：拖动行跟随指针；被跨越的行反向让出拖动行的高度（自身高度无关，跨过即平移一个行距） */
-function modelRowDragStyle(rowId: string): { transform: string } | null {
-	const drag = modelRowDrag.value;
-	if (!drag) return null;
-	if (drag.id === rowId) return { transform: `translateY(${drag.dy}px)` };
-	const rows = activeModelRows(drag.kind);
-	const j = rows.filter(r => r.id !== drag.id).findIndex(r => r.id === rowId);
-	if (j < 0) return null;
-	if (j >= drag.from && j < drag.insertIndex) return { transform: `translateY(${-drag.rowH}px)` };
-	if (j >= drag.insertIndex && j < drag.from) return { transform: `translateY(${drag.rowH}px)` };
-	return null;
+	if (dragFinishSnap) {
+		dragFinishSnap();
+		return;
+	}
+	finishDragWithGlide(false);
 }
 
 /** 把 fromId 行移动到 overId 行的前/后；目标缺失时放回原位 */
@@ -3173,15 +3594,43 @@ function reorderModelRowById<T extends { id: string }>(rows: T[], fromId: string
 	rows.splice(overPos === 'after' ? target + 1 : target, 0, row);
 }
 
+function detachDragListeners() {
+	dragScrollContainer?.removeEventListener('scroll', onModelRowDragContainerScroll);
+	dragPointerId = null;
+	dragScrollContainer = null;
+	window.removeEventListener('pointermove', onModelRowDragMove, true);
+	window.removeEventListener('touchmove', onModelRowDragTouchMove);
+	window.removeEventListener('pointerup', onModelRowDragPointerUp, true);
+	window.removeEventListener('pointercancel', onModelRowDragPointerCancel, true);
+	window.removeEventListener('mouseup', onModelRowDragMouseUp, true);
+	window.removeEventListener('touchend', endModelRowDrag, true);
+	window.removeEventListener('touchcancel', cancelModelRowDrag, true);
+	window.removeEventListener('blur', cancelModelRowDrag);
+	window.removeEventListener('keydown', onModelRowDragKeyDown);
+	window.document.removeEventListener('visibilitychange', onModelRowDragVisibilityChange);
+}
+
 function cleanupModelRowDragListeners() {
-	window.removeEventListener('pointermove', onModelRowDragMove);
-	window.removeEventListener('pointerup', endModelRowDrag);
-	window.removeEventListener('pointercancel', cancelModelRowDrag);
+	stopModelRowMoveRaf();
+	stopModelRowAutoScroll();
+	if (dragSnapTimer != null) {
+		window.clearTimeout(dragSnapTimer);
+		dragSnapTimer = null;
+	}
+	dragFinishSnap = null;
+	dragSnapping = false;
+	clearShiftedRows();
+	dragCachedRows = [];
+	if (modelRowDrag.value != null) {
+		window.document.body.style.cursor = dragPrevBodyCursor;
+		window.document.body.style.userSelect = dragPrevBodyUserSelect;
+	}
+	detachDragListeners();
 }
 
 onBeforeUnmount(() => {
+	if (dragCancelHold) dragCancelHold();
 	if (dragHoldTimer != null) window.clearTimeout(dragHoldTimer);
-	if (dragSnapTimer != null) window.clearTimeout(dragSnapTimer);
 	cleanupModelRowDragListeners();
 });
 
@@ -3567,43 +4016,49 @@ onMounted(() => {
 }
 
 .modelRowDragging {
-	z-index: 4;
-	border-color: var(--MI_THEME-accent);
-	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-	cursor: grabbing;
+	visibility: hidden;
+	pointer-events: none;
 }
 
-/* 拖拽中被跨越的行平滑让位 */
-.modelRowShiftable {
-	transition: transform 0.16s ease;
+.modelRowGhost {
+	position: fixed;
+	top: 0;
+	z-index: 2000;
+	pointer-events: none;
+	will-change: transform;
 }
 
-/* 松手后被拖行吸附到目标格位 */
-.modelRowSnapping {
-	transition: transform 0.16s ease;
+.modelRowGhostInner {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	border: solid 1.5px var(--MI_THEME-accent);
+	background: var(--MI_THEME-panel);
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+	color: var(--MI_THEME-fg);
+	box-sizing: border-box;
+	animation: modelRowGhostLift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
-.modelRowDropBefore,
-.modelRowDropAfter {
-	&::after {
-		content: '';
-		position: absolute;
-		left: 8px;
-		right: 8px;
-		height: 2px;
-		border-radius: 999px;
-		background: var(--MI_THEME-accent);
-		z-index: 3;
-		pointer-events: none;
+@keyframes modelRowGhostLift {
+	from {
+		opacity: 0.9;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0.98;
+		transform: scale(1.015);
 	}
 }
 
-.modelRowDropBefore::after {
-	top: 0;
-}
-
-.modelRowDropAfter::after {
-	bottom: 0;
+.modelRowGhostGrip {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 4px;
+	color: var(--MI_THEME-accent);
+	flex-shrink: 0;
 }
 
 .modelRowGrip {

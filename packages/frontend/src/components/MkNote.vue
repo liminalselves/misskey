@@ -12,8 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	tabindex="0"
 >
 	<MkNoteSub v-if="appearNote.replyId && !renoteCollapsed" :note="appearNote?.reply ?? null" :class="$style.replyTo"/>
-	<div v-if="pinned" :class="$style.tip"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
-	<div v-if="isRenote" :class="$style.renote">
+	<div v-if="pinned" :class="$style.tip" @click="openDetail"><i class="ti ti-pin"></i> {{ i18n.ts.pinnedNote }}</div>
+	<div v-if="isRenote" :class="$style.renote" @click="openDetail">
 		<div v-if="note.channel" :class="$style.colorBar" :style="{ background: note.channel.color }"></div>
 		<MkAvatar :class="$style.renoteAvatar" :user="note.user" link preview/>
 		<i class="ti ti-repeat" style="margin-right: 4px;"></i>
@@ -87,10 +87,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 						</div>
 					</div>
-					<div v-if="appearNote.files && appearNote.files.length > 0" data-note-interactive style="margin-top: 8px;">
+					<div v-if="appearNote.files && appearNote.files.length > 0" style="margin-top: 8px;">
 						<MkMediaList ref="galleryEl" :mediaList="appearNote.files" :user="appearNote.user"/>
 					</div>
-					<div v-if="appearNote.poll" data-note-interactive>
+					<div v-if="appearNote.poll">
 						<MkPoll
 							:noteId="appearNote.id"
 							:multiple="appearNote.poll.multiple"
@@ -101,10 +101,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:class="$style.poll"
 						/>
 					</div>
-					<div v-if="isEnabledUrlPreview" data-note-interactive>
+					<div v-if="isEnabledUrlPreview">
 						<MkUrlPreview v-for="url in urls" :key="url" :url="url" :compact="true" :detail="false" :class="$style.urlPreview"/>
 					</div>
-					<div v-if="appearNote.renoteId" data-note-interactive :class="$style.quote"><MkNoteSimple :note="appearNote?.renote ?? null" :class="$style.quoteNote"/></div>
+					<div v-if="appearNote.renoteId" :class="$style.quote"><MkNoteSimple data-note-interactive :note="appearNote?.renote ?? null" :class="$style.quoteNote"/></div>
 					<button v-if="isLong && collapsed" :class="$style.collapsed" class="_button" @click="collapsed = false">
 						<span :class="$style.collapsedLabel">{{ i18n.ts.showMore }}</span>
 					</button>
@@ -114,20 +114,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 				<MkA v-if="appearNote.channel && !inChannel" :class="$style.channel" :to="`/channels/${appearNote.channel.id}`"><i class="ti ti-device-tv"></i> {{ appearNote.channel.name }}</MkA>
 			</div>
-			<div v-if="appearNote.reactionAcceptance !== 'likeOnly'" data-note-interactive style="margin-top: 6px;">
-				<MkReactionsViewer
-					:reactions="$appearNote.reactions"
-					:reactionEmojis="$appearNote.reactionEmojis"
-					:myReaction="$appearNote.myReaction"
-					:noteId="appearNote.id"
-					:maxNumber="16"
-					@mockUpdateMyReaction="emitUpdReaction"
-				>
-					<template #more>
-						<MkA :to="`/notes/${appearNote.id}/reactions`" :class="[$style.reactionOmitted]">{{ i18n.ts.more }}</MkA>
-					</template>
-				</MkReactionsViewer>
-			</div>
+			<MkReactionsViewer
+				v-if="appearNote.reactionAcceptance !== 'likeOnly'"
+				style="margin-top: 6px;"
+				:reactions="$appearNote.reactions"
+				:reactionEmojis="$appearNote.reactionEmojis"
+				:myReaction="$appearNote.myReaction"
+				:noteId="appearNote.id"
+				:maxNumber="16"
+				@mockUpdateMyReaction="emitUpdReaction"
+			>
+				<template #more>
+					<MkA :to="`/notes/${appearNote.id}/reactions`" :class="[$style.reactionOmitted]">{{ i18n.ts.more }}</MkA>
+				</template>
+			</MkReactionsViewer>
 			<footer :class="$style.footer">
 				<button :class="$style.footerButton" class="_button" @click="reply()">
 					<i class="ti ti-arrow-back-up"></i>
@@ -487,6 +487,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 	font-size: 90%;
 	white-space: pre;
 	color: #d28a3f;
+	cursor: pointer;
 }
 
 .tip + .article {
@@ -506,6 +507,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 	line-height: 28px;
 	white-space: pre;
 	color: var(--MI_THEME-renote);
+	cursor: pointer;
 
 	& + .article {
 		padding-top: 8px;

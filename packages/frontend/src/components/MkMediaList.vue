@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div ref="rootEl" :class="$style.root">
-	<XBanner v-for="media in medias.nonPreviewable" :key="media.id" :media="media"/>
+	<XBanner v-for="media in medias.nonPreviewable" :key="media.id" data-note-interactive :media="media"/>
 	<div v-if="count > 0" :class="$style.container">
 		<div
 			ref="gallery"
@@ -20,10 +20,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			]"
 		>
 			<template v-for="media in medias.previewable">
-				<XDeletedFile v-if="media.isDeleted" :key="`deleted:${media.id}`" :class="$style.media" :file="media"/>
+				<XDeletedFile v-if="media.isDeleted" :key="`deleted:${media.id}`" data-note-interactive :class="$style.media" :file="media"/>
 				<XAudio
 					v-if="!media.isDeleted && media.type.startsWith('audio')"
 					:key="`audio:${media.id}`"
+					data-note-interactive
 					:class="$style.media"
 					:audio="media"
 					@mediaClick="onMediaClick(media)"
@@ -32,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-if="!media.isDeleted && media.type.startsWith('video')"
 					:key="`video:${media.id}`"
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XVideo> | null); }"
+					data-note-interactive
 					:class="$style.media"
 					:video="media"
 					@mediaClick="onMediaClick(media)"
@@ -40,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-else-if="!media.isDeleted && media.type.startsWith('image')"
 					:key="`image:${media.id}`"
 					:ref="(comp) => { mediaComponents.set(media.id, comp as InstanceType<typeof XImage> | null); }"
+					data-note-interactive
 					:marker="`${markerId}:${media.id}`"
 					:disableImageLink="true"
 					:class="$style.media"

@@ -1248,6 +1248,16 @@ export class MiMeta {
 	})
 	public agentImageTokenBalanceTtlSeconds: number;
 
+	@Column('integer', {
+		default: 180,
+	})
+	public agentImageRequestTimeoutSeconds: number;
+
+	@Column('integer', {
+		default: 60,
+	})
+	public agentImageDownloadTimeoutSeconds: number;
+
 	@Column('boolean', {
 		default: false,
 	})

@@ -2082,77 +2082,148 @@ export class ChatService {
 		sinceId?: MiChatMessage['id'] | null;
 		untilId?: MiChatMessage['id'] | null;
 	}) {
-		const q = this.queryService.makePaginationQuery(
-			this.chatMessagesRepository.createQueryBuilder('message'),
-			params.sinceId,
-			params.untilId,
-		);
+		const pattern = `%${sqlLikeEscape(query)}%`;
+		const isAsc = Boolean(params.sinceId && !params.untilId);
+
+		const findBranchIds = async (applyScope: (qb: ReturnType<ChatMessagesRepository['createQueryBuilder']>) => void): Promise<string[]> => {
+			const qb = this.queryService.makePaginationQuery(
+				this.chatMessagesRepository.createQueryBuilder('message')
+					.select('message.id', 'id'),
+				params.sinceId,
+				params.untilId,
+			);
+			applyScope(qb);
+			qb.andWhere('message.recalledAt IS NULL');
+			qb.andWhere('message.systemType IS NULL');
+			qb.andWhere('message.text IS NOT NULL');
+			qb.andWhere(`message.text ILIKE :q ESCAPE '\\'`, { q: pattern });
+
+			const rows = await qb.limit(limit).getRawMany<{ id: string }>();
+			return rows.map(row => row.id);
+		};
+
+		// 拆分可见范围分支并先只查 message.id：避免 OR + 多路 IN(subquery) + 5 表 LEFT JOIN 引发全表扫描超时
+		const branchQueries: Promise<string[]>[] = [];
 
 		if (params.roomId) {
-			q.andWhere('message.toRoomId = :roomId', { roomId: params.roomId });
+			const roomId = params.roomId;
 			const effectiveFromUserId = params.fromUserId ?? params.userId;
-			if (effectiveFromUserId) {
-				q.andWhere('message.fromUserId = :fromUserId', { fromUserId: effectiveFromUserId });
-			}
+			branchQueries.push(findBranchIds(qb => {
+				qb.andWhere('message.toRoomId = :roomId', { roomId });
+				if (effectiveFromUserId) {
+					qb.andWhere('message.fromUserId = :fromUserId', { fromUserId: effectiveFromUserId });
+				}
+			}));
 		} else if (params.userId) {
-			q.andWhere(new Brackets(qb => {
-				qb
-					.where(new Brackets(qb => {
-						qb
-							.where('message.fromUserId = :meId')
-							.andWhere('message.toUserId = :otherId');
-					}))
-					.orWhere(new Brackets(qb => {
-						qb
-							.where('message.fromUserId = :otherId')
-							.andWhere('message.toUserId = :meId');
-					}));
-			}))
-				.setParameter('meId', meId)
-				.setParameter('otherId', params.userId);
+			const otherId = params.userId;
 			if (params.fromUserId) {
-				q.andWhere('message.fromUserId = :fromUserId', { fromUserId: params.fromUserId });
+				if (params.fromUserId === meId) {
+					branchQueries.push(findBranchIds(qb => {
+						qb.andWhere('message.fromUserId = :meId', { meId })
+							.andWhere('message.toUserId = :otherId', { otherId })
+							.andWhere('message.toRoomId IS NULL');
+					}));
+				} else if (params.fromUserId === otherId) {
+					branchQueries.push(findBranchIds(qb => {
+						qb.andWhere('message.fromUserId = :otherId', { otherId })
+							.andWhere('message.toUserId = :meId', { meId })
+							.andWhere('message.toRoomId IS NULL');
+					}));
+				} else {
+					return [];
+				}
+			} else if (otherId === meId) {
+				branchQueries.push(findBranchIds(qb => {
+					qb.andWhere('message.fromUserId = :meId', { meId })
+						.andWhere('message.toUserId = :meId', { meId })
+						.andWhere('message.toRoomId IS NULL');
+				}));
+			} else {
+				branchQueries.push(
+					findBranchIds(qb => {
+						qb.andWhere('message.fromUserId = :meId', { meId })
+							.andWhere('message.toUserId = :otherId', { otherId })
+							.andWhere('message.toRoomId IS NULL');
+					}),
+					findBranchIds(qb => {
+						qb.andWhere('message.fromUserId = :otherId', { otherId })
+							.andWhere('message.toUserId = :meId', { meId })
+							.andWhere('message.toRoomId IS NULL');
+					}),
+				);
 			}
+		} else if (params.fromUserId === meId) {
+			branchQueries.push(findBranchIds(qb => {
+				qb.andWhere('message.fromUserId = :meId', { meId });
+			}));
 		} else {
-			const membershipsQuery = this.chatRoomMembershipsRepository.createQueryBuilder('membership')
-				.select('membership.roomId')
-				.where('membership.userId = :meId', { meId: meId });
+			const [memberships, ownedRooms] = await Promise.all([
+				this.chatRoomMembershipsRepository.find({
+					select: { roomId: true },
+					where: { userId: meId },
+				}),
+				this.chatRoomsRepository.find({
+					select: { id: true },
+					where: { ownerId: meId },
+				}),
+			]);
+			const roomIds = [...new Set([
+				...memberships.map(m => m.roomId),
+				...ownedRooms.map(r => r.id),
+			])];
 
-			const ownedRoomsQuery = this.chatRoomsRepository.createQueryBuilder('room')
-				.select('room.id')
-				.where('room.ownerId = :meId', { meId });
+			if (!params.fromUserId) {
+				branchQueries.push(findBranchIds(qb => {
+					qb.andWhere('message.fromUserId = :meId', { meId });
+				}));
+			}
 
-			q.andWhere(new Brackets(qb => {
-				qb
-					.where('message.fromUserId = :meId')
-					.orWhere('message.toUserId = :meId')
-					.orWhere(`message.toRoomId IN (${membershipsQuery.getQuery()})`)
-					.orWhere(`message.toRoomId IN (${ownedRoomsQuery.getQuery()})`);
+			branchQueries.push(findBranchIds(qb => {
+				qb.andWhere('message.toUserId = :meId', { meId })
+					.andWhere('message.toRoomId IS NULL');
+				if (params.fromUserId) {
+					qb.andWhere('message.fromUserId = :fromUserId', { fromUserId: params.fromUserId });
+				}
 			}));
 
-			q.setParameters(membershipsQuery.getParameters());
-			q.setParameters(ownedRoomsQuery.getParameters());
-
-			if (params.fromUserId) {
-				q.andWhere('message.fromUserId = :fromUserId', { fromUserId: params.fromUserId });
+			if (roomIds.length === 1) {
+				branchQueries.push(findBranchIds(qb => {
+					qb.andWhere('message.toRoomId = :roomId', { roomId: roomIds[0] });
+					if (params.fromUserId) {
+						qb.andWhere('message.fromUserId = :fromUserId', { fromUserId: params.fromUserId });
+					}
+				}));
+			} else if (roomIds.length > 1) {
+				branchQueries.push(findBranchIds(qb => {
+					qb.andWhere('message.toRoomId IN (:...roomIds)', { roomIds })
+						.andWhere('message.toRoomId IS NOT NULL');
+					if (params.fromUserId) {
+						qb.andWhere('message.fromUserId = :fromUserId', { fromUserId: params.fromUserId });
+					}
+				}));
 			}
 		}
 
-		q.andWhere('message.recalledAt IS NULL');
-		q.andWhere('message.systemType IS NULL');
-		q.andWhere('LOWER(message.text) LIKE :q', { q: `%${sqlLikeEscape(query.toLowerCase())}%` });
+		const branchIdLists = await Promise.all(branchQueries);
+		const matchedIds = [...new Set(branchIdLists.flat())];
+		if (matchedIds.length === 0) return [];
 
-		q.leftJoinAndSelect('message.file', 'file');
-		q.leftJoinAndSelect('message.fromUser', 'fromUser');
-		q.leftJoinAndSelect('message.toUser', 'toUser');
-		q.leftJoinAndSelect('message.toRoom', 'toRoom');
-		q.leftJoinAndSelect('toRoom.owner', 'toRoomOwner');
+		matchedIds.sort((a, b) => (
+			isAsc
+				? (a > b ? 1 : a < b ? -1 : 0)
+				: (a > b ? -1 : a < b ? 1 : 0)
+		));
+		const targetIds = matchedIds.slice(0, limit);
 
-		const messages = await q.limit(limit).getMany();
-
-		if (params.sinceId && !params.untilId) {
-			messages.sort((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
-		}
+		const messages = await this.chatMessagesRepository.createQueryBuilder('message')
+			.where('message.id IN (:...ids)', { ids: targetIds })
+			.leftJoinAndSelect('message.file', 'file')
+			.leftJoinAndSelect('message.fromUser', 'fromUser')
+			.leftJoinAndSelect('message.toUser', 'toUser')
+			.leftJoinAndSelect('message.toRoom', 'toRoom')
+			.leftJoinAndSelect('toRoom.owner', 'toRoomOwner')
+			.orderBy('message.id', 'DESC')
+			.getMany();
 
 		return messages;
 	}

@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="tab === 'chat'" class="_spacer" style="--MI_SPACER-w: 700px;">
 		<div class="_gaps">
 			<!-- 群组顶部信息条（群头像、置顶消息、群公告）与未读定位按钮共用粘性容器，避免信息条覆盖未读胶囊；禁言等输入限制统一显示在输入框 -->
-			<div v-if="(room && !notMember && (room.iconUrl || room.announcement || room.pinnedMessage)) || showUnreadJump" class="_gaps_s" :class="$style.stickyTopContainer">
+			<div v-if="(room && !notMember && (room.iconUrl || room.announcement || room.pinnedMessage)) || showUnreadJump" ref="stickyTopEl" class="_gaps_s" :class="$style.stickyTopContainer">
 				<div v-if="room && !notMember && (room.iconUrl || room.announcement || room.pinnedMessage)" class="_gaps_s" :class="$style.stickyTopBanners">
 					<div v-if="room.iconUrl" :class="$style.roomHeaderStrip">
 						<img :src="room.iconUrl" :alt="room.name" :class="$style.roomHeaderIcon"/>
@@ -140,11 +140,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<TransitionGroup
-					:enterActiveClass="prefer.s.animation ? $style.transition_x_enterActive : ''"
-					:leaveActiveClass="prefer.s.animation ? $style.transition_x_leaveActive : ''"
-					:enterFromClass="prefer.s.animation ? $style.transition_x_enterFrom : ''"
-					:leaveToClass="prefer.s.animation ? $style.transition_x_leaveTo : ''"
-					:moveClass="prefer.s.animation ? $style.transition_x_move : ''"
+					:enterActiveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_enterActive : ''"
+					:leaveActiveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_leaveActive : ''"
+					:enterFromClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_enterFrom : ''"
+					:leaveToClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_leaveTo : ''"
+					:moveClass="!suppressTimelineTransition && prefer.s.animation ? $style.transition_x_move : ''"
 					tag="div"
 					class="_gaps"
 				>
@@ -349,6 +349,7 @@ import type { PageHeaderItem } from '@/types/page-header.js';
 import * as os from '@/os.js';
 import { markRoomInvitationHandled } from '@/utility/chat-invitation-status.js';
 import { chatApiWithDialog, formatChatError } from '@/utility/chat-error.js';
+import { CHAT_HIGHLIGHT_CLEAR_MS, scrollElementIntoChatView, waitAnimationFrame } from '@/utility/chat-locate.js';
 import { useStream } from '@/stream.js';
 import * as sound from '@/utility/sound.js';
 import { i18n } from '@/i18n.js';
@@ -424,11 +425,15 @@ const showScrollToBottom = ref(false);
 provideMediaGalleryScope();
 
 const timelineEl = useTemplateRef('timelineEl');
+const stickyTopEl = useTemplateRef('stickyTopEl');
 const formRef = useTemplateRef('formRef');
 const membersComponentRef = useTemplateRef('membersComponentRef');
 const timeline = makeDateSeparatedTimelineComputedRef(messages);
 const highlightedMessageId = ref<string | null>(null);
+const suppressTimelineTransition = ref(false);
 let highlightTimeoutId: number | null = null;
+let locateSeq = 0;
+let suppressAutoScrollUntil = 0;
 let suspensionTimerId: number | null = null;
 let scrollFabListenerEl: HTMLElement | null = null;
 const replyingTo = ref<{ id: string; text?: string | null } | null>(null);
@@ -630,6 +635,7 @@ useMutationObserver(timelineEl, {
 	attributes: false,
 }, () => {
 	if (canFetchNewer.value) return;
+	if (Date.now() < suppressAutoScrollUntil) return;
 
 	const scrollContainer = getScrollContainer(timelineEl.value);
 	if (!scrollContainer) return;
@@ -783,9 +789,13 @@ async function loadContext(targetId: string, limit = 20): Promise<boolean> {
 		// sinceId 返回的是 ASC (旧->新)，我们需要 DESC (新->旧)
 		const normalizedNewer = newer.map(x => normalizeMessage(x)).reverse();
 
+		suppressTimelineTransition.value = true;
 		messages.value = [...normalizedNewer, normalizedTarget, ...normalizedOlder];
 		canFetchMore.value = older.length === limit;
 		canFetchNewer.value = newer.length === limit;
+		void nextTick().then(() => waitAnimationFrame()).then(() => {
+			suppressTimelineTransition.value = false;
+		});
 		return true;
 	} catch (err) {
 		console.error(err);
@@ -943,8 +953,8 @@ async function initialize() {
 					(connection.value as any)?.send('read', {});
 					void markAsRead();
 				}
-				await new Promise(resolve => window.setTimeout(resolve, 300));
-				await scrollToMessage(props.messageId);
+				await nextTick();
+				await scrollToMessage(props.messageId, { smooth: false });
 				return;
 			}
 
@@ -1041,8 +1051,8 @@ async function initialize() {
 					(connection.value as any)?.send('read', {});
 					void markAsRead();
 				}
-				await new Promise(resolve => window.setTimeout(resolve, 300));
-				await scrollToMessage(props.messageId);
+				await nextTick();
+				await scrollToMessage(props.messageId, { smooth: false });
 				return;
 			}
 
@@ -1085,6 +1095,7 @@ onActivated(() => {
 
 onDeactivated(() => {
 	isActivated = false;
+	clearMessageHighlight();
 });
 
 watch(() => [props.roomId, props.userId], (nextPair, prevPair) => {
@@ -1199,56 +1210,86 @@ async function fetchNewer() {
 	}
 }
 
-// 滚动到指定消息
-async function scrollToMessage(targetMessageId: string) {
+function clearMessageHighlight() {
+	locateSeq++;
+	suppressAutoScrollUntil = 0;
 	if (highlightTimeoutId !== null) {
 		window.clearTimeout(highlightTimeoutId);
 		highlightTimeoutId = null;
 	}
 	highlightedMessageId.value = null;
+}
 
-	const performScrollAndHighlight = (targetEl: HTMLElement) => {
-		targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+// 滚动到指定消息
+async function scrollToMessage(targetMessageId: string, opts: { smooth?: boolean } = {}) {
+	clearMessageHighlight();
+	const mySeq = locateSeq;
+	const isCancelled = () => mySeq !== locateSeq || !isActivated;
+	suppressAutoScrollUntil = Date.now() + 1500;
 
+	const queryTargetEl = (): HTMLElement | null => {
+		const root = timelineEl.value;
+		if (!root) return null;
+		return root.querySelector(`[data-message-id="${CSS.escape(targetMessageId)}"]`) as HTMLElement | null;
+	};
+
+	const findTargetEl = async (maxRetries: number, intervalMs: number): Promise<HTMLElement | null> => {
+		for (let i = 0; i < maxRetries; i++) {
+			if (isCancelled()) return null;
+			const el = queryTargetEl();
+			if (el) return el;
+			if (i < maxRetries - 1) {
+				await new Promise(resolve => window.setTimeout(resolve, intervalMs));
+			}
+		}
+		return null;
+	};
+
+	const scrollAndHighlight = async (targetEl: HTMLElement, smooth: boolean) => {
+		const container = getScrollContainer(timelineEl.value);
+		const result = await scrollElementIntoChatView(container, targetEl, {
+			topStickyEls: [stickyTopEl.value],
+			smooth,
+			isCancelled,
+		});
+		if (result === 'cancelled' || isCancelled()) return;
+
+		// 重新置空并在下一帧挂载，确保重复定位同一条消息也能完整重播动画
+		highlightedMessageId.value = null;
+		await waitAnimationFrame();
+		if (isCancelled()) return;
+
+		highlightedMessageId.value = targetMessageId;
+		suppressAutoScrollUntil = Date.now() + 400;
 		highlightTimeoutId = window.setTimeout(() => {
-			highlightedMessageId.value = targetMessageId;
-			highlightTimeoutId = window.setTimeout(() => {
-				highlightedMessageId.value = null;
-				highlightTimeoutId = null;
-			}, 1000);
-		}, 500);
+			if (mySeq !== locateSeq) return;
+			highlightedMessageId.value = null;
+			highlightTimeoutId = null;
+		}, CHAT_HIGHLIGHT_CLEAR_MS);
 	};
 
-	const tryScrollToElement = async (retryCount = 0): Promise<boolean> => {
-		const escaped = CSS.escape(targetMessageId);
-		const targetEl = (timelineEl.value?.querySelector(`[data-message-id="${escaped}"]`)
-			?? window.document.querySelector(`[data-message-id="${escaped}"]`)) as HTMLElement | null;
-		if (targetEl) {
-			performScrollAndHighlight(targetEl);
-			return true;
-		}
-		if (retryCount < 3) {
-			await new Promise(resolve => window.setTimeout(resolve, 100));
-			return tryScrollToElement(retryCount + 1);
-		}
-		return false;
-	};
+	let didLoadContext = false;
+	let targetEl = await findTargetEl(3, 60);
+	if (isCancelled()) return;
 
-	if (await tryScrollToElement()) {
-		return;
-	}
-
-	if (messages.value.some(m => m.id === targetMessageId)) {
+	if (!targetEl && messages.value.some(m => m.id === targetMessageId)) {
 		await nextTick();
-		if (await tryScrollToElement()) {
-			return;
-		}
+		targetEl = await findTargetEl(6, 60);
+		if (isCancelled()) return;
 	}
 
-	const loaded = await loadContext(targetMessageId);
-	if (!loaded) return;
-	await nextTick();
-	await tryScrollToElement();
+	if (!targetEl) {
+		const loaded = await loadContext(targetMessageId);
+		if (!loaded || isCancelled()) return;
+		didLoadContext = true;
+		await nextTick();
+		await waitAnimationFrame();
+		targetEl = await findTargetEl(10, 60);
+		if (!targetEl || isCancelled()) return;
+	}
+
+	const smooth = didLoadContext ? false : (opts.smooth ?? prefer.s.animation);
+	await scrollAndHighlight(targetEl, smooth);
 }
 
 // 处理从搜索结果或引用点击定位的事件
@@ -1420,10 +1461,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	if (highlightTimeoutId !== null) {
-		window.clearTimeout(highlightTimeoutId);
-		highlightTimeoutId = null;
-	}
+	clearMessageHighlight();
 	if (suspensionTimerId !== null) {
 		window.clearInterval(suspensionTimerId);
 		suspensionTimerId = null;

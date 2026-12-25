@@ -20,8 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 		:leaveToClass="prefer.s.animation ? $style.folderToggleLeaveTo : ''"
 		@enter="enter"
 		@afterEnter="afterEnter"
+		@enterCancelled="afterEnter"
 		@leave="leave"
 		@afterLeave="afterLeave"
+		@leaveCancelled="afterLeave"
 	>
 		<div v-show="showBody">
 			<slot></slot>
@@ -60,7 +62,8 @@ watch(showBody, () => {
 
 function enter(el: Element) {
 	if (!(el instanceof HTMLElement)) return;
-	const elementHeight = el.getBoundingClientRect().height;
+	el.style.height = '';
+	const elementHeight = el.scrollHeight;
 	el.style.height = '0';
 	el.offsetHeight; // reflow
 	el.style.height = `${elementHeight}px`;
@@ -73,7 +76,7 @@ function afterEnter(el: Element) {
 
 function leave(el: Element) {
 	if (!(el instanceof HTMLElement)) return;
-	const elementHeight = el.getBoundingClientRect().height;
+	const elementHeight = el.getBoundingClientRect().height || el.scrollHeight;
 	el.style.height = `${elementHeight}px`;
 	el.offsetHeight; // reflow
 	el.style.height = '0';
