@@ -70,6 +70,7 @@ function setup(ids: string[], sending = false) {
 		getStoredPendingRequestId: () => null,
 		setStoredPendingRequestId: vi.fn(),
 		sendAbortController: null,
+		ref,
 		crypto,
 		AbortController,
 		DOMException,

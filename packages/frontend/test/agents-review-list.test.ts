@@ -15,7 +15,7 @@ vi.mock('@/os.js', () => ({ alert: vi.fn(), toast: vi.fn(), confirm: vi.fn(), po
 vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
 vi.mock('@/router.js', () => ({ useRouter: () => ({ getCurrentFullPath: () => '/admin/agents-review?view=review', replaceByPath: vi.fn() }) }));
 vi.mock('@/i.js', () => ({ iAmAdmin: true, iAmModerator: true, $i: { id: 'moderator', username: 'moderator' } }));
-vi.mock('@/utility/agent-governance-events.js', () => ({ onGovernanceEvent: () => () => {} }));
+vi.mock('@/utility/agent-governance-events.js', () => ({ onGovernanceEvent: () => () => {}, postGovernanceEvent: vi.fn() }));
 vi.mock('@/utility/prefer-mobile-navigation.js', () => ({ preferMobileNavigation: () => false }));
 vi.mock('@/utility/copy-to-clipboard.js', () => ({ copyToClipboard: vi.fn() }));
 vi.mock('@/utility/format-time-string.js', () => ({ formatDateTimeString: (value: string) => value }));
