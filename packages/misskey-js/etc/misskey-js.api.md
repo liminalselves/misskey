@@ -1718,6 +1718,13 @@ export type Channels = {
             agentRead: (payload: {
                 hasUnreadAgentMessages: boolean;
             }) => void;
+            agentImageGenerationUpdated: (payload: {
+                sessionId: string;
+                messageId: string | null;
+                placeholderIndex: number;
+                generationId: string;
+                status: string;
+            }) => void;
             readAllAnnouncements: () => void;
             myTokenRegenerated: () => void;
             mySuspended: (payload: {
@@ -5339,8 +5346,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
 // src/streaming.types.ts:74:4 - (ae-forgotten-export) The symbol "AgentMessageNotification" needs to be exported by the entry point index.d.ts
 // src/streaming.types.ts:75:4 - (ae-forgotten-export) The symbol "AgentSessionMessagesChanged" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:260:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:275:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:267:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:282:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
