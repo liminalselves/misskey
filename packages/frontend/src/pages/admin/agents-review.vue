@@ -590,7 +590,7 @@ import { prefer } from '@/preferences.js';
 import { iAmModerator, $i } from '@/i.js';
 import { useRouter } from '@/router.js';
 import { preferMobileNavigation } from '@/utility/prefer-mobile-navigation.js';
-import { onGovernanceEvent } from '@/utility/agent-governance-events.js';
+import { onGovernanceEvent, postGovernanceEvent } from '@/utility/agent-governance-events.js';
 import type { ReviewAiSuggestion } from '@/utility/agent-governance-events.js';
 
 type ViewKey = 'overview' | 'queue' | 'library' | 'sessions' | 'externalAudit' | 'review' | 'images' | 'modelReports' | 'logs';
@@ -644,6 +644,7 @@ watch(() => props.view, view => {
 });
 
 const summaryLoading = ref(false);
+let summaryRequestEpoch = 0;
 const summary = ref<Summary | null>(null);
 // 全部翻页 tab 统一页大小：控制单页查询与关联打包的成本
 const PAGE_SIZE = 30;
@@ -981,6 +982,10 @@ function toggleReviewUserExpand(key: string) {
 	}
 }
 
+function postExternalAuditReviewChanged() {
+	postGovernanceEvent({ type: 'externalAuditReviewChanged' });
+}
+
 async function ignoreReviewUser(card: ReviewUserCard) {
 	const userName = card.user ? `@${userAcct(card.user)}` : card.userId;
 	const { canceled } = await os.confirm({
@@ -996,6 +1001,7 @@ async function ignoreReviewUser(card: ReviewUserCard) {
 			sessionId: card.sessionId,
 		});
 		os.toast('已忽略');
+		postExternalAuditReviewChanged();
 		await Promise.all([loadSummary(), loadReviewListItems(true)]);
 	} catch (err) {
 		os.alert({ type: 'error', text: formatApiError(err) });
@@ -1263,13 +1269,15 @@ watch(reviewUserFilter, () => { saveFilters(); if (!skipFilterAutoApply) reviewU
 watch(logType, () => { saveFilters(); if (!skipFilterAutoApply) logsApplier.trigger(); });
 
 async function loadSummary() {
+	const request = ++summaryRequestEpoch;
 	summaryLoading.value = true;
 	try {
-		summary.value = await api<Summary>('admin/agents/governance/summary', {});
+		const nextSummary = await api<Summary>('admin/agents/governance/summary', {});
+		if (request === summaryRequestEpoch) summary.value = nextSummary;
 	} catch (err) {
-		os.alert({ type: 'error', text: formatApiError(err) });
+		if (request === summaryRequestEpoch) os.alert({ type: 'error', text: formatApiError(err) });
 	} finally {
-		summaryLoading.value = false;
+		if (request === summaryRequestEpoch) summaryLoading.value = false;
 	}
 }
 
@@ -1502,8 +1510,8 @@ async function toggleSessionBan(row: SessionRow) {
 			defaultSuspendHours: -1,
 			moderatorName: $i?.username ?? '',
 		}, {
-			done: (res) => { resolve(res); dispose(); },
-			cancel: () => { resolve(null); dispose(); },
+			done: (res) => { resolve(res); },
+			cancel: () => { resolve(null); },
 			closed: () => { resolve(null); dispose(); },
 		});
 	});
@@ -1679,8 +1687,8 @@ async function openQuickActionForUser(card: ReviewUserCard) {
 			defaultSuspendHours,
 			moderatorName: $i?.username ?? '',
 		}, {
-			done: (res) => { resolve(res); dispose(); },
-			cancel: () => { resolve(null); dispose(); },
+			done: (res) => { resolve(res); },
+			cancel: () => { resolve(null); },
 			closed: () => { resolve(null); dispose(); },
 		});
 	});
@@ -1703,6 +1711,7 @@ async function openQuickActionForUser(card: ReviewUserCard) {
 		if (res.userSuspended) parts.push(`用户已封禁（${res.suspendDurationHours === 0 ? '永久' : `${res.suspendDurationHours}小时`}）`);
 		if (res.noteAdded) parts.push('管理笔记已记录');
 		os.toast(parts.join('，') || '处理完成');
+		postExternalAuditReviewChanged();
 		patchSessionBanned(result.sessionIds, true);
 		await Promise.all([loadSummary(), loadReviewListItems(true)]);
 	} catch (err) {
@@ -1881,7 +1890,11 @@ function logNote(log: AgentLog) {
 
 // 审查页（常在新标签页）处理完成后，就地更新列表，避免已处理条目滞留在「待处理」
 const stopGovernanceEvents = onGovernanceEvent(event => {
-	if (event.type === 'reviewResolved') {
+	if (event.type === 'externalAuditReviewChanged') {
+		void loadSummary();
+		if (activeView.value === 'review') void loadReviewListItems(true);
+		return;
+	} else if (event.type === 'reviewResolved') {
 		if (activeView.value === 'queue' || event.reviewStatus !== 'pending') {
 			reviewRows.value = activeView.value === 'queue'
 				? reviewRows.value.filter(r => !(r.kind === event.kind && r.id === event.id))
@@ -1901,17 +1914,40 @@ const stopGovernanceEvents = onGovernanceEvent(event => {
 });
 onUnmounted(stopGovernanceEvents);
 
-onMounted(() => {
+async function loadInitialView() {
+	// 复审列表与概览统计都会执行资格查询；先让列表落地，避免两个重查询同时抢占数据库，
+	// 进入页面时不再需要等概览统计完成才看到待复审内容。
+	if (activeView.value === 'review') {
+		await loadReviewListItems(true);
+		await loadSummary();
+		return;
+	}
 	void loadSummary();
 	if (activeView.value === 'overview') return;
 	if (activeView.value === 'queue') void loadReviewList(true);
 	else if (activeView.value === 'library') void loadReviewList(true);
 	else if (activeView.value === 'sessions') void loadSessions(true);
 	else if (activeView.value === 'externalAudit') void loadExternalAudits(true);
-	else if (activeView.value === 'review') void loadReviewListItems(true);
 	else if (activeView.value === 'images') void loadImages(true);
 	else if (activeView.value === 'modelReports') void loadModelReports(true);
 	else void loadLogs(true);
+}
+
+let reviewStatusTimer: number | null = null;
+
+function refreshReviewStatus() {
+	if (window.document.visibilityState !== 'visible' || summaryLoading.value || reviewListLoading.value) return;
+	void loadSummary();
+	if (activeView.value === 'review') void loadReviewListItems(true);
+}
+
+onMounted(() => {
+	void loadInitialView();
+	reviewStatusTimer = window.setInterval(refreshReviewStatus, 15000);
+});
+
+onUnmounted(() => {
+	if (reviewStatusTimer != null) window.clearInterval(reviewStatusTimer);
 });
 </script>
 
@@ -2058,6 +2094,7 @@ onMounted(() => {
 	border: 1px solid var(--MI_THEME-divider);
 	display: grid;
 	gap: 6px;
+	min-width: 0;
 }
 .aiCompletedHead,
 .aiActionRow {
@@ -2117,7 +2154,14 @@ onMounted(() => {
 	font-size: 0.88em;
 	line-height: 1.45;
 	color: var(--MI_THEME-fg);
+	min-width: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
 	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
 }
 .aiErrorChip {
 	font-size: 0.84em;

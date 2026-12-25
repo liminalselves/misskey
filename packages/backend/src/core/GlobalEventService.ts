@@ -101,6 +101,14 @@ export interface MainEventTypes {
 	agentRead: {
 		hasUnreadAgentMessages: boolean;
 	};
+	// 智能体生图占位符状态变化（异步出图/取消/超时回收后通知前端立即刷新）
+	agentImageGenerationUpdated: {
+		sessionId: string;
+		messageId: string | null;
+		placeholderIndex: number;
+		generationId: string;
+		status: string;
+	};
 	readAllAnnouncements: undefined;
 	myTokenRegenerated: undefined;
 	// 在线时被冻结：携带冻结详情，客户端据此登出并进入冻结说明页（令牌已被重置，旧令牌无法再取到详情）

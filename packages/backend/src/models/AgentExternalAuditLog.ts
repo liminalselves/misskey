@@ -24,6 +24,7 @@ export type AgentExternalAuditFailureKind = typeof agentExternalAuditFailureKind
 @Index('IDX_agent_external_audit_log_block_code', ['blockCode'])
 @Index('IDX_agent_external_audit_log_user_created_at', ['createdAt', 'userId'])
 @Index('IDX_agent_external_audit_log_session_created_at', ['createdAt', 'sessionId'])
+@Index('IDX_agent_external_audit_log_pending_review', ['userId', 'sessionId', 'createdAt'], { where: "\"status\" = 'block' AND \"reviewIgnoredAt\" IS NULL" })
 export class MiAgentExternalAuditLog {
 	@PrimaryColumn(id())
 	public id: string;

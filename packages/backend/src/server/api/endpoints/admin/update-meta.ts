@@ -341,6 +341,8 @@ export const paramDef = {
 		agentImageDefaultArtistPresetId: { type: 'string', nullable: true, maxLength: 128 },
 		agentImageTokenMinPoints: { type: 'integer', minimum: 0, maximum: 1000000 },
 		agentImageTokenBalanceTtlSeconds: { type: 'integer', minimum: 0, maximum: 86400 },
+		agentImageRequestTimeoutSeconds: { type: 'integer', minimum: 10, maximum: 600 },
+		agentImageDownloadTimeoutSeconds: { type: 'integer', minimum: 5, maximum: 300 },
 		agentExternalAuditEnabled: { type: 'boolean' },
 		agentExternalAuditModels: {
 			type: 'array',
@@ -1336,6 +1338,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (ps.agentImageTokenBalanceTtlSeconds !== undefined) {
 				set.agentImageTokenBalanceTtlSeconds = Math.max(0, ps.agentImageTokenBalanceTtlSeconds);
+			}
+			if (ps.agentImageRequestTimeoutSeconds !== undefined) {
+				set.agentImageRequestTimeoutSeconds = Math.max(10, Math.min(600, ps.agentImageRequestTimeoutSeconds));
+			}
+			if (ps.agentImageDownloadTimeoutSeconds !== undefined) {
+				set.agentImageDownloadTimeoutSeconds = Math.max(5, Math.min(300, ps.agentImageDownloadTimeoutSeconds));
 			}
 
 			if (ps.agentExternalAuditEnabled !== undefined) {

@@ -143,6 +143,7 @@ function createChatServiceHarness(overrides?: {
 	const chatRoomMembershipsRepository: any = {
 		findOne: vi.fn(async ({ where }: any) => memberships.find(m => matchWhere(m, where)) ?? null),
 		findOneBy: vi.fn(async (where: any) => memberships.find(m => matchWhere(m, where)) ?? null),
+		find: vi.fn(async ({ where }: any) => (where ? memberships.filter(m => matchWhere(m, where)) : memberships)),
 		findBy: vi.fn(async (where: any) => memberships.filter(m => matchWhere(m, where))),
 		insertOne: vi.fn(async (doc: any) => { memberships.push(doc); return doc; }),
 		insert: vi.fn(async (doc: any) => { memberships.push(doc); }),
@@ -346,6 +347,7 @@ function createChatServiceHarness(overrides?: {
 		notificationService,
 		chatMessagesRepository,
 		chatRoomMembershipsRepository,
+		queryService,
 	};
 }
 
@@ -898,5 +900,192 @@ describe('ChatService owner mute, unread events, reactions & moderation', () => 
 			vi.clearAllTimers();
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('ChatService.searchMessages', () => {
+	function setupSearchHarness(opts: {
+		memberships?: any[];
+		rooms?: any[];
+		messages?: any[];
+	}) {
+		const h = createChatServiceHarness(opts);
+		h.queryService.makePaginationQuery.mockImplementation((qb: any, sinceId?: string | null, untilId?: string | null) => {
+			if (sinceId && untilId) {
+				qb.andWhere('message.id > :sinceId', { sinceId });
+				qb.andWhere('message.id < :untilId', { untilId });
+				qb.orderBy('message.id', 'DESC');
+			} else if (sinceId) {
+				qb.andWhere('message.id > :sinceId', { sinceId });
+				qb.orderBy('message.id', 'ASC');
+			} else if (untilId) {
+				qb.andWhere('message.id < :untilId', { untilId });
+				qb.orderBy('message.id', 'DESC');
+			} else {
+				qb.orderBy('message.id', 'DESC');
+			}
+			return qb;
+		});
+		const calls: Array<{
+			selects: string[];
+			wheres: Array<[string, Record<string, any> | undefined]>;
+			joins: string[];
+			orderBy: [string, string] | null;
+			limit: number | null;
+			mode: 'raw' | 'many' | null;
+		}> = [];
+
+		h.chatMessagesRepository.createQueryBuilder.mockImplementation(() => {
+			const record = {
+				selects: [] as string[],
+				wheres: [] as Array<[string, Record<string, any> | undefined]>,
+				joins: [] as string[],
+				orderBy: null as [string, string] | null,
+				limit: null as number | null,
+				mode: null as 'raw' | 'many' | null,
+			};
+			const params: Record<string, any> = {};
+			const qb: any = {
+				alias: 'message',
+				select: (col: string) => { record.selects.push(col); return qb; },
+				where: (sql: string, p?: Record<string, any>) => {
+					record.wheres.push([sql, p]);
+					if (p) Object.assign(params, p);
+					return qb;
+				},
+				andWhere: (sql: string, p?: Record<string, any>) => {
+					record.wheres.push([sql, p]);
+					if (p) Object.assign(params, p);
+					return qb;
+				},
+				leftJoinAndSelect: (rel: string) => { record.joins.push(rel); return qb; },
+				orderBy: (col: string, dir: string) => { record.orderBy = [col, dir]; return qb; },
+				limit: (n: number) => { record.limit = n; return qb; },
+				getRawMany: vi.fn(async () => {
+					record.mode = 'raw';
+					calls.push(record);
+					const list = (opts.messages ?? []).filter(m => {
+						if (m.recalledAt != null || m.systemType != null || m.text == null) return false;
+						for (const [sql] of record.wheres) {
+							if (sql === 'message.fromUserId = :meId' && m.fromUserId !== params.meId) return false;
+							if (sql === 'message.fromUserId = :otherId' && m.fromUserId !== params.otherId) return false;
+							if (sql === 'message.fromUserId = :fromUserId' && m.fromUserId !== params.fromUserId) return false;
+							if (sql === 'message.toUserId = :meId' && m.toUserId !== params.meId) return false;
+							if (sql === 'message.toUserId = :otherId' && m.toUserId !== params.otherId) return false;
+							if (sql === 'message.toRoomId IS NULL' && m.toRoomId != null) return false;
+							if (sql === 'message.toRoomId IS NOT NULL' && m.toRoomId == null) return false;
+							if (sql === 'message.toRoomId = :roomId' && m.toRoomId !== params.roomId) return false;
+							if (sql === 'message.toRoomId IN (:...roomIds)' && !params.roomIds.includes(m.toRoomId)) return false;
+							if (sql === 'message.id > :sinceId' && !(m.id > params.sinceId)) return false;
+							if (sql === 'message.id < :untilId' && !(m.id < params.untilId)) return false;
+							if (sql.includes('ILIKE')) {
+								const needle = String(params.q).replace(/^%|%$/g, '').replace(/\\([%_\\])/g, '$1').toLowerCase();
+								if (!m.text.toLowerCase().includes(needle)) return false;
+							}
+						}
+						return true;
+					});
+					const dir = record.orderBy?.[1] === 'ASC' ? 1 : -1;
+					list.sort((a, b) => (a.id > b.id ? dir : a.id < b.id ? -dir : 0));
+					return list.slice(0, record.limit ?? list.length).map(m => ({ id: m.id }));
+				}),
+				getMany: vi.fn(async () => {
+					record.mode = 'many';
+					calls.push(record);
+					const ids: string[] = params.ids ?? [];
+					return (opts.messages ?? [])
+						.filter(m => ids.includes(m.id))
+						.sort((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
+				}),
+			};
+			return qb;
+		});
+
+		return { ...h, calls };
+	}
+
+	test('splits global search into ID-only indexed branches without subqueries or filter-phase joins', async () => {
+		const h = setupSearchHarness({
+			memberships: [{ userId: 'me', roomId: 'r1' }],
+			rooms: [{ id: 'r1', ownerId: 'other' }, { id: 'r2', ownerId: 'me' }],
+			messages: [
+				{ id: '005', fromUserId: 'me', toUserId: 'me', toRoomId: null, text: 'self google', recalledAt: null, systemType: null },
+				{ id: '004', fromUserId: 'u2', toUserId: 'me', toRoomId: null, text: 'dm Google', recalledAt: null, systemType: null },
+				{ id: '003', fromUserId: 'u3', toUserId: null, toRoomId: 'r2', text: 'owned room google', recalledAt: null, systemType: null },
+				{ id: '002', fromUserId: 'u4', toUserId: null, toRoomId: 'r1', text: 'joined room google', recalledAt: null, systemType: null },
+				{ id: '001', fromUserId: 'x', toUserId: 'y', toRoomId: null, text: 'invisible google', recalledAt: null, systemType: null },
+				{ id: '006', fromUserId: 'me', toUserId: 'u2', toRoomId: null, text: 'recalled google', recalledAt: new Date(), systemType: null },
+			],
+		});
+
+		const result = await h.service.searchMessages('me', 'google', 3, {});
+		expect(result.map(m => m.id)).toEqual(['005', '004', '003']);
+
+		const idCalls = h.calls.filter(c => c.mode === 'raw');
+		const hydrateCalls = h.calls.filter(c => c.mode === 'many');
+		expect(idCalls).toHaveLength(3);
+		for (const call of idCalls) {
+			expect(call.selects).toEqual(['message.id']);
+			expect(call.joins).toEqual([]);
+			expect(call.wheres.some(([sql]) => sql.includes('SELECT'))).toBe(false);
+			expect(call.wheres.some(([sql]) => sql === 'message.text IS NOT NULL')).toBe(true);
+		}
+		expect(hydrateCalls).toHaveLength(1);
+		expect(hydrateCalls[0].wheres[0]).toEqual(['message.id IN (:...ids)', { ids: ['005', '004', '003'] }]);
+		expect(hydrateCalls[0].joins).toHaveLength(5);
+	});
+
+	test('skips hydration query when no branch matches', async () => {
+		const h = setupSearchHarness({
+			memberships: [],
+			rooms: [],
+			messages: [],
+		});
+
+		const result = await h.service.searchMessages('me', 'missing', 21, {});
+		expect(result).toEqual([]);
+		expect(h.calls.filter(c => c.mode === 'many')).toHaveLength(0);
+	});
+
+	test('queries ASC on sinceId-only pagination and returns results sorted DESC', async () => {
+		const h = setupSearchHarness({
+			memberships: [],
+			rooms: [],
+			messages: [
+				{ id: '001', fromUserId: 'me', toUserId: 'u2', toRoomId: null, text: 'google 1', recalledAt: null, systemType: null },
+				{ id: '002', fromUserId: 'u2', toUserId: 'me', toRoomId: null, text: 'google 2', recalledAt: null, systemType: null },
+				{ id: '003', fromUserId: 'me', toUserId: 'u2', toRoomId: null, text: 'google 3', recalledAt: null, systemType: null },
+				{ id: '004', fromUserId: 'u2', toUserId: 'me', toRoomId: null, text: 'google 4', recalledAt: null, systemType: null },
+			],
+		});
+
+		const result = await h.service.searchMessages('me', 'google', 2, { sinceId: '001' });
+		expect(result.map(m => m.id)).toEqual(['003', '002']);
+		for (const call of h.calls.filter(c => c.mode === 'raw')) {
+			expect(call.orderBy).toEqual(['message.id', 'ASC']);
+		}
+	});
+
+	test('short-circuits impossible 1-on-1 fromUserId filter and scopes fromUserId === meId to single branch', async () => {
+		const h1 = setupSearchHarness({
+			memberships: [{ userId: 'me', roomId: 'r1' }],
+			messages: [
+				{ id: '001', fromUserId: 'me', toUserId: 'u2', toRoomId: null, text: 'google', recalledAt: null, systemType: null },
+			],
+		});
+		expect(await h1.service.searchMessages('me', 'google', 10, { userId: 'u2', fromUserId: 'stranger' })).toEqual([]);
+		expect(h1.calls).toHaveLength(0);
+
+		const h2 = setupSearchHarness({
+			memberships: [{ userId: 'me', roomId: 'r1' }],
+			messages: [
+				{ id: '002', fromUserId: 'me', toUserId: null, toRoomId: 'r1', text: 'google mine', recalledAt: null, systemType: null },
+				{ id: '003', fromUserId: 'u2', toUserId: null, toRoomId: 'r1', text: 'google other', recalledAt: null, systemType: null },
+			],
+		});
+		const mine = await h2.service.searchMessages('me', 'google', 10, { fromUserId: 'me' });
+		expect(mine.map(m => m.id)).toEqual(['002']);
+		expect(h2.calls.filter(c => c.mode === 'raw')).toHaveLength(1);
+		expect(h2.chatRoomMembershipsRepository.find).not.toHaveBeenCalled();
 	});
 });

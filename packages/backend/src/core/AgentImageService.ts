@@ -76,6 +76,9 @@ type FetchImageParams = {
 	size: AgentImageSize;
 	imageSettings?: Record<string, unknown> | null;
 	referenceImages?: AgentReferenceImage[];
+	deadlineMs: number;
+	downloadTimeoutMs: number;
+	signal?: AbortSignal;
 };
 
 const AGENT_DRAW_RE = /\[\[agent_draw(?:\s+size=(portrait|landscape|square))?\s+tag=([\s\S]*?)\]\]/g;
@@ -113,6 +116,32 @@ export const agentImageErrors = {
 		code: 'AGENT_IMAGE_UPSTREAM_FAILED',
 		id: 'fd9f54ea-fd79-4f56-9db2-ff97f8920a62',
 	},
+	timeout: {
+		message: 'Image generation timed out.',
+		code: 'AGENT_IMAGE_TIMEOUT',
+		id: 'e34b7419-28b4-46be-8e2f-89a397c5220a',
+		httpStatusCode: 504,
+	},
+	rateLimited: {
+		message: 'Image generation service is rate limited. Please retry later.',
+		code: 'AGENT_IMAGE_RATE_LIMITED',
+		id: 'c42d9e77-4f86-49a4-a340-4ef3b56bc60b',
+		httpStatusCode: 429,
+	},
+	contentBlocked: {
+		message: 'Image generation prompt or output was blocked by upstream safety filters.',
+		code: 'AGENT_IMAGE_CONTENT_BLOCKED',
+		id: '91b4a6ce-32d9-4f63-91f0-a2f2e7799c03',
+		kind: 'client' as const,
+		httpStatusCode: 400,
+	},
+	cancelled: {
+		message: 'Image generation was cancelled.',
+		code: 'AGENT_IMAGE_CANCELLED',
+		id: '16a7fd55-73e0-446d-a490-0db0f485e6a1',
+		kind: 'client' as const,
+		httpStatusCode: 400,
+	},
 	noFreeDriveSpace: {
 		message: 'Cannot save generated image because your Drive has no free space.',
 		code: 'AGENT_IMAGE_NO_FREE_DRIVE_SPACE',
@@ -135,9 +164,29 @@ const NON_RETRIABLE_GENERATION_ERROR_CODES = new Set<string>([
 	agentImageErrors.noFreeDriveSpace.code,
 	agentImageErrors.maxFileSizeExceeded.code,
 	agentImageErrors.unallowedFileType.code,
+	agentImageErrors.contentBlocked.code,
+	agentImageErrors.cancelled.code,
+]);
+
+const RETRIABLE_UPSTREAM_ERROR_CODES = new Set<string>([
+	agentImageErrors.upstreamFailed.code,
+	agentImageErrors.timeout.code,
+	agentImageErrors.rateLimited.code,
 ]);
 
 const AGENT_IMAGE_DIAGNOSTIC_MAX_LENGTH = 600;
+/** 默认全局生图请求总超时（秒） */
+export const DEFAULT_AGENT_IMAGE_REQUEST_TIMEOUT_SECONDS = 180;
+/** 默认全局结果图片下载超时（秒） */
+export const DEFAULT_AGENT_IMAGE_DOWNLOAD_TIMEOUT_SECONDS = 60;
+/** 僵尸 generating 记录回收缓冲时间（毫秒） */
+const STALE_GENERATION_BUFFER_MS = 30_000;
+/** 角色参考图下载超时（毫秒） */
+const REFERENCE_IMAGE_TIMEOUT_MS = 30_000;
+/** 角色参考图缓存参数 */
+const REFERENCE_IMAGE_CACHE_TTL_MS = 5 * 60_000;
+const REFERENCE_IMAGE_CACHE_MAX_ENTRIES = 64;
+const REFERENCE_IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 /** Aurora 余额查询超时与响应体上限（用户生图请求路径会同步等待余额刷新） */
 const TOKEN_BALANCE_TIMEOUT_MS = 15_000;
 const TOKEN_BALANCE_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -145,6 +194,145 @@ const TOKEN_BALANCE_BODY_LIMIT_BYTES = 1024 * 1024;
 const GENERATED_IMAGE_BODY_LIMIT_BYTES = 20 * 1024 * 1024;
 /** OpenAI 兼容生图 JSON 响应上限（内含 base64 时约为图片体积的 1.33 倍） */
 const OPENAI_IMAGE_JSON_BODY_LIMIT_BYTES = 40 * 1024 * 1024;
+
+export type AgentImageTimeouts = {
+	requestTimeoutSeconds: number;
+	downloadTimeoutSeconds: number;
+	requestTimeoutMs: number;
+	downloadTimeoutMs: number;
+	staleGenerationMs: number;
+};
+
+/** 从全局 Meta 解析生图超时参数，非法或缺失值回退到安全默认值并按区间钳制。 */
+export function resolveAgentImageTimeouts(
+	meta?: Partial<Pick<MiMeta, 'agentImageRequestTimeoutSeconds' | 'agentImageDownloadTimeoutSeconds'>> | null,
+): AgentImageTimeouts {
+	const rawRequest = Number(meta?.agentImageRequestTimeoutSeconds);
+	const requestTimeoutSeconds = Number.isFinite(rawRequest) && rawRequest > 0
+		? Math.max(10, Math.min(600, Math.trunc(rawRequest)))
+		: DEFAULT_AGENT_IMAGE_REQUEST_TIMEOUT_SECONDS;
+	const rawDownload = Number(meta?.agentImageDownloadTimeoutSeconds);
+	const downloadTimeoutSeconds = Number.isFinite(rawDownload) && rawDownload > 0
+		? Math.max(5, Math.min(300, Math.trunc(rawDownload)))
+		: DEFAULT_AGENT_IMAGE_DOWNLOAD_TIMEOUT_SECONDS;
+	const requestTimeoutMs = requestTimeoutSeconds * 1000;
+	const downloadTimeoutMs = downloadTimeoutSeconds * 1000;
+	return {
+		requestTimeoutSeconds,
+		downloadTimeoutSeconds,
+		requestTimeoutMs,
+		downloadTimeoutMs,
+		staleGenerationMs: requestTimeoutMs + downloadTimeoutMs + STALE_GENERATION_BUFFER_MS,
+	};
+}
+
+/** 结合当前用量与阈值判定生图前/落盘时的清理策略，避免常规生图被批量清理拖慢。 */
+export function resolveDriveCleanupAction(params: {
+	capacityBytes: number;
+	usageBytes: number;
+	thresholdBytes: number;
+	requiredBytes: number;
+	mode: 'preflight' | 'store';
+}): 'ok' | 'defer' | 'sync' | 'insufficient' {
+	const { capacityBytes, usageBytes, thresholdBytes, requiredBytes, mode } = params;
+	if (capacityBytes <= 0) return 'insufficient';
+	const freeBytes = capacityBytes - usageBytes;
+	if (freeBytes >= thresholdBytes && usageBytes + requiredBytes <= capacityBytes) return 'ok';
+	if (mode === 'store') {
+		return usageBytes + requiredBytes > capacityBytes ? 'sync' : 'defer';
+	}
+	// preflight：当剩余空间仍足以容纳一张最大上限图片时，改为异步预清理，不阻塞当前上游生图
+	const hardFloorBytes = Math.min(thresholdBytes, GENERATED_IMAGE_BODY_LIMIT_BYTES);
+	if (usageBytes + requiredBytes <= capacityBytes && freeBytes >= hardFloorBytes) return 'defer';
+	return 'sync';
+}
+
+type ReferenceImageCacheEntry = {
+	value: AgentReferenceImage;
+	expiresAt: number;
+	size: number;
+};
+
+/** 角色参考图有界 TTL LRU 缓存，避免同一角色连续生图重复下载参考图。 */
+export class AgentReferenceImageCache {
+	private entries = new Map<string, ReferenceImageCacheEntry>();
+	private totalBytes = 0;
+
+	constructor(
+		private readonly ttlMs = REFERENCE_IMAGE_CACHE_TTL_MS,
+		private readonly maxEntries = REFERENCE_IMAGE_CACHE_MAX_ENTRIES,
+		private readonly maxBytes = REFERENCE_IMAGE_CACHE_MAX_BYTES,
+	) {}
+
+	public get(key: string, now = Date.now()): AgentReferenceImage | null {
+		const entry = this.entries.get(key);
+		if (!entry) return null;
+		if (entry.expiresAt <= now) {
+			this.delete(key);
+			return null;
+		}
+		// 刷新 LRU 顺序
+		this.entries.delete(key);
+		this.entries.set(key, entry);
+		return entry.value;
+	}
+
+	public set(key: string, value: AgentReferenceImage, now = Date.now()): void {
+		const size = value.data.byteLength;
+		if (size <= 0 || size > this.maxBytes) return;
+		this.delete(key);
+		while ((this.entries.size >= this.maxEntries || this.totalBytes + size > this.maxBytes) && this.entries.size > 0) {
+			const oldestKey = this.entries.keys().next().value;
+			if (oldestKey === undefined) break;
+			this.delete(oldestKey);
+		}
+		this.entries.set(key, { value, expiresAt: now + this.ttlMs, size });
+		this.totalBytes += size;
+	}
+
+	public delete(key: string): void {
+		const entry = this.entries.get(key);
+		if (!entry) return;
+		this.entries.delete(key);
+		this.totalBytes = Math.max(0, this.totalBytes - entry.size);
+	}
+
+	public get size(): number {
+		return this.entries.size;
+	}
+}
+
+const CONTENT_BLOCKED_RE = /\b(?:content[_ -]?policy|safety(?:[_ -]?filter|[_ -]?system)?|moderation|policy[_ -]?violation|prohibited[_ -]?content|blocked[_ -]?by|nsfw|inappropriate|copyright|harassment)\b/i;
+
+/** 将上游 HTTP 错误归类为具体的业务错误码，便于前端展示差异化提示与操作按钮。 */
+export function classifyAgentImageUpstreamHttpError(status: number, diagnostic: string): ApiError {
+	const clean = sanitizeAgentImageDiagnostic(diagnostic);
+	if (status === 429) {
+		return new ApiError(agentImageErrors.rateLimited, { diagnostic: clean });
+	}
+	if ((status === 400 || status === 403 || status === 422) && CONTENT_BLOCKED_RE.test(diagnostic)) {
+		return new ApiError(agentImageErrors.contentBlocked, { diagnostic: clean });
+	}
+	return new ApiError(agentImageErrors.upstreamFailed, { diagnostic: clean });
+}
+
+function createLinkedAbortController(parentSignal?: AbortSignal): {
+	controller: AbortController;
+	cleanup: () => void;
+} {
+	const controller = new AbortController();
+	if (!parentSignal) return { controller, cleanup: () => {} };
+	if (parentSignal.aborted) {
+		controller.abort(parentSignal.reason);
+		return { controller, cleanup: () => {} };
+	}
+	const onAbort = () => controller.abort(parentSignal.reason);
+	parentSignal.addEventListener('abort', onAbort, { once: true });
+	return {
+		controller,
+		cleanup: () => parentSignal.removeEventListener('abort', onAbort),
+	};
+}
 
 function sanitizeAgentImageDiagnostic(raw: string): string {
 	const sanitized = raw
@@ -208,17 +396,35 @@ export function resolveAgentImageModelApiKeys(imageModel: Pick<MiAgentImageModel
 }
 
 /**
- * 依次用每个 Key 请求，直到成功。只有上游失败（AGENT_IMAGE_UPSTREAM_FAILED）才切换下一个 Key；
- * 配置错误、额度等其他错误立即抛出。全部失败时合并各 Key 的诊断（已脱敏）。
+ * 依次用每个 Key 请求，直到成功。只有可重试上游失败（upstreamFailed/timeout/rateLimited）才切换下一个 Key；
+ * 若提供了总截止时间（deadlineMs）或取消信号（signal），耗尽预算或被取消时立即终止，避免多 Key 叠乘超时。
  */
-export async function invokeAgentImageApiKeys<T>(apiKeys: readonly string[], invoke: (apiKey: string, index: number) => Promise<T>): Promise<T> {
+export async function invokeAgentImageApiKeys<T>(
+	apiKeys: readonly string[],
+	invoke: (apiKey: string, index: number) => Promise<T>,
+	options?: { deadlineMs?: number; signal?: AbortSignal; now?: () => number },
+): Promise<T> {
 	const diagnostics: string[] = [];
 	let lastError: ApiError | null = null;
+	const now = options?.now ?? Date.now;
 	for (const [index, apiKey] of apiKeys.entries()) {
+		if (options?.signal?.aborted) {
+			throw new ApiError(agentImageErrors.cancelled);
+		}
+		if (options?.deadlineMs != null && index > 0 && now() >= options.deadlineMs) {
+			const timeoutErr = new ApiError(agentImageErrors.timeout, {
+				diagnostic: sanitizeAgentImageDiagnostic(`Image generation time budget exhausted after ${diagnostics.length} key attempt(s). ${diagnostics.join(' ')}`),
+			});
+			throw timeoutErr;
+		}
 		try {
 			return await invoke(apiKey, index);
 		} catch (err) {
-			if (!(err instanceof ApiError) || err.code !== agentImageErrors.upstreamFailed.code || noKeyFailoverErrors.has(err)) throw err;
+			if (
+				!(err instanceof ApiError)
+				|| !RETRIABLE_UPSTREAM_ERROR_CODES.has(err.code)
+				|| noKeyFailoverErrors.has(err)
+			) throw err;
 			lastError = err;
 			const diagnostic = typeof err.info?.diagnostic === 'string' ? err.info.diagnostic : 'Unknown upstream error.';
 			diagnostics.push(`[Key ${index + 1}] ${diagnostic}`);
@@ -226,13 +432,35 @@ export async function invokeAgentImageApiKeys<T>(apiKeys: readonly string[], inv
 	}
 	if (lastError == null) throw new ApiError(agentImageErrors.notConfigured);
 	if (diagnostics.length === 1) throw lastError;
+	if (lastError.code === agentImageErrors.rateLimited.code) {
+		throw new ApiError(agentImageErrors.rateLimited, {
+			diagnostic: sanitizeAgentImageDiagnostic(`All ${diagnostics.length} API keys failed. ${diagnostics.join(' ')}`),
+		});
+	}
+	if (lastError.code === agentImageErrors.timeout.code) {
+		throw new ApiError(agentImageErrors.timeout, {
+			diagnostic: sanitizeAgentImageDiagnostic(`All ${diagnostics.length} API keys failed. ${diagnostics.join(' ')}`),
+		});
+	}
 	throw upstreamImageError(`All ${diagnostics.length} API keys failed. ${diagnostics.join(' ')}`);
 }
 
-function describeImageRequestFailure(err: unknown, timedOut: boolean): string {
-	if (timedOut) return 'Upstream request timed out after 180 seconds.';
+function makeImageRequestFailureError(
+	err: unknown,
+	opts: { timedOut: boolean; cancelled: boolean; timeoutSeconds: number; phase: 'generation' | 'download' },
+): ApiError {
+	if (opts.cancelled) {
+		return new ApiError(agentImageErrors.cancelled);
+	}
+	if (opts.timedOut) {
+		const label = opts.phase === 'download' ? 'Image download' : 'Upstream request';
+		return new ApiError(agentImageErrors.timeout, {
+			diagnostic: sanitizeAgentImageDiagnostic(`${label} timed out after ${opts.timeoutSeconds} seconds.`),
+		});
+	}
 	const message = err instanceof Error ? err.message : 'Unknown network error.';
-	return `Upstream request failed: ${message}`;
+	const label = opts.phase === 'download' ? 'Image download' : 'Upstream request';
+	return upstreamImageError(`${label} failed: ${message}`);
 }
 
 export function isValidBase64ImageData(value: string): boolean {
@@ -285,6 +513,10 @@ function normalizeImageSettings(raw: unknown): MiAgentImageDefaultParams & { art
 
 @Injectable()
 export class AgentImageService {
+	private readonly activeGenerations = new Map<string, AbortController>();
+	private readonly pendingPreCleanups = new Set<string>();
+	private readonly referenceImageCache = new AgentReferenceImageCache();
+
 	constructor(
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
@@ -462,8 +694,18 @@ export class AgentImageService {
 	}
 
 	@bindThis
+	public cancelGeneration(generationId: string): boolean {
+		const controller = this.activeGenerations.get(generationId);
+		if (!controller) return false;
+		controller.abort(new Error('cancelled'));
+		this.activeGenerations.delete(generationId);
+		return true;
+	}
+
+	@bindThis
 	public async generateToDrive(params: {
 		user: MiUser;
+		generationId?: string | null;
 		sessionId?: string | null;
 		characterId?: string | null;
 		dialogueStyleId?: string | null;
@@ -474,8 +716,10 @@ export class AgentImageService {
 		imageModelId?: string | null;
 		imageSettings?: Record<string, unknown> | null;
 		insertMessage?: boolean;
+		signal?: AbortSignal;
 	}): Promise<{ url: string; fileId: string; cost: number }> {
 		const instance = await this.metaService.fetch(true);
+		const timeouts = resolveAgentImageTimeouts(instance);
 		const imageModel = this.resolveImageModel(instance, params.imageModelId);
 		if (!imageModel) {
 			// 区分「会话保存的模型已下架」与「生图功能关闭」：前者需要用户重新选择模型
@@ -486,7 +730,13 @@ export class AgentImageService {
 			const profile = await this.userProfilesRepository.findOneBy({ userId: params.user.id });
 			if ((profile?.agentCreditBalance ?? 0) < cost) throw new ApiError(agentImageErrors.insufficientCredit);
 		}
-		await this.ensureAgentImageDriveSpace(params.user);
+		await this.ensureAgentImageDriveSpace(params.user, 0, 'preflight');
+
+		const { controller: genController, cleanup: cleanupLink } = createLinkedAbortController(params.signal);
+		const trackedGenerationId = params.generationId?.trim() || null;
+		if (trackedGenerationId) {
+			this.activeGenerations.set(trackedGenerationId, genController);
+		}
 
 		const usageLog = await this.agentModelUsageService.startLog({
 			userId: params.user.id,
@@ -504,15 +754,31 @@ export class AgentImageService {
 			})
 			: [];
 
+		const deadlineMs = Date.now() + timeouts.requestTimeoutMs;
 		try {
+			if (genController.signal.aborted) throw new ApiError(agentImageErrors.cancelled);
 			let file: Awaited<ReturnType<AgentImageService['fetchAndStoreImage']>> | null = null;
 			if (imageModel.provider === 'aurora') {
 				const tokens = await this.pickTokenCandidates(instance);
 				if (tokens.length === 0) throw new ApiError(agentImageErrors.notConfigured);
 				let lastError: unknown = null;
-				for (const token of tokens) {
+				for (const [index, token] of tokens.entries()) {
+					if (genController.signal.aborted) throw new ApiError(agentImageErrors.cancelled);
+					if (index > 0 && Date.now() >= deadlineMs) {
+						throw new ApiError(agentImageErrors.timeout, {
+							diagnostic: sanitizeAgentImageDiagnostic(`Image generation time budget of ${timeouts.requestTimeoutSeconds} seconds exhausted across ${index} token attempt(s).`),
+						});
+					}
 					try {
-						file = await this.fetchAndStoreImage({ ...params, instance, imageModel, token });
+						file = await this.fetchAndStoreImage({
+							...params,
+							instance,
+							imageModel,
+							token,
+							deadlineMs,
+							downloadTimeoutMs: timeouts.downloadTimeoutMs,
+							signal: genController.signal,
+						});
 						break;
 					} catch (err) {
 						if (err instanceof ApiError && NON_RETRIABLE_GENERATION_ERROR_CODES.has(err.code)) throw err;
@@ -524,7 +790,15 @@ export class AgentImageService {
 					throw new ApiError(agentImageErrors.upstreamFailed);
 				}
 			} else {
-				file = await this.fetchAndStoreImage({ ...params, instance, imageModel, referenceImages });
+				file = await this.fetchAndStoreImage({
+					...params,
+					instance,
+					imageModel,
+					referenceImages,
+					deadlineMs,
+					downloadTimeoutMs: timeouts.downloadTimeoutMs,
+					signal: genController.signal,
+				});
 			}
 			await this.agentModelUsageService.finishLog(usageLog, instance, { status: 'success', costOverride: cost });
 			const url = file.webpublicUrl ?? file.url;
@@ -536,10 +810,25 @@ export class AgentImageService {
 			});
 			if (err instanceof ApiError) throw err;
 			throw new ApiError(agentImageErrors.upstreamFailed);
+		} finally {
+			cleanupLink();
+			if (trackedGenerationId && this.activeGenerations.get(trackedGenerationId) === genController) {
+				this.activeGenerations.delete(trackedGenerationId);
+			}
 		}
 	}
 
-	private async ensureAgentImageDriveSpace(user: MiUser, requiredBytes = 0): Promise<void> {
+	private schedulePreCleanup(user: MiUser, targetFreeBytes: number, capacityBytes: number): void {
+		if (this.pendingPreCleanups.has(user.id)) return;
+		this.pendingPreCleanups.add(user.id);
+		void this.cleanupOldAgentImages(user, targetFreeBytes, capacityBytes)
+			.catch(() => { /* 异步预清理失败不阻塞已完成生图，下次生图会重试 */ })
+			.finally(() => {
+				this.pendingPreCleanups.delete(user.id);
+			});
+	}
+
+	private async ensureAgentImageDriveSpace(user: MiUser, requiredBytes = 0, mode: 'preflight' | 'store' = 'store'): Promise<void> {
 		if (await this.roleService.isModerator(user)) return;
 
 		const policies = await this.roleService.getUserPolicies(user.id);
@@ -548,14 +837,28 @@ export class AgentImageService {
 		const target = Math.max(threshold, 1024 * 1024 * policies.agentImageDriveCleanupTargetMb);
 		let usage = await this.driveFileEntityService.calcAgentImageDriveUsageOf(user);
 
-		if (capacity <= 0) {
+		const action = resolveDriveCleanupAction({
+			capacityBytes: capacity,
+			usageBytes: usage,
+			thresholdBytes: threshold,
+			requiredBytes,
+			mode,
+		});
+		if (action === 'insufficient') {
 			throw new ApiError(agentImageErrors.noFreeDriveSpace);
 		}
-		if ((capacity - usage) >= threshold && usage + requiredBytes <= capacity) return;
+		if (action === 'ok') return;
+		if (action === 'defer') {
+			this.schedulePreCleanup(user, Math.max(target, requiredBytes + threshold), capacity);
+			return;
+		}
 
 		usage = await this.cleanupOldAgentImages(user, Math.max(target, requiredBytes + threshold), capacity);
 
-		if ((capacity - usage) < threshold || usage + requiredBytes > capacity) {
+		if (usage + requiredBytes > capacity) {
+			throw new ApiError(agentImageErrors.noFreeDriveSpace);
+		}
+		if ((capacity - usage) < threshold && mode === 'preflight' && (capacity - usage) < Math.min(threshold, GENERATED_IMAGE_BODY_LIMIT_BYTES)) {
 			throw new ApiError(agentImageErrors.noFreeDriveSpace);
 		}
 	}
@@ -739,25 +1042,38 @@ export class AgentImageService {
 		url.searchParams.set('noise_schedule', String(p.noiseSchedule ?? 'karras'));
 		url.searchParams.set('nocache', String(Date.now()));
 
-		const ac = new AbortController();
-		const timeout = setTimeout(() => ac.abort(), 180_000);
+		const remainingMs = Math.max(1, params.deadlineMs - Date.now());
+		const timeoutSeconds = Math.max(1, Math.round(remainingMs / 1000));
+		const { controller: ac, cleanup: cleanupLink } = createLinkedAbortController(params.signal);
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			ac.abort();
+		}, remainingMs);
 		try {
 			const res = await fetch(url, { signal: ac.signal, redirect: 'error' });
-			if (!res.ok) throw upstreamImageError(await describeImageUpstreamHttpError(res));
+			if (!res.ok) throw classifyAgentImageUpstreamHttpError(res.status, await describeImageUpstreamHttpError(res));
 			const contentType = res.headers.get('content-type');
 			if (!contentType?.toLowerCase().startsWith('image/')) {
 				throw upstreamImageError(`Upstream returned an unsupported content type: ${contentType ?? 'missing Content-Type'}.`);
 			}
 			const buf = await readBodyWithLimit(res, GENERATED_IMAGE_BODY_LIMIT_BYTES);
+			clearTimeout(timeout);
 			return await this.storeGeneratedImage(params, buf, contentType);
 		} catch (err) {
 			if (err instanceof ApiError) throw err;
 			if (err instanceof UpstreamBodyTooLargeError) {
 				throw upstreamImageError(`Upstream returned an image larger than the ${GENERATED_IMAGE_BODY_LIMIT_BYTES} byte read limit.`);
 			}
-			throw upstreamImageError(describeImageRequestFailure(err, ac.signal.aborted));
+			throw makeImageRequestFailureError(err, {
+				timedOut,
+				cancelled: Boolean(params.signal?.aborted),
+				timeoutSeconds,
+				phase: 'generation',
+			});
 		} finally {
 			clearTimeout(timeout);
+			cleanupLink();
 		}
 	}
 
@@ -803,7 +1119,10 @@ export class AgentImageService {
 			referenceImages: params.referenceImages,
 			negativePrompt,
 			isChatCompletions,
-		}));
+		}), {
+			deadlineMs: params.deadlineMs,
+			signal: params.signal,
+		});
 	}
 
 	private async requestEndpointImageWithKey(
@@ -815,8 +1134,15 @@ export class AgentImageService {
 		if (!provider.buildRequest || !provider.parseResult || !provider.parseExpectation) {
 			throw new ApiError(agentImageErrors.notConfigured);
 		}
-		const ac = new AbortController();
-		const timeout = setTimeout(() => ac.abort(), 180_000);
+		const remainingMs = Math.max(1, params.deadlineMs - Date.now());
+		const timeoutSeconds = Math.max(1, Math.round(remainingMs / 1000));
+		const { controller: ac, cleanup: cleanupLink } = createLinkedAbortController(params.signal);
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			ac.abort();
+		}, remainingMs);
+		let parsedResult: AgentImageResult;
 		try {
 			const request = provider.buildRequest(requestContext);
 			const { url: requestUrl, ...requestInit } = request;
@@ -836,44 +1162,71 @@ export class AgentImageService {
 				redirect: 'error',
 				signal: ac.signal,
 			});
-			if (!res.ok) throw upstreamImageError(await describeImageUpstreamHttpError(res));
+			if (!res.ok) throw classifyAgentImageUpstreamHttpError(res.status, await describeImageUpstreamHttpError(res));
 
 			// 上游已成功响应（通常已计费）：之后的解析、下载、入库失败换 Key 也无济于事，只会重复生成
 			try {
-				let result: AgentImageResult;
-				try {
-					const body = JSON.parse((await readBodyWithLimit(res, OPENAI_IMAGE_JSON_BODY_LIMIT_BYTES)).toString('utf8')) as unknown;
-					result = provider.parseResult(body, requestContext);
-				} catch (err) {
-					if (err instanceof UpstreamBodyTooLargeError) {
-						throw upstreamImageError(`Upstream response exceeded the ${OPENAI_IMAGE_JSON_BODY_LIMIT_BYTES} byte read limit.`);
-					}
-					const detail = err instanceof Error ? err.message : 'Unknown response parsing error.';
-					throw upstreamImageError(`Upstream response could not be parsed. Expected ${provider.parseExpectation(requestContext)}. ${detail}`);
-				}
-				return await this.storeGeneratedImageResult(params, result, ac.signal);
+				const body = JSON.parse((await readBodyWithLimit(res, OPENAI_IMAGE_JSON_BODY_LIMIT_BYTES)).toString('utf8')) as unknown;
+				parsedResult = provider.parseResult(body, requestContext);
 			} catch (err) {
-				const apiError = err instanceof ApiError ? err : upstreamImageError(describeImageRequestFailure(err, ac.signal.aborted));
+				let apiError: ApiError;
+				if (err instanceof UpstreamBodyTooLargeError) {
+					apiError = upstreamImageError(`Upstream response exceeded the ${OPENAI_IMAGE_JSON_BODY_LIMIT_BYTES} byte read limit.`);
+				} else if (err instanceof ApiError) {
+					apiError = err;
+				} else if (ac.signal.aborted) {
+					apiError = makeImageRequestFailureError(err, {
+						timedOut,
+						cancelled: Boolean(params.signal?.aborted),
+						timeoutSeconds,
+						phase: 'generation',
+					});
+				} else {
+					const detail = err instanceof Error ? err.message : 'Unknown response parsing error.';
+					apiError = upstreamImageError(`Upstream response could not be parsed. Expected ${provider.parseExpectation(requestContext)}. ${detail}`);
+				}
 				noKeyFailoverErrors.add(apiError);
 				throw apiError;
 			}
 		} catch (err) {
 			if (err instanceof ApiError) throw err;
-			throw upstreamImageError(describeImageRequestFailure(err, ac.signal.aborted));
+			throw makeImageRequestFailureError(err, {
+				timedOut,
+				cancelled: Boolean(params.signal?.aborted),
+				timeoutSeconds,
+				phase: 'generation',
+			});
 		} finally {
 			clearTimeout(timeout);
+			cleanupLink();
+		}
+
+		// 独立下载超时阶段：不与上游生图共用同一个计时器，避免上游耗时较长时结果图来不及下载
+		try {
+			return await this.storeGeneratedImageResult(params, parsedResult);
+		} catch (err) {
+			const apiError = err instanceof ApiError
+				? err
+				: makeImageRequestFailureError(err, {
+					timedOut: false,
+					cancelled: Boolean(params.signal?.aborted),
+					timeoutSeconds: Math.max(1, Math.round(params.downloadTimeoutMs / 1000)),
+					phase: 'download',
+				});
+			noKeyFailoverErrors.add(apiError);
+			throw apiError;
 		}
 	}
 
-		private async storeGeneratedImageResult(params: FetchImageParams, result: AgentImageResult, signal: AbortSignal) {
-			if (result.type === 'base64') {
-				const normalized = result.value.replace(/\s+/g, '');
-				if (!isValidBase64ImageData(normalized)) {
-					throw upstreamImageError('Upstream response contains invalid Base64 image data.');
-				}
-				const buf = Buffer.from(normalized, 'base64');
-				return await this.storeGeneratedImage(params, buf, 'image/png');
+	private async storeGeneratedImageResult(params: FetchImageParams, result: AgentImageResult) {
+		if (result.type === 'base64') {
+			const normalized = result.value.replace(/\s+/g, '');
+			if (!isValidBase64ImageData(normalized)) {
+				throw upstreamImageError('Upstream response contains invalid Base64 image data.');
 			}
+			const buf = Buffer.from(normalized, 'base64');
+			return await this.storeGeneratedImage(params, buf, 'image/png');
+		}
 
 		let imageUrl: URL;
 		try {
@@ -884,22 +1237,44 @@ export class AgentImageService {
 				: 'The image URL returned by the upstream service is invalid.';
 			throw upstreamImageError(detail);
 		}
-		const imageRes = await fetch(imageUrl, { signal, redirect: 'error' });
-		if (!imageRes.ok) throw upstreamImageError(await describeImageUpstreamHttpError(imageRes));
-		const contentType = imageRes.headers.get('content-type');
-		if (!contentType?.toLowerCase().startsWith('image/')) {
-			throw upstreamImageError(`Upstream image URL returned an unsupported content type: ${contentType ?? 'missing Content-Type'}.`);
-		}
-		let buf: Buffer;
+
+		const downloadTimeoutSeconds = Math.max(1, Math.round(params.downloadTimeoutMs / 1000));
+		const { controller: downloadAc, cleanup: cleanupLink } = createLinkedAbortController(params.signal);
+		let timedOut = false;
+		const downloadTimer = setTimeout(() => {
+			timedOut = true;
+			downloadAc.abort();
+		}, params.downloadTimeoutMs);
 		try {
-			buf = await readBodyWithLimit(imageRes, GENERATED_IMAGE_BODY_LIMIT_BYTES);
-		} catch (err) {
-			if (err instanceof UpstreamBodyTooLargeError) {
-				throw upstreamImageError(`Upstream returned an image larger than the ${GENERATED_IMAGE_BODY_LIMIT_BYTES} byte read limit.`);
+			const imageRes = await fetch(imageUrl, { signal: downloadAc.signal, redirect: 'error' });
+			if (!imageRes.ok) throw classifyAgentImageUpstreamHttpError(imageRes.status, await describeImageUpstreamHttpError(imageRes));
+			const contentType = imageRes.headers.get('content-type');
+			if (!contentType?.toLowerCase().startsWith('image/')) {
+				throw upstreamImageError(`Upstream image URL returned an unsupported content type: ${contentType ?? 'missing Content-Type'}.`);
 			}
-			throw err;
+			let buf: Buffer;
+			try {
+				buf = await readBodyWithLimit(imageRes, GENERATED_IMAGE_BODY_LIMIT_BYTES);
+			} catch (err) {
+				if (err instanceof UpstreamBodyTooLargeError) {
+					throw upstreamImageError(`Upstream returned an image larger than the ${GENERATED_IMAGE_BODY_LIMIT_BYTES} byte read limit.`);
+				}
+				throw err;
+			}
+			clearTimeout(downloadTimer);
+			return await this.storeGeneratedImage(params, buf, contentType);
+		} catch (err) {
+			if (err instanceof ApiError) throw err;
+			throw makeImageRequestFailureError(err, {
+				timedOut,
+				cancelled: Boolean(params.signal?.aborted),
+				timeoutSeconds: downloadTimeoutSeconds,
+				phase: 'download',
+			});
+		} finally {
+			clearTimeout(downloadTimer);
+			cleanupLink();
 		}
-		return await this.storeGeneratedImage(params, buf, contentType);
 	}
 
 	private async resolveCharacterReferenceImages(
@@ -932,16 +1307,20 @@ export class AgentImageService {
 		const ids = [...new Set((Array.isArray(rawIds) ? rawIds : [])
 			.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(0, 5);
 		return (await Promise.all(ids.map(async (id): Promise<AgentReferenceImage | null> => {
+			const cached = this.referenceImageCache.get(id);
+			if (cached) return cached;
 			const file = await this.driveFilesRepository.findOneBy({ id });
 			if (!file || !file.type.startsWith('image/') || file.size <= 0 || file.size > 5 * 1024 * 1024) return null;
 			const ac = new AbortController();
-			const timeout = setTimeout(() => ac.abort(), 30_000);
+			const timeout = setTimeout(() => ac.abort(), REFERENCE_IMAGE_TIMEOUT_MS);
 			try {
 				const res = await fetch(this.driveFileEntityService.getPublicUrl(file), { signal: ac.signal, redirect: 'error' });
 				if (!res.ok) return null;
 				const data = await readBodyWithLimit(res, 5 * 1024 * 1024);
 				if (data.length === 0 || data.length > 5 * 1024 * 1024) return null;
-				return { contentType: file.type, data };
+				const image = { contentType: file.type, data };
+				this.referenceImageCache.set(id, image);
+				return image;
 			} catch {
 				return null;
 			} finally {

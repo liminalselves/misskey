@@ -91,24 +91,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-panel :class="$style.records">
 		<div :class="$style.recordsTitle"><i class="ti ti-list-details"></i> 签到记录</div>
 		<div v-if="!status || status.monthRecords.length === 0" :class="$style.recordsEmpty">本月暂无签到记录</div>
-		<div v-for="r in status?.monthRecords" :key="r.date" :class="$style.recordRow">
-			<div :class="$style.recordLeft">
-				<span :class="$style.recordDate">{{ r.date.slice(5) }}</span>
-				<span v-if="r.isMakeup" :class="$style.recordMakeupBadge">补签</span>
+		<template v-else>
+			<div v-for="r in pagedRecords" :key="r.date" :class="$style.recordRow">
+				<div :class="$style.recordLeft">
+					<span :class="$style.recordDate">{{ r.date.slice(5) }}</span>
+					<span v-if="r.isMakeup" :class="$style.recordMakeupBadge">补签</span>
+				</div>
+				<span :class="$style.recordFormula">
+					<template v-if="r.isMakeup && r.makeupSource === 'admin'">管理员补签 · 不消耗补签次数</template>
+					<template v-else-if="r.isMakeup">{{ new Date(new Date(r.createdAt).getTime() + 8*3600000).toISOString().slice(5, 10) }} 操作 · 消耗额度</template>
+					<template v-else>手气{{ r.baseValue.toFixed(2) }} × 连续×{{ r.streakMultiplier.toFixed(2) }}<template v-if="r.roleMultiplier > 1"> × 身份组×{{ r.roleMultiplier.toFixed(2) }}</template><template v-if="r.dayMultiplier > 1"> × 节日×{{ r.dayMultiplier.toFixed(1) }}</template></template>
+				</span>
+				<span :class="[$style.recordReward, r.isMakeup && r.makeupSource !== 'admin' ? $style.recordCost : '']">{{ r.isMakeup ? (r.makeupSource === 'admin' ? '免费' : `-${(r.makeupCost ?? 0).toFixed(2)}`) : `+${r.reward.toFixed(2)}` }}</span>
 			</div>
-			<span :class="$style.recordFormula">
-				<template v-if="r.isMakeup && r.makeupSource === 'admin'">管理员补签 · 不消耗补签次数</template>
-				<template v-else-if="r.isMakeup">{{ new Date(new Date(r.createdAt).getTime() + 8*3600000).toISOString().slice(5, 10) }} 操作 · 消耗额度</template>
-				<template v-else>手气{{ r.baseValue.toFixed(2) }} × 连续×{{ r.streakMultiplier.toFixed(2) }}<template v-if="r.roleMultiplier > 1"> × 身份组×{{ r.roleMultiplier.toFixed(2) }}</template><template v-if="r.dayMultiplier > 1"> × 节日×{{ r.dayMultiplier.toFixed(1) }}</template></template>
-			</span>
-			<span :class="[$style.recordReward, r.isMakeup && r.makeupSource !== 'admin' ? $style.recordCost : '']">{{ r.isMakeup ? (r.makeupSource === 'admin' ? '免费' : `-${(r.makeupCost ?? 0).toFixed(2)}`) : `+${r.reward.toFixed(2)}` }}</span>
-		</div>
+			<div v-if="status.monthRecords.length > RECORD_PAGE_SIZE" :class="$style.recordsPager">
+				<MkPagerBar
+					:page="recordPage"
+					:total="status.monthRecords.length"
+					:pageSize="RECORD_PAGE_SIZE"
+					:loading="false"
+					:sizes="null"
+					@update:page="onRecordPageChanged"
+				/>
+			</div>
+		</template>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { ref, computed, onMounted } from 'vue';
+import MkPagerBar from '@/components/agent-report/MkPagerBar.vue';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -136,6 +149,7 @@ type CheckinStatus = {
 };
 
 const weekDays = ['一', '二', '三', '四', '五', '六', '日'];
+const RECORD_PAGE_SIZE = 10;
 
 const now = new Date(Date.now() + 8 * 3600_000);
 const calYear = ref(now.getUTCFullYear());
@@ -143,6 +157,19 @@ const calMonth = ref(now.getUTCMonth() + 1);
 const status = ref<CheckinStatus | null>(null);
 const showPicker = ref(false);
 const pickerYear = ref(calYear.value);
+const recordPage = ref(1);
+let loadSeq = 0;
+
+const recordTotalPages = computed(() => Math.max(1, Math.ceil((status.value?.monthRecords.length ?? 0) / RECORD_PAGE_SIZE)));
+const pagedRecords = computed(() => {
+	const records = status.value?.monthRecords ?? [];
+	const start = (recordPage.value - 1) * RECORD_PAGE_SIZE;
+	return records.slice(start, start + RECORD_PAGE_SIZE);
+});
+
+function onRecordPageChanged(page: number) {
+	recordPage.value = Math.min(Math.max(1, page), recordTotalPages.value);
+}
 
 function togglePicker() {
 	pickerYear.value = calYear.value;
@@ -153,6 +180,7 @@ function selectMonth(m: number) {
 	calYear.value = pickerYear.value;
 	calMonth.value = m;
 	showPicker.value = false;
+	recordPage.value = 1;
 	loadStatus();
 }
 
@@ -210,17 +238,25 @@ function cellTitle(cell: CalCell): string {
 
 function prevMonth() {
 	if (calMonth.value === 1) { calYear.value--; calMonth.value = 12; } else calMonth.value--;
+	recordPage.value = 1;
 	loadStatus();
 }
 
 function nextMonth() {
 	if (calMonth.value === 12) { calYear.value++; calMonth.value = 1; } else calMonth.value++;
+	recordPage.value = 1;
 	loadStatus();
 }
 
 async function loadStatus() {
+	const seq = ++loadSeq;
 	try {
-		status.value = await misskeyApi('agents/checkin-status' as any, { yearMonth: yearMonth.value }) as any;
+		const res = await misskeyApi('agents/checkin-status' as any, { yearMonth: yearMonth.value }) as any;
+		if (seq !== loadSeq) return;
+		status.value = res;
+		if (recordPage.value > recordTotalPages.value) {
+			recordPage.value = recordTotalPages.value;
+		}
 	} catch { /* ignore */ }
 }
 
@@ -680,5 +716,11 @@ onMounted(() => { loadStatus(); });
 
 .recordCost {
 	color: var(--MI_THEME-error);
+}
+
+.recordsPager {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: solid 0.5px var(--MI_THEME-divider);
 }
 </style>

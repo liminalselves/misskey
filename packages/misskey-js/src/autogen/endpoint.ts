@@ -89,6 +89,8 @@ import type {
 	AdminAgentsGovernanceSessionReviewContextWindowResponse,
 	AdminAgentsGovernanceSessionReviewExportRequest,
 	AdminAgentsGovernanceSessionReviewExportResponse,
+	AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryRequest,
+	AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryResponse,
 	AdminAgentsGovernanceSessionReviewImagePlaceholderStatusRequest,
 	AdminAgentsGovernanceSessionReviewImagePlaceholderStatusResponse,
 	AdminAgentsGovernanceSessionReviewMessageRequest,
@@ -367,11 +369,15 @@ import type {
 	AgentsCreditBalanceResponse,
 	AgentsCreditsMigrateRequest,
 	AgentsCreditsMigrateResponse,
+	AgentsImagesCancelPlaceholderRequest,
+	AgentsImagesCancelPlaceholderResponse,
 	AgentsImagesGenerateRequest,
 	AgentsImagesGenerateResponse,
 	AgentsImagesGeneratePlaceholderRequest,
 	AgentsImagesGeneratePlaceholderResponse,
 	AgentsImagesModelsListResponse,
+	AgentsImagesPlaceholderHistoryRequest,
+	AgentsImagesPlaceholderHistoryResponse,
 	AgentsImagesPlaceholderStatusRequest,
 	AgentsImagesPlaceholderStatusResponse,
 	AgentsImagesPresetsListResponse,
@@ -1088,6 +1094,7 @@ export type Endpoints = {
 	'admin/agents/governance/session-review/compression-overview': { req: AdminAgentsGovernanceSessionReviewCompressionOverviewRequest; res: AdminAgentsGovernanceSessionReviewCompressionOverviewResponse };
 	'admin/agents/governance/session-review/context-window': { req: AdminAgentsGovernanceSessionReviewContextWindowRequest; res: AdminAgentsGovernanceSessionReviewContextWindowResponse };
 	'admin/agents/governance/session-review/export': { req: AdminAgentsGovernanceSessionReviewExportRequest; res: AdminAgentsGovernanceSessionReviewExportResponse };
+	'admin/agents/governance/session-review/image-placeholder-history': { req: AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryRequest; res: AdminAgentsGovernanceSessionReviewImagePlaceholderHistoryResponse };
 	'admin/agents/governance/session-review/image-placeholder-status': { req: AdminAgentsGovernanceSessionReviewImagePlaceholderStatusRequest; res: AdminAgentsGovernanceSessionReviewImagePlaceholderStatusResponse };
 	'admin/agents/governance/session-review/message': { req: AdminAgentsGovernanceSessionReviewMessageRequest; res: AdminAgentsGovernanceSessionReviewMessageResponse };
 	'admin/agents/governance/session-review/messages': { req: AdminAgentsGovernanceSessionReviewMessagesRequest; res: AdminAgentsGovernanceSessionReviewMessagesResponse };
@@ -1265,9 +1272,11 @@ export type Endpoints = {
 	'agents/compression-sticky/update': { req: AgentsCompressionStickyUpdateRequest; res: AgentsCompressionStickyUpdateResponse };
 	'agents/credit-balance': { req: EmptyRequest; res: AgentsCreditBalanceResponse };
 	'agents/credits/migrate': { req: AgentsCreditsMigrateRequest; res: AgentsCreditsMigrateResponse };
+	'agents/images/cancel-placeholder': { req: AgentsImagesCancelPlaceholderRequest; res: AgentsImagesCancelPlaceholderResponse };
 	'agents/images/generate': { req: AgentsImagesGenerateRequest; res: AgentsImagesGenerateResponse };
 	'agents/images/generate-placeholder': { req: AgentsImagesGeneratePlaceholderRequest; res: AgentsImagesGeneratePlaceholderResponse };
 	'agents/images/models/list': { req: EmptyRequest; res: AgentsImagesModelsListResponse };
+	'agents/images/placeholder-history': { req: AgentsImagesPlaceholderHistoryRequest; res: AgentsImagesPlaceholderHistoryResponse };
 	'agents/images/placeholder-status': { req: AgentsImagesPlaceholderStatusRequest; res: AgentsImagesPlaceholderStatusResponse };
 	'agents/images/presets/list': { req: EmptyRequest; res: AgentsImagesPresetsListResponse };
 	'agents/messages/abort': { req: AgentsMessagesAbortRequest; res: AgentsMessagesAbortResponse };

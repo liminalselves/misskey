@@ -44,7 +44,7 @@ export type AgentLibraryReviewKind = 'character' | 'style';
 const AUTO_REVIEW_CONCURRENCY = 2;
 const REVIEW_PENDING_GRACE_MS = 60_000;
 const MAX_REVIEW_CONTENT_CHARS = 24_000;
-const MAX_SUMMARY_CHARS = 160;
+const MAX_SUMMARY_CHARS = 2000;
 const OPENAI_REVIEW_MAX_TOKENS = 2048;
 const OPENAI_REVIEW_RETRY_MAX_TOKENS = 8192;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -239,7 +239,7 @@ ${entries || '（当前没有启用的普通违规条目）'}
   判断标准：${otherRule.criteria}
 
 必须只返回一段 JSON（不要 Markdown 代码块，不要额外解释）：
-{"riskLevel":"low|medium|high","recommendation":"approve_suggested|caution|reject_suggested","summary":"160字以内简短中文审核建议","matchedRules":["命中的规则名称（未命中则为空数组）"]}
+{"riskLevel":"low|medium|high","recommendation":"approve_suggested|caution|reject_suggested","summary":"清晰完整的中文审核建议（列明主要风险点与复核建议，如无风险简要说明即可）","matchedRules":["命中的规则名称（未命中则为空数组）"]}
 
 分级建议标准：
 - low + approve_suggested：未发现明显高风险，建议常规复核后通过。

@@ -134,6 +134,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			try {
 				const generated = await this.agentImageService.generateToDrive({
 					user: me,
+					generationId: row.id,
 					sessionId: session.id,
 					characterId: session.characterId,
 					dialogueStyleId: session.dialogueStyleId,

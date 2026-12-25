@@ -57,16 +57,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<MkFukidashi :class="$style.fukidashi" :tail="isMe ? 'right' : 'left'" :fullWidth="message.file != null" :accented="isMe">
-			<Mfm
-				v-if="message.text"
-				ref="text"
-				class="_selectable"
-				:text="message.text"
-				:i="$i"
-				:nyaize="'respect'"
-				:enableEmojiMenu="canInteract && !isMe"
-				:enableEmojiMenuReaction="canInteract && !isMe"
-			/>
+			<div v-if="message.text" ref="textContainer" :class="$style.textContainer">
+				<Mfm
+					ref="text"
+					class="_selectable"
+					:text="message.text"
+					:i="$i"
+					:nyaize="'respect'"
+					:enableEmojiMenu="canInteract && !isMe"
+					:enableEmojiMenuReaction="canInteract && !isMe"
+				/>
+			</div>
 			<MkMediaList v-if="message.file" :mediaList="[message.file]" :user="message.fromUser"/>
 		</MkFukidashi>
 		<MkUrlPreview v-for="url in urls" :key="url" :url="url" style="margin: 8px 0;"/>
@@ -252,7 +253,7 @@ export function groupMessageReactions(
 </script>
 
 <script lang="ts" setup>
-import { computed, provide } from 'vue';
+import { computed, nextTick, onBeforeUnmount, provide, useTemplateRef, watch } from 'vue';
 import * as mfm from 'mfm-js';
 import { url } from '@@/js/config.js';
 import { isLink } from '@@/js/is-link.js';
@@ -275,12 +276,14 @@ import XReaction from './XMessage.reaction.vue';
 import { prefer } from '@/preferences.js';
 import { DI } from '@/di.js';
 import { getHTMLElementOrNull } from '@/utility/get-dom-node-or-null.js';
+import { clearSearchHighlightsInElement, highlightSearchTextInElement } from '@/utility/chat-locate.js';
 
 const $i = ensureSignin();
 
 const props = defineProps<{
 	message: NormalizedChatMessage | Misskey.entities.ChatMessage;
 	isSearchResult?: boolean;
+	highlightQuery?: string;
 	highlighted?: boolean;
 	roomOwnerId?: string; // 群主 ID，用于判断是否可以群撤回/置顶其他人的消息
 	myRole?: 'owner' | 'admin' | 'member' | null;
@@ -322,6 +325,28 @@ const hasReply = computed(() => 'replyId' in props.message && props.message.repl
 const replyData = computed(() => ('reply' in props.message ? props.message.reply : null) ?? null);
 const urls = computed(() => props.message.text ? extractUrlFromMfm(mfm.parse(props.message.text)) : []);
 const groupedReactions = computed(() => groupMessageReactions(props.message.reactions, $i.id));
+const textContainerRef = useTemplateRef('textContainer');
+
+function applySearchHighlight() {
+	highlightSearchTextInElement(textContainerRef.value, props.highlightQuery);
+}
+
+watch(
+	[() => props.highlightQuery, () => props.message.text, textContainerRef],
+	async () => {
+		if (!props.highlightQuery?.trim()) {
+			clearSearchHighlightsInElement(textContainerRef.value);
+			return;
+		}
+		await nextTick();
+		applySearchHighlight();
+	},
+	{ immediate: true },
+);
+
+onBeforeUnmount(() => {
+	clearSearchHighlightsInElement(textContainerRef.value);
+});
 
 function canToggleReaction(group: GroupedReaction): boolean {
 	return canInteract.value && (!isMe.value || group.meReacted);
@@ -574,7 +599,20 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 
 .root {
 	position: relative;
+	isolation: isolate;
 	display: flex;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -5px -8px;
+		border-radius: var(--MI-radius);
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
 
 	&.isMe {
 		flex-direction: row-reverse;
@@ -618,25 +656,46 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 		}
 	}
 
-	&.highlighted {
-		animation: highlightBlink 1s ease-in-out 1;
-		border-radius: var(--MI-radius);
+	&.highlighted::after {
+		animation: highlightPulse 1.6s ease-out 1 forwards;
 	}
 }
 
-/* 高光闪烁动画：1秒一次循环，只执行1次 */
-@keyframes highlightBlink {
+/* 定位高亮：仅驱动 ::after 透明度，避免内边距/布局抖动与闪断 */
+@keyframes highlightPulse {
 	0% {
-		background-color: transparent;
+		opacity: 0;
 	}
-	5% {
-		background-color: var(--MI_THEME-accentedBg);
+	12% {
+		opacity: 1;
 	}
-	95% {
-		background-color: var(--MI_THEME-accentedBg);
+	32% {
+		opacity: 0.55;
+	}
+	52% {
+		opacity: 1;
 	}
 	100% {
-		background-color: transparent;
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.root.highlighted::after,
+	.recalledRoot.highlighted::after {
+		animation: highlightFade 1.6s ease-out 1 forwards;
+	}
+}
+
+@keyframes highlightFade {
+	0% {
+		opacity: 0;
+	}
+	15%, 75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
 	}
 }
 
@@ -701,8 +760,24 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 	opacity: 0.6;
 }
 
+.textContainer {
+	display: contents;
+}
+
 .fukidashi {
 	text-align: left;
+
+	:global(mark[data-chat-search-mark]) {
+		background: var(--MI_THEME-accent);
+		color: var(--MI_THEME-fgOnAccent);
+		border-radius: 0.3em;
+		padding: 0.02em 0.2em;
+		margin: 0 0.04em;
+		font-weight: 600;
+		line-height: inherit;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
+	}
 }
 
 .footer {
@@ -731,13 +806,27 @@ function showMenu(ev: PointerEvent, contextmenu = false) {
 }
 
 .recalledRoot {
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	justify-content: center;
 	padding: 4px 12px;
 	border-radius: var(--MI-radius);
 
-	&.highlighted {
-		animation: highlightBlink 1s ease-in-out 1;
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -4px -8px;
+		border-radius: var(--MI-radius);
+		background-color: var(--MI_THEME-accentedBg);
+		box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--MI_THEME-accent) 42%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		z-index: -1;
+	}
+
+	&.highlighted::after {
+		animation: highlightPulse 1.6s ease-out 1 forwards;
 	}
 }
 

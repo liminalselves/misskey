@@ -617,6 +617,14 @@ export const meta = {
 				type: 'number',
 				optional: false, nullable: false,
 			},
+			agentImageRequestTimeoutSeconds: {
+				type: 'number',
+				optional: false, nullable: false,
+			},
+			agentImageDownloadTimeoutSeconds: {
+				type: 'number',
+				optional: false, nullable: false,
+			},
 			agentExternalAuditEnabled: {
 				type: 'boolean',
 				optional: false, nullable: false,
@@ -1251,6 +1259,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				agentImageDefaultArtistPresetId: instance.agentImageDefaultArtistPresetId,
 				agentImageTokenMinPoints: instance.agentImageTokenMinPoints,
 				agentImageTokenBalanceTtlSeconds: instance.agentImageTokenBalanceTtlSeconds,
+				agentImageRequestTimeoutSeconds: instance.agentImageRequestTimeoutSeconds,
+				agentImageDownloadTimeoutSeconds: instance.agentImageDownloadTimeoutSeconds,
 				agentExternalAuditEnabled: instance.agentExternalAuditEnabled,
 				agentExternalAuditModels: instance.agentExternalAuditModels ?? [],
 				agentExternalAuditTimeoutMs: instance.agentExternalAuditTimeoutMs,
