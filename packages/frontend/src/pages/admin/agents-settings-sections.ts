@@ -42,6 +42,7 @@ export type LeafKey =
 	| 'externalAuditStats'
 	| 'credits'
 	| 'checkin'
+	| 'lottery'
 	| 'migration'
 	| 'reports';
 
@@ -82,6 +83,7 @@ export const settingsGroups: GroupDef[] = [
 	{ key: 'credits', title: '额度', icon: 'ti ti-ticket', leaves: [
 		{ key: 'credits', title: '卡密与签发', icon: 'ti ti-ticket', sections: ['credits'] },
 		{ key: 'checkin', title: '签到', icon: 'ti ti-calendar-check', sections: ['checkin'] },
+		{ key: 'lottery', title: '抽奖', icon: 'ti ti-gift', sections: [] },
 		{ key: 'migration', title: '迁移', icon: 'ti ti-transfer', sections: [] },
 	] },
 	{ key: 'reports', title: '报表', icon: 'ti ti-report-analytics', leaves: [
