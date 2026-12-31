@@ -2825,27 +2825,30 @@ onBeforeUnmount(() => {
 .winnerList {
 	display: flex;
 	flex-direction: column;
+	gap: 4px;
 }
 
 .winnerRow {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 11px 6px;
-	border-bottom: 1px solid var(--MI_THEME-divider);
+	padding: 10px 12px;
+	border-radius: 11px;
+	border: 1px solid transparent;
+	transition: background-color 0.15s ease;
 
-	&:last-child {
-		border-bottom: none;
-		padding-bottom: 2px;
+	&:hover {
+		background: color-mix(in srgb, var(--MI_THEME-fg) 3.5%, transparent);
 	}
 }
 
 .winnerRowMine {
-	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, transparent);
-	padding-left: 12px;
-	padding-right: 12px;
-	border-radius: 11px;
-	border-bottom-color: transparent;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 9%, transparent);
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 26%, transparent);
+
+	&:hover {
+		background: color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
+	}
 }
 
 .winnerAvatar {
