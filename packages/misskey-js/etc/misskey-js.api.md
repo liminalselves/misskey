@@ -434,6 +434,36 @@ type AdminAgentsKnowledgeSearchCharactersRequest = operations['admin___agents___
 type AdminAgentsKnowledgeSearchCharactersResponse = operations['admin___agents___knowledge___search-characters']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminAgentsLotteriesCreateRequest = operations['admin___agents___lotteries___create']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesCreateResponse = operations['admin___agents___lotteries___create']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesDetailRequest = operations['admin___agents___lotteries___detail']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesDetailResponse = operations['admin___agents___lotteries___detail']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesListRequest = operations['admin___agents___lotteries___list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesListResponse = operations['admin___agents___lotteries___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesStopRequest = operations['admin___agents___lotteries___stop']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesStopResponse = operations['admin___agents___lotteries___stop']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesUpdateRequest = operations['admin___agents___lotteries___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AdminAgentsLotteriesUpdateResponse = operations['admin___agents___lotteries___update']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
 type AdminAgentsMessagesListRequest = operations['admin___agents___messages___list']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1182,6 +1212,39 @@ type AgentsImagesPlaceholderStatusResponse = operations['agents___images___place
 
 // @public (undocumented)
 type AgentsImagesPresetsListResponse = operations['agents___images___presets___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesDismissRequest = operations['agents___lotteries___dismiss']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesDismissResponse = operations['agents___lotteries___dismiss']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesDrawRequest = operations['agents___lotteries___draw']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesDrawResponse = operations['agents___lotteries___draw']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesEnterRequest = operations['agents___lotteries___enter']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesEnterResponse = operations['agents___lotteries___enter']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesListRequest = operations['agents___lotteries___list']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesListResponse = operations['agents___lotteries___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesPopupResponse = operations['agents___lotteries___popup']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesShowRequest = operations['agents___lotteries___show']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type AgentsLotteriesShowResponse = operations['agents___lotteries___show']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type AgentsMessagesAbortRequest = operations['agents___messages___abort']['requestBody']['content']['application/json'];
@@ -2872,6 +2935,16 @@ declare namespace entities {
         AdminAgentsKnowledgeListResponse,
         AdminAgentsKnowledgeSearchCharactersRequest,
         AdminAgentsKnowledgeSearchCharactersResponse,
+        AdminAgentsLotteriesCreateRequest,
+        AdminAgentsLotteriesCreateResponse,
+        AdminAgentsLotteriesDetailRequest,
+        AdminAgentsLotteriesDetailResponse,
+        AdminAgentsLotteriesListRequest,
+        AdminAgentsLotteriesListResponse,
+        AdminAgentsLotteriesStopRequest,
+        AdminAgentsLotteriesStopResponse,
+        AdminAgentsLotteriesUpdateRequest,
+        AdminAgentsLotteriesUpdateResponse,
         AdminAgentsMessagesListRequest,
         AdminAgentsMessagesListResponse,
         AdminAgentsMessagesTimelineRequest,
@@ -3122,6 +3195,17 @@ declare namespace entities {
         AgentsImagesPlaceholderStatusRequest,
         AgentsImagesPlaceholderStatusResponse,
         AgentsImagesPresetsListResponse,
+        AgentsLotteriesDismissRequest,
+        AgentsLotteriesDismissResponse,
+        AgentsLotteriesDrawRequest,
+        AgentsLotteriesDrawResponse,
+        AgentsLotteriesEnterRequest,
+        AgentsLotteriesEnterResponse,
+        AgentsLotteriesListRequest,
+        AgentsLotteriesListResponse,
+        AgentsLotteriesPopupResponse,
+        AgentsLotteriesShowRequest,
+        AgentsLotteriesShowResponse,
         AgentsMessagesAbortRequest,
         AgentsMessagesAbortResponse,
         AgentsMessagesDeleteRequest,

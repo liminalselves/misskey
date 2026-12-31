@@ -162,6 +162,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-else-if="mainTab === 'checkin'" class="_spacer" style="--MI_SPACER-w: 700px;">
 		<XCheckin/>
 	</div>
+	<div v-else-if="mainTab === 'lottery'" class="_spacer" style="--MI_SPACER-w: 760px;">
+		<XLotteryList/>
+	</div>
 </PageWithHeader>
 </template>
 
@@ -171,6 +174,7 @@ import XSquare from './square.vue';
 import XMyStats from './my-stats.vue';
 import XModels from './models.vue';
 import XCheckin from './checkin.vue';
+import XLotteryList from './lottery-list.vue';
 import type { AgentsCharactersListMineResponse, AgentsStylesListMineResponse } from 'misskey-js/entities.js';
 import MkButton from '@/components/MkButton.vue';
 import MkLoading from '@/components/global/MkLoading.vue';
@@ -198,7 +202,7 @@ const props = withDefaults(defineProps<{
 
 const router = useRouter();
 
-type MainTab = 'square' | 'create' | 'my-stats' | 'models' | 'checkin';
+type MainTab = 'square' | 'create' | 'my-stats' | 'models' | 'checkin' | 'lottery';
 type CreateSub = 'characters' | 'styles';
 
 const mainTab = ref<MainTab>('square');
@@ -228,6 +232,7 @@ const mainHeaderTabs = computed(() => [
 	{ key: 'my-stats', icon: 'ti ti-chart-line', title: i18n.ts._agents.myStats },
 	{ key: 'models', icon: 'ti ti-cpu', title: i18n.ts._agents.modelsTab },
 	{ key: 'checkin', icon: 'ti ti-calendar-check', title: '签到' },
+	{ key: 'lottery', icon: 'ti ti-gift', title: '抽奖' },
 ]);
 
 const createTabs = computed(() => [
@@ -241,7 +246,7 @@ definePage(() => ({
 }));
 
 function normalizeMainTab(view: string | undefined): MainTab {
-	if (view === 'create' || view === 'my-stats' || view === 'models' || view === 'checkin') return view;
+	if (view === 'create' || view === 'my-stats' || view === 'models' || view === 'checkin' || view === 'lottery') return view;
 	return 'square';
 }
 

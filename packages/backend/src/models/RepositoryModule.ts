@@ -102,6 +102,9 @@ import {
 	MiAgentKnowledgeSource,
 	MiAgentModelAnnouncement,
 	MiAgentCheckinRecord,
+	MiAgentLottery,
+	MiAgentLotteryPrize,
+	MiAgentLotteryEntry,
 	MiAgentRedeemCode,
 	MiAgentPublishedVersion,
 	MiAgentPlazaReview,
@@ -663,6 +666,24 @@ const $agentCheckinRecordsRepository: Provider = {
 	inject: [DI.db],
 };
 
+const $agentLotteriesRepository: Provider = {
+	provide: DI.agentLotteriesRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiAgentLottery).extend(miRepository as MiRepository<MiAgentLottery>),
+	inject: [DI.db],
+};
+
+const $agentLotteryPrizesRepository: Provider = {
+	provide: DI.agentLotteryPrizesRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiAgentLotteryPrize).extend(miRepository as MiRepository<MiAgentLotteryPrize>),
+	inject: [DI.db],
+};
+
+const $agentLotteryEntriesRepository: Provider = {
+	provide: DI.agentLotteryEntriesRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiAgentLotteryEntry).extend(miRepository as MiRepository<MiAgentLotteryEntry>),
+	inject: [DI.db],
+};
+
 const $agentRedeemCodesRepository: Provider = {
 	provide: DI.agentRedeemCodesRepository,
 	useFactory: (db: DataSource) => db.getRepository(MiAgentRedeemCode).extend(miRepository as MiRepository<MiAgentRedeemCode>),
@@ -800,6 +821,9 @@ const $reversiGamesRepository: Provider = {
 		$agentKnowledgeSourcesRepository,
 		$agentModelAnnouncementsRepository,
 		$agentCheckinRecordsRepository,
+		$agentLotteriesRepository,
+		$agentLotteryPrizesRepository,
+		$agentLotteryEntriesRepository,
 		$agentRedeemCodesRepository,
 		$agentSessionCompressionStickyRepository,
 		$agentPublishedVersionsRepository,
@@ -901,6 +925,9 @@ const $reversiGamesRepository: Provider = {
 		$agentKnowledgeSourcesRepository,
 		$agentModelAnnouncementsRepository,
 		$agentCheckinRecordsRepository,
+		$agentLotteriesRepository,
+		$agentLotteryPrizesRepository,
+		$agentLotteryEntriesRepository,
 		$agentRedeemCodesRepository,
 		$agentSessionCompressionStickyRepository,
 		$agentPublishedVersionsRepository,

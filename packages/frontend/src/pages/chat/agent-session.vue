@@ -578,8 +578,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:review="isReviewMode"
 							:moderationLocked="moderationLocksSessionWrites"
 							:embedded="isEmbeddedControl"
-						@jumpToMessage="jumpToChatMessage"
-					/>
+							@jumpToMessage="jumpToChatMessage"
+							@openModelSettings="openChatModelTab"
+						/>
 					</section>
 				</template>
 				<MkInfo v-else-if="memProvider === 'compression'" warn>{{ i18n.ts._agents.compressionNeedDialogueStyle }}</MkInfo>
@@ -590,11 +591,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:review="isReviewMode"
 						:detailed="memProvider === 'compression'"
 						:embedded="isEmbeddedControl"
-					:canLocateDivider="canLocateContextDivider"
-					:locateTooltip="contextDividerButtonTooltip"
-					@jumpToMessage="jumpToChatMessage"
-					@locateDivider="scrollToContextWindowDivider"
-				/>
+						:canLocateDivider="canLocateContextDivider"
+						:locateTooltip="contextDividerButtonTooltip"
+						@jumpToMessage="jumpToChatMessage"
+						@locateDivider="scrollToContextWindowDivider"
+						@openModelSettings="openChatModelTab"
+					/>
 			</template>
 		</div>
 	</div>
@@ -4578,6 +4580,11 @@ function startCompressionLlmProgressPoll(baselineCount: number, baselineMaxUpdat
 		scheduleNext();
 	};
 	void tick();
+}
+
+function openChatModelTab() {
+	modelKind.value = 'chat';
+	tab.value = 'model';
 }
 
 async function jumpToChatMessage(messageId: string) {

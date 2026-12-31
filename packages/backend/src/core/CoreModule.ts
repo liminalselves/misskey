@@ -99,6 +99,7 @@ import { AgentModelPruneService } from './AgentModelPruneService.js';
 import { DriveMissingObjectService } from './DriveMissingObjectService.js';
 import { AgentUserModelService } from './AgentUserModelService.js';
 import { AgentCheckinService } from './AgentCheckinService.js';
+import { AgentLotteryService } from './AgentLotteryService.js';
 import { AgentAchievementService } from './AgentAchievementService.js';
 import { ChatService } from './ChatService.js';
 import { RegistryApiService } from './RegistryApiService.js';
@@ -271,6 +272,7 @@ const $AgentModelPruneService: Provider = { provide: 'AgentModelPruneService', u
 const $DriveMissingObjectService: Provider = { provide: 'DriveMissingObjectService', useExisting: DriveMissingObjectService };
 const $AgentUserModelService: Provider = { provide: 'AgentUserModelService', useExisting: AgentUserModelService };
 const $AgentCheckinService: Provider = { provide: 'AgentCheckinService', useExisting: AgentCheckinService };
+const $AgentLotteryService: Provider = { provide: 'AgentLotteryService', useExisting: AgentLotteryService };
 const $AgentAchievementService: Provider = { provide: 'AgentAchievementService', useExisting: AgentAchievementService };
 const $AgentMessageNotifyService: Provider = { provide: 'AgentMessageNotifyService', useExisting: AgentMessageNotifyService };
 const $ChatService: Provider = { provide: 'ChatService', useExisting: ChatService };
@@ -450,6 +452,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
+		AgentLotteryService,
 		AgentAchievementService,
 		ChatService,
 		RegistryApiService,
@@ -621,6 +624,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,
+		$AgentLotteryService,
 		$AgentAchievementService,
 		$AgentMessageNotifyService,
 		$ChatService,
@@ -798,6 +802,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		DriveMissingObjectService,
 		AgentUserModelService,
 		AgentCheckinService,
+		AgentLotteryService,
 		AgentAchievementService,
 		ChatService,
 		RegistryApiService,
@@ -964,6 +969,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$DriveMissingObjectService,
 		$AgentUserModelService,
 		$AgentCheckinService,
+		$AgentLotteryService,
 		$AgentAchievementService,
 		$AgentMessageNotifyService,
 		$ChatService,

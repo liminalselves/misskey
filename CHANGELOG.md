@@ -1,5 +1,15 @@
 ## unreleased
 
+## 2026.11.1-liminalselves.6
+
+[#misskey](https://misskey.liminalselves.top/tags/misskey)
+
+### 更新
+- 新增智能体额度抽奖功能：支持活动弹窗提醒、活动列表与专属抽奖页（含开奖动效、中奖弹幕与中奖名单），中奖后自动发放智能体额度；管理员可在智能体设置中创建、编辑、查看明细与提前结束抽奖活动。
+
+### 修复
+- 修复智能体会话记忆总览加载失败时未展示具体原因的问题，并合并重复的并发请求。
+
 ## 2026.11.1-liminalselves.5
 
 [#misskey](https://misskey.liminalselves.top/tags/misskey)
