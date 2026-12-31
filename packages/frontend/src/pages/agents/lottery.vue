@@ -102,8 +102,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 						<div :class="$style.chronoFoot">
 							<span><i class="ti ti-users"></i> {{ lottery.winnerCount }} 人已中奖</span>
-							<span :class="$style.chronoDivider">·</span>
-							<span>中奖即时入账</span>
 						</div>
 					</div>
 				</div>
@@ -371,7 +369,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</button>
 					</div>
 					<span v-else-if="canDrawNow" :class="$style.drawHint">
-						每人限抽 1 次 · 按剩余份数权重抽取 · 中奖后额度即时入账
+						每人限抽 1 次
 					</span>
 				</div>
 			</section>
@@ -1695,10 +1693,6 @@ onBeforeUnmount(() => {
 		font-size: 1.05em;
 		opacity: 0.75;
 	}
-}
-
-.chronoDivider {
-	opacity: 0.4;
 }
 
 /* ===== 2. 核心光学抽奖舞台 ===== */
