@@ -242,6 +242,24 @@ describe('AgentLotteryService transactional draw and stop', () => {
 		expect(h.getBalance()).toBe(2037);
 	});
 
+	test('delays notification dispatch when notifyDelayMs is specified so UI animation is not spoiled', async () => {
+		vi.useFakeTimers();
+		try {
+			const h = createDrawHarness({ initialBalance: 10 });
+			const res = await h.service.draw('lot1', 'user1', { notifyDelayMs: 4500 });
+			expect(res.winner.creditAmount).toBe(2027);
+			expect(h.notificationService.createNotification).not.toHaveBeenCalled();
+
+			vi.advanceTimersByTime(4499);
+			expect(h.notificationService.createNotification).not.toHaveBeenCalled();
+
+			vi.advanceTimersByTime(1);
+			expect(h.notificationService.createNotification).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('prevents duplicate draw for the same user', async () => {
 		const h = createDrawHarness({
 			existingEntry: new MiAgentLotteryEntry({

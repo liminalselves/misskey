@@ -52,6 +52,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		lotteryId: { type: 'string', format: 'misskey:id' },
+		notifyDelayMs: { type: 'integer', minimum: 0, maximum: 10000, default: 0 },
 	},
 	required: ['lotteryId'],
 } as const;
@@ -64,7 +65,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			this.agentService.assertAgentsEnabled();
-			return this.agentLotteryService.draw(ps.lotteryId, me.id);
+			return this.agentLotteryService.draw(ps.lotteryId, me.id, {
+				notifyDelayMs: ps.notifyDelayMs,
+			});
 		});
 	}
 }

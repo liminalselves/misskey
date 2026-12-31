@@ -12,25 +12,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkResult>
 
 		<div v-else-if="lottery" :class="$style.page" class="_gaps_m">
-			<!-- 活动信息头卡（仿 checkin.vue 原生双栏结构） -->
+			<!-- 活动信息头卡 -->
 			<section v-panel :class="$style.headerCard">
 				<div :class="$style.topBar">
 					<button type="button" class="_button" :class="$style.backLink" @click="goBackList">
 						<i class="ti ti-arrow-left"></i>
 						<span>全部抽奖</span>
 					</button>
-					<span
-						:class="[
-							$style.statusBadge,
-							lottery.status === 'active' && lottery.remainingPrizes > 0 ? $style.statusActive :
-							lottery.status === 'scheduled' ? $style.statusScheduled :
-							lottery.status === 'stopped' ? $style.statusStopped :
-							$style.statusEnded,
-						]"
-					>
-						<span v-if="lottery.status === 'active' && lottery.remainingPrizes > 0" :class="$style.statusDot"></span>
-						{{ lotteryStatusLabel(lottery.status, lottery.remainingPrizes) }}
-					</span>
+					<div :class="$style.topBarRight">
+						<button
+							type="button"
+							class="_button"
+							:class="$style.soundToggle"
+							:title="soundMuted ? '开启开奖音效' : '静音开奖音效'"
+							:aria-label="soundMuted ? '开启开奖音效' : '静音开奖音效'"
+							@click="toggleSound"
+						>
+							<i :class="soundMuted ? 'ti ti-volume-off' : 'ti ti-volume'"></i>
+						</button>
+						<span
+							:class="[
+								$style.statusBadge,
+								lottery.status === 'active' && lottery.remainingPrizes > 0 ? $style.statusActive :
+								lottery.status === 'scheduled' ? $style.statusScheduled :
+								lottery.status === 'stopped' ? $style.statusStopped :
+								$style.statusEnded,
+							]"
+						>
+							<span v-if="lottery.status === 'active' && lottery.remainingPrizes > 0" :class="$style.statusDot"></span>
+							{{ lotteryStatusLabel(lottery.status, lottery.remainingPrizes) }}
+						</span>
+					</div>
 				</div>
 
 				<div :class="$style.headerMain">
@@ -59,73 +71,97 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 			</section>
 
-			<!-- 核心抽奖舞台：实时中奖弹幕 + 横卷抽奖机 + 开奖结果 -->
-			<section v-panel :class="$style.stageCard">
-				<canvas ref="confettiCanvas" :class="$style.confettiCanvas" aria-hidden="true"></canvas>
+			<!-- 核心抽奖舞台：不重复弹幕发射器 + 60fps 景深棘轮抽奖机 + 光学特效层 -->
+			<section ref="stageCardEl" v-panel :class="$style.stageCard">
+				<canvas ref="vfxCanvas" :class="$style.vfxCanvas" aria-hidden="true"></canvas>
 
-				<!-- 实时中奖弹幕条 -->
-				<div :class="$style.danmakuBox" aria-label="实时中奖弹幕">
+				<!-- 真实事件流弹幕区（同一条中奖记录绝不同屏重复刷屏） -->
+				<div
+					ref="danmakuBoxEl"
+					:class="[$style.danmakuBox, danmakuPaused ? $style.danmakuPaused : null]"
+					aria-label="实时中奖动态"
+					@mouseenter="danmakuPaused = true"
+					@mouseleave="danmakuPaused = false"
+				>
 					<div v-if="recentWinners.length === 0" :class="$style.danmakuEmpty">
 						<i class="ti ti-broadcast"></i>
 						<span>暂无中奖记录，开奖后将在此实时滚动展示</span>
 					</div>
-					<div v-else :class="$style.danmakuViewport">
+					<div
+						v-else
+						:class="$style.danmakuStage"
+						:style="{ height: `${activeLaneCount * 36 + 10}px`, '--danmaku-w': `${danmakuWidthPx}px` }"
+					>
 						<div
-							v-for="(lane, laneIdx) in danmakuLanes"
-							:key="laneIdx"
-							:class="[$style.danmakuLane, laneIdx === 2 ? $style.danmakuLaneDesktopOnly : null]"
+							v-for="bullet in activeBullets"
+							:key="bullet.key"
+							:class="[
+								$style.danmakuBullet,
+								bullet.winner.tierOrder <= 1 ? $style.bulletTier1 :
+								bullet.winner.tierOrder === 2 ? $style.bulletTier2 :
+								bullet.winner.tierOrder === 3 ? $style.bulletTier3 :
+								$style.bulletTierOther,
+								bullet.isMine ? $style.bulletMine : null,
+							]"
+							:style="{
+								top: `${5 + bullet.lane * 36}px`,
+								animationDuration: `${bullet.durationSec}s`,
+							}"
+							@animationend="removeBullet(bullet.key)"
 						>
-							<div
-								v-if="lane.length > 0"
-								:class="[
-									$style.danmakuTrack,
-									laneIdx === 0 ? $style.trackSpeedA : laneIdx === 1 ? $style.trackSpeedB : $style.trackSpeedC,
-								]"
-							>
-								<div v-for="dup in 2" :key="dup" :class="$style.danmakuGroup">
-									<div
-										v-for="item in lane"
-										:key="`${dup}-${item.id}`"
-										:class="[
-											$style.danmakuItem,
-											item.tierOrder <= 1 ? $style.bulletTier1 :
-											item.tierOrder === 2 ? $style.bulletTier2 :
-											item.tierOrder === 3 ? $style.bulletTier3 :
-											$style.bulletTierOther,
-											item.isMine ? $style.bulletMine : null,
-										]"
-									>
-										<span v-if="item.tierOrder <= 1" :class="$style.bulletSheen" aria-hidden="true"></span>
-										<MkAvatar v-if="item.user" :user="item.user" :class="$style.bulletAvatar" :disablePreview="true"/>
-										<span v-else :class="$style.bulletAvatarFallback"><i class="ti ti-user"></i></span>
-										<span :class="$style.bulletUser">{{ displayWinnerName(item.user) }}</span>
-										<span :class="$style.bulletTier">
-											<i :class="tierIconClass(item.tierOrder)"></i>
-											{{ item.tierName }}
-										</span>
-										<span :class="$style.bulletCredit">+{{ formatLotteryCredit(item.creditAmount) }}</span>
-									</div>
-								</div>
-							</div>
+							<span v-if="bullet.winner.tierOrder <= 1" :class="$style.bulletSheen" aria-hidden="true"></span>
+							<MkAvatar v-if="bullet.winner.user" :user="bullet.winner.user" :class="$style.bulletAvatar" :disablePreview="true"/>
+							<span v-else :class="$style.bulletAvatarFallback"><i class="ti ti-user"></i></span>
+							<span :class="$style.bulletUser">{{ displayWinnerName(bullet.winner.user) }}</span>
+							<span :class="$style.bulletTier">
+								<i :class="tierIconClass(bullet.winner.tierOrder)"></i>
+								{{ bullet.winner.tierName }}
+							</span>
+							<span :class="$style.bulletCredit">+{{ formatLotteryCredit(bullet.winner.creditAmount) }}</span>
 						</div>
 					</div>
 				</div>
 
-				<!-- 滚轮抽奖机 -->
-				<div ref="reelViewportEl" :class="[$style.reelViewport, isSpinning ? $style.reelViewportSpinning : null]">
-					<div :class="[$style.reelPointerTop, isSpinning ? $style.pointerActive : null]" aria-hidden="true">
+				<!-- 60fps 景深棘轮抽奖机 -->
+				<div
+					ref="reelViewportEl"
+					:class="[
+						$style.reelViewport,
+						isSpinning ? $style.reelViewportSpinning : null,
+						revealFlashTier === 1 ? $style.reelFlashTier1 :
+						revealFlashTier === 2 ? $style.reelFlashTier2 :
+						revealFlashTier === 3 ? $style.reelFlashTier3 :
+						revealFlashTier != null ? $style.reelFlashTierOther : null,
+					]"
+				>
+					<!-- 上下精密刻度尺纹 -->
+					<div :class="$style.rulerTop" aria-hidden="true"></div>
+					<div :class="$style.rulerBottom" aria-hidden="true"></div>
+
+					<!-- 物理摆动中心准星针 -->
+					<div
+						:class="[$style.gatePointerTop, isSpinning ? $style.gatePointerActive : null]"
+						:style="{ transform: `translateX(-50%) rotate(${pointerAngle}deg)` }"
+						aria-hidden="true"
+					>
 						<i class="ti ti-caret-down-filled"></i>
 					</div>
-					<div :class="[$style.reelPointerBottom, isSpinning ? $style.pointerActive : null]" aria-hidden="true">
+					<div
+						:class="[$style.gatePointerBottom, isSpinning ? $style.gatePointerActive : null]"
+						:style="{ transform: `translateX(-50%) rotate(${-pointerAngle}deg)` }"
+						aria-hidden="true"
+					>
 						<i class="ti ti-caret-up-filled"></i>
 					</div>
-					<div :class="[$style.reelCenterFrame, isSpinning ? $style.reelCenterFrameSpinning : null]" aria-hidden="true"></div>
+
+					<!-- 中心光学准星框 + 细准星线 -->
+					<div :class="[$style.gateFrame, isSpinning ? $style.gateFrameActive : null]" aria-hidden="true"></div>
 					<div :class="$style.reelMaskLeft" aria-hidden="true"></div>
 					<div :class="$style.reelMaskRight" aria-hidden="true"></div>
 
 					<div
 						ref="reelStripEl"
-						:class="[$style.reelStrip, reelTransitioning ? $style.reelStripAnimating : null]"
+						:class="$style.reelStrip"
 						:style="{ transform: `translate3d(${reelTranslateX}px, 0, 0)` }"
 					>
 						<div
@@ -137,10 +173,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 								card.tierOrder === 2 ? $style.ticketTier2 :
 								card.tierOrder === 3 ? $style.ticketTier3 :
 								$style.ticketTierOther,
-								landedCardIndex === idx ? $style.ticketWinner : null,
+								landedCardIndex === idx ? $style.ticketLocked : null,
 							]"
 						>
 							<span :class="$style.ticketTopBar" aria-hidden="true"></span>
+							<span v-if="landedCardIndex === idx && justWon" :class="$style.ticketSpecular" aria-hidden="true"></span>
 							<span :class="$style.ticketTier">
 								<i :class="tierIconClass(card.tierOrder)"></i>
 								{{ card.tierName }}
@@ -171,7 +208,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="justWon" :class="$style.resultJustWon">已入账</span>
 						</div>
 						<div :class="$style.resultAmountLine">
-							<span :class="$style.resultAmount">+{{ formatLotteryCredit(revealedWin.creditAmount) }}</span>
+							<span :class="$style.resultAmount">+{{ displayedWinAmount }}</span>
 							<span :class="$style.resultUnit">额度奖励</span>
 						</div>
 						<div :class="$style.resultReceipt">
@@ -182,11 +219,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div :class="$style.resultActions">
 						<MkButton small rounded @click="goMyStats"><i class="ti ti-receipt"></i> 查看明细</MkButton>
-						<MkButton small rounded @click="fireConfetti(revealedWin.tierOrder)"><i class="ti ti-confetti"></i> 撒花</MkButton>
+						<MkButton small rounded @click="replayRevealVfx"><i class="ti ti-sparkles"></i> 重放光效</MkButton>
 					</div>
 				</div>
 
-				<!-- 抽奖按钮或不可抽提示 -->
+				<!-- 抽奖按钮 / 开奖中跳过按钮 / 不可抽提示 -->
 				<div v-else :class="$style.drawBar">
 					<button
 						v-if="canDrawNow"
@@ -198,7 +235,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					>
 						<i v-if="isSpinning" class="ti ti-loader-2" :class="$style.spinIcon"></i>
 						<i v-else class="ti ti-gift"></i>
-						<span>{{ isSpinning ? '正在开奖…' : '开始抽奖' }}</span>
+						<span>{{ isSpinning ? spinPhaseLabel : '开始抽奖' }}</span>
 					</button>
 					<div v-else :class="$style.unavailableNotice">
 						<i class="ti ti-info-circle"></i>
@@ -207,15 +244,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<span v-else-if="lottery.status === 'ended'">本场抽奖已结束</span>
 						<span v-else-if="lottery.remainingPrizes <= 0">本场奖品已全部抽完</span>
 					</div>
-					<span v-if="canDrawNow" :class="$style.drawHint">每人限抽 1 次 · 抽中后额度将作为「奖励」自动发放</span>
+					<div v-if="isSpinning" :class="$style.skipRow">
+						<button type="button" class="_button" :class="$style.skipBtn" @click="skipSpinAnimation">
+							跳过动画
+						</button>
+					</div>
+					<span v-else-if="canDrawNow" :class="$style.drawHint">每人限抽 1 次 · 按剩余份数权重抽取 · 中奖额度自动入账</span>
 				</div>
 			</section>
 
-			<!-- 奖品等级与余量 -->
+			<!-- 奖品设置与实时概率 -->
 			<section v-panel :class="$style.sectionCard">
 				<div :class="$style.sectionHead">
 					<h2 :class="$style.sectionTitle">奖品设置</h2>
-					<span :class="$style.sectionMeta">{{ lottery.prizes.length }} 档 · 余 {{ lottery.remainingPrizes }}/{{ lottery.totalPrizes }} 份</span>
+					<span :class="$style.sectionMeta">按剩余份数权重抽取 · 余 {{ lottery.remainingPrizes }}/{{ lottery.totalPrizes }} 份</span>
 				</div>
 
 				<div :class="$style.prizeRows">
@@ -351,7 +393,6 @@ import {
 	formatLotteryDateTime,
 	lotteryApi,
 	lotteryStatusLabel,
-	setLotterySpinningState,
 	tierIconClass,
 } from '@/utility/agent-lottery.js';
 import type {
@@ -359,6 +400,7 @@ import type {
 	LotteryWinner,
 	PublicLottery,
 } from '@/utility/agent-lottery.js';
+import { LotteryAudioEngine, LotteryOpticalVfx } from '@/utility/agent-lottery-fx.js';
 
 const props = defineProps<{
 	lotteryId: string;
@@ -373,17 +415,133 @@ const winnerTierFilter = ref<number | null>(null);
 
 const drawPending = ref(false);
 const isSpinning = ref(false);
+const spinPhaseLabel = ref('开奖中…');
 const justWon = ref(false);
 const latestBalance = ref<number | null>(null);
+const revealFlashTier = ref<number | null>(null);
+const animatedWinAmount = ref<number | null>(null);
+
+const audio = new LotteryAudioEngine();
+const vfx = new LotteryOpticalVfx();
+const soundMuted = ref(audio.isMuted());
 
 const clockOffsetMs = ref(0);
 const nowMs = ref(Date.now());
 let tickTimer: number | null = null;
 let pollTimer: number | null = null;
-let spinFinishTimer: number | null = null;
+let spinRafId: number | null = null;
+let countUpRafId: number | null = null;
+let flashTimer: number | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let loadSeq = 0;
 
+// ===== 真实不重复弹幕发射器 =====
+type ActiveBullet = {
+	key: string;
+	winnerId: string;
+	winner: LotteryWinner;
+	lane: number;
+	isMine: boolean;
+	durationSec: number;
+};
+
+const danmakuBoxEl = useTemplateRef('danmakuBoxEl');
+const danmakuWidthPx = ref(720);
+const danmakuPaused = ref(false);
+const activeBullets = ref<ActiveBullet[]>([]);
+const isNarrowViewport = ref(typeof window !== 'undefined' ? window.innerWidth <= 560 : false);
+let danmakuScheduler: number | null = null;
+let bulletKeySeq = 1;
+let emitCursor = 0;
+let laneReadyAt: number[] = [0, 0, 0];
+
+const activeLaneCount = computed(() => {
+	const count = recentWinners.value.length;
+	if (count === 0) return 0;
+	if (count <= 2) return 1;
+	if (count <= 5 || isNarrowViewport.value) return 2;
+	return 3;
+});
+
+function removeBullet(key: string) {
+	activeBullets.value = activeBullets.value.filter(b => b.key !== key);
+}
+
+function tryEmitDanmaku(forceWinner?: LotteryWinner) {
+	if (danmakuPaused.value || window.document.visibilityState !== 'visible') return;
+	const pool = recentWinners.value;
+	const lanes = activeLaneCount.value;
+	if (lanes <= 0 || (pool.length === 0 && !forceWinner)) return;
+
+	const now = Date.now();
+	let chosenLane = -1;
+	if (forceWinner) {
+		chosenLane = Math.floor(lanes / 2);
+	} else {
+		for (let i = 0; i < lanes; i++) {
+			const idx = (emitCursor + i) % lanes;
+			if (now >= (laneReadyAt[idx] ?? 0)) {
+				chosenLane = idx;
+				break;
+			}
+		}
+		if (chosenLane < 0) return;
+	}
+
+	// 严格去重：同一条中奖记录若仍在屏幕中飞行，绝不重复发射
+	let winner: LotteryWinner | null = null;
+	if (forceWinner) {
+		activeBullets.value = activeBullets.value.filter(b => b.winnerId !== forceWinner.id);
+		winner = forceWinner;
+	} else {
+		for (let step = 0; step < pool.length; step++) {
+			const cand = pool[(emitCursor + step) % pool.length];
+			if (!activeBullets.value.some(b => b.winnerId === cand.id)) {
+				winner = cand;
+				emitCursor = (emitCursor + step + 1) % pool.length;
+				break;
+			}
+		}
+	}
+	if (!winner) return;
+
+	const width = danmakuBoxEl.value?.clientWidth || danmakuWidthPx.value;
+	danmakuWidthPx.value = Math.max(260, width);
+	// 按屏幕宽度自适应飞行速度（约 82px/s，手机和桌面观感统一且从容）
+	const baseSec = Math.max(7.2, Math.min(13.5, (danmakuWidthPx.value + 240) / 84));
+	const durationSec = Number((baseSec + (chosenLane % 2) * 0.9).toFixed(2));
+
+	// 同轨道下一条安全冷却时间，避免后发追尾重叠
+	laneReadyAt[chosenLane] = now + Math.max(2600, Math.round(durationSec * 420));
+
+	activeBullets.value.push({
+		key: `b-${bulletKeySeq++}-${winner.id}`,
+		winnerId: winner.id,
+		winner,
+		lane: chosenLane,
+		isMine: Boolean($i && winner.user?.id === $i.id),
+		durationSec,
+	});
+}
+
+function startDanmakuScheduler() {
+	stopDanmakuScheduler();
+	if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+	// 首次立即发射一条，其余按自然节拍陆续出现
+	window.setTimeout(() => tryEmitDanmaku(), 120);
+	danmakuScheduler = window.setInterval(() => {
+		tryEmitDanmaku();
+	}, 1150);
+}
+
+function stopDanmakuScheduler() {
+	if (danmakuScheduler != null) {
+		window.clearInterval(danmakuScheduler);
+		danmakuScheduler = null;
+	}
+}
+
+// ===== 60fps 景深物理滚轮状态 =====
 type ReelCard = {
 	key: string;
 	prizeId: string;
@@ -392,32 +550,32 @@ type ReelCard = {
 	creditAmount: number;
 };
 
-const REEL_LANDING_INDEX = 28;
-const REEL_TOTAL_CARDS = 35;
+type CommittedWin = {
+	id: string;
+	drawnAt: string;
+	prizeId: string;
+	tierOrder: number;
+	tierName: string;
+	prizeLabel: string | null;
+	creditAmount: number;
+};
 
+const REEL_LANDING_INDEX = 36;
+const REEL_TOTAL_CARDS = 44;
+const SPIN_TOTAL_MS = 4300;
+const NOTIFY_DELAY_MS = 4350;
+
+const stageCardEl = useTemplateRef('stageCardEl');
 const reelViewportEl = useTemplateRef('reelViewportEl');
 const reelStripEl = useTemplateRef('reelStripEl');
-const confettiCanvas = useTemplateRef('confettiCanvas');
+const vfxCanvas = useTemplateRef('vfxCanvas');
+
 const reelCards = ref<ReelCard[]>([]);
 const reelTranslateX = ref(0);
-const reelTransitioning = ref(false);
+const pointerAngle = ref(0);
 const landedCardIndex = ref<number | null>(null);
 let activeCenterIndex = 0;
-
-type ConfettiParticle = {
-	x: number;
-	y: number;
-	vx: number;
-	vy: number;
-	size: number;
-	color: string;
-	rot: number;
-	vRot: number;
-	alpha: number;
-	shape: 'rect' | 'circle';
-};
-let confettiRaf: number | null = null;
-let confettiParticles: ConfettiParticle[] = [];
+let pendingSpinResult: { win: CommittedWin; remainingPrizes: number; targetX: number } | null = null;
 
 definePage(() => ({
 	title: lottery.value ? lottery.value.name : '额度抽奖',
@@ -439,6 +597,13 @@ const revealedWin = computed(() => {
 	};
 });
 
+const displayedWinAmount = computed(() => {
+	if (animatedWinAmount.value != null) {
+		return formatLotteryCredit(animatedWinAmount.value);
+	}
+	return revealedWin.value ? formatLotteryCredit(revealedWin.value.creditAmount) : '0';
+});
+
 const canDrawNow = computed(() => {
 	const l = lottery.value;
 	if (!l) return false;
@@ -458,32 +623,26 @@ const filteredWinners = computed(() => {
 	return recentWinners.value.filter(w => w.tierOrder === winnerTierFilter.value);
 });
 
-type DanmakuItem = LotteryWinner & { isMine: boolean };
+function toggleSound() {
+	soundMuted.value = !soundMuted.value;
+	audio.setMuted(soundMuted.value);
+	if (!soundMuted.value) {
+		audio.unlock();
+		audio.playLockClick();
+	}
+}
 
-const danmakuLanes = computed<DanmakuItem[][]>(() => {
-	const lanes: DanmakuItem[][] = [[], [], []];
-	const list = recentWinners.value;
-	if (list.length === 0) return lanes;
-
-	// 先按条数分轨，再为每条非空轨错位补足至少 4 条以保证无缝循环且各轨不同步重复
-	list.forEach((w, idx) => {
-		lanes[idx % 3].push({
-			...w,
-			isMine: Boolean($i && w.user?.id === $i.id),
-		});
-	});
-
-	return lanes.map((lane, laneIdx) => {
-		const source = lane.length > 0 ? lane : list.map(w => ({ ...w, isMine: Boolean($i && w.user?.id === $i.id) }));
-		const offset = laneIdx % source.length;
-		const rotated = [...source.slice(offset), ...source.slice(0, offset)];
-		const targetLen = Math.max(4, rotated.length);
-		return Array.from({ length: targetLen }, (_, i) => {
-			const item = rotated[i % rotated.length];
-			return { ...item, id: `${laneIdx}-${i}-${item.id}` };
-		});
-	});
-});
+function getReelCenterInStage(): { x: number; y: number } {
+	const stageEl = stageCardEl.value;
+	const vpEl = reelViewportEl.value;
+	if (!stageEl || !vpEl) return { x: 300, y: 180 };
+	const sr = stageEl.getBoundingClientRect();
+	const vr = vpEl.getBoundingClientRect();
+	return {
+		x: vr.left - sr.left + vr.width / 2,
+		y: vr.top - sr.top + vr.height / 2,
+	};
+}
 
 function computeCenterTranslateX(cardIndex: number): number {
 	const vpWidth = reelViewportEl.value?.clientWidth ?? 600;
@@ -493,6 +652,48 @@ function computeCenterTranslateX(cardIndex: number): number {
 		return Math.round(vpWidth / 2 - (targetCard.offsetLeft + targetCard.offsetWidth / 2));
 	}
 	return Math.round(vpWidth / 2 - (cardIndex * 146 + 68));
+}
+
+/** 实时更新每张卡片基于准星距离的 3D 景深缩放、倾角与透明度（直接写 DOM transform，60fps 无 Vue 开销） */
+function applyReelPerspective(translateX: number) {
+	const vpEl = reelViewportEl.value;
+	const stripEl = reelStripEl.value;
+	if (!vpEl || !stripEl) return;
+	const vpHalf = vpEl.clientWidth / 2;
+	if (vpHalf <= 0) return;
+
+	const children = stripEl.children;
+	for (let i = 0; i < children.length; i++) {
+		const card = children[i] as HTMLElement;
+		const cardCenterInVp = translateX + card.offsetLeft + card.offsetWidth / 2;
+		const norm = (cardCenterInVp - vpHalf) / (vpHalf * 0.95);
+		const clamped = Math.max(-1.35, Math.min(1.35, norm));
+		const abs = Math.min(1, Math.abs(clamped));
+		const scale = 1.05 - abs * 0.13;
+		const rotY = -clamped * 11;
+		const opacity = 1 - abs * 0.44;
+		card.style.transform = `perspective(720px) rotateY(${rotY.toFixed(2)}deg) scale3d(${scale.toFixed(3)}, ${scale.toFixed(3)}, 1)`;
+		card.style.opacity = opacity.toFixed(3);
+	}
+}
+
+function findCardIndexAtCenter(translateX: number): number {
+	const vpEl = reelViewportEl.value;
+	const stripEl = reelStripEl.value;
+	if (!vpEl || !stripEl) return -1;
+	const vpHalf = vpEl.clientWidth / 2;
+	let bestIdx = -1;
+	let bestDist = Number.POSITIVE_INFINITY;
+	const children = stripEl.children;
+	for (let i = 0; i < children.length; i++) {
+		const card = children[i] as HTMLElement;
+		const dist = Math.abs((translateX + card.offsetLeft + card.offsetWidth / 2) - vpHalf);
+		if (dist < bestDist) {
+			bestDist = dist;
+			bestIdx = i;
+		}
+	}
+	return bestIdx;
 }
 
 async function buildIdleReel(prizes: LotteryPrize[]) {
@@ -526,14 +727,15 @@ async function buildIdleReel(prizes: LotteryPrize[]) {
 		}
 	}
 	reelCards.value = cards;
-	reelTransitioning.value = false;
 	landedCardIndex.value = myWin ? centerIdx : null;
 	activeCenterIndex = centerIdx;
 	await nextTick();
-	reelTranslateX.value = computeCenterTranslateX(centerIdx);
+	const x = computeCenterTranslateX(centerIdx);
+	reelTranslateX.value = x;
+	applyReelPerspective(x);
 }
 
-function buildSpinReel(prizes: LotteryPrize[], win: { prizeId: string; tierOrder: number; tierName: string; creditAmount: number }) {
+function buildSpinReel(prizes: LotteryPrize[], win: CommittedWin): ReelCard[] {
 	const pool = prizes.length > 0
 		? prizes
 		: [{ id: win.prizeId, tierOrder: win.tierOrder, tierName: win.tierName, creditAmount: win.creditAmount }];
@@ -563,152 +765,159 @@ function buildSpinReel(prizes: LotteryPrize[], win: { prizeId: string; tierOrder
 	return cards;
 }
 
-function fireConfetti(tierOrder: number) {
-	if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-	const canvas = confettiCanvas.value;
-	if (!canvas) return;
-	const rect = canvas.getBoundingClientRect();
-	if (rect.width <= 0 || rect.height <= 0) return;
+/** 4 阶段物理轨道曲线：回拉蓄力 → 顺滑加速 → 长尾减速悬念 → 轻微过冲回弹落锁 */
+function sampleSpinPosition(elapsedMs: number, startX: number, targetX: number): { x: number; phase: 'pull' | 'cruise' | 'brake' | 'settle' } {
+	const pullMs = 320;
+	const settleStartMs = 3920;
+	const pullDist = 26;
+	const overshootPx = 7;
 
-	const dpr = Math.min(window.devicePixelRatio || 1, 2);
-	canvas.width = Math.round(rect.width * dpr);
-	canvas.height = Math.round(rect.height * dpr);
-	const ctx = canvas.getContext('2d');
-	if (!ctx) return;
-
-	const palettes: Record<number, string[]> = {
-		1: ['#e5a00d', '#fbbf24', '#fde68a', '#f59e0b', '#ffffff'],
-		2: ['#9366f9', '#a78bfa', '#c084fc', '#e879f9', '#fde68a'],
-		3: ['#2b9ae3', '#38bdf8', '#7dd3fc', '#60a5fa', '#ffffff'],
-	};
-	const colors = palettes[tierOrder] ?? ['#34d399', '#fbbf24', '#60a5fa', '#ffffff'];
-	const count = tierOrder <= 1 ? 96 : tierOrder === 2 ? 72 : 52;
-	const originX = rect.width / 2;
-	const originY = rect.height * 0.48;
-
-	for (let i = 0; i < count; i++) {
-		const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
-		const speed = 3.2 + Math.random() * (tierOrder <= 1 ? 7.8 : 6.0);
-		confettiParticles.push({
-			x: originX + (Math.random() - 0.5) * 32,
-			y: originY + (Math.random() - 0.5) * 16,
-			vx: Math.cos(angle) * speed,
-			vy: Math.sin(angle) * speed - 1.2,
-			size: 4.5 + Math.random() * 5,
-			color: colors[i % colors.length],
-			rot: Math.random() * Math.PI * 2,
-			vRot: (Math.random() - 0.5) * 0.24,
-			alpha: 1,
-			shape: Math.random() > 0.35 ? 'rect' : 'circle',
-		});
+	if (elapsedMs < pullMs) {
+		const t = elapsedMs / pullMs;
+		const ease = Math.sin((t * Math.PI) / 2);
+		return { x: startX + pullDist * ease, phase: 'pull' };
 	}
 
-	if (confettiRaf != null) return;
-	const render = () => {
-		ctx.save();
-		ctx.scale(dpr, dpr);
-		ctx.clearRect(0, 0, rect.width, rect.height);
-		for (const p of confettiParticles) {
-			p.x += p.vx;
-			p.y += p.vy;
-			p.vy += 0.16;
-			p.vx *= 0.99;
-			p.rot += p.vRot;
-			p.alpha -= 0.013;
-			if (p.alpha <= 0) continue;
-			ctx.save();
-			ctx.globalAlpha = Math.max(0, p.alpha);
-			ctx.translate(p.x, p.y);
-			ctx.rotate(p.rot);
-			ctx.fillStyle = p.color;
-			if (p.shape === 'rect') {
-				ctx.fillRect(-p.size / 2, -p.size * 0.32, p.size, p.size * 0.64);
-			} else {
-				ctx.beginPath();
-				ctx.arc(0, 0, p.size * 0.38, 0, Math.PI * 2);
-				ctx.fill();
-			}
-			ctx.restore();
-		}
-		ctx.restore();
-		confettiParticles = confettiParticles.filter(p => p.alpha > 0 && p.y < rect.height + 40);
-		if (confettiParticles.length > 0) {
-			confettiRaf = window.requestAnimationFrame(render);
-		} else {
-			confettiRaf = null;
-			ctx.clearRect(0, 0, canvas.width, canvas.height);
-		}
-	};
-	confettiRaf = window.requestAnimationFrame(render);
+	if (elapsedMs < settleStartMs) {
+		const t = (elapsedMs - pullMs) / (settleStartMs - pullMs);
+		// 前 18% 加速，后 82% 四次方阻尼长减速，精准到达 targetX - overshootPx
+		const ease = t < 0.16
+			? (t / 0.16) * (t / 0.16) * 0.11
+			: 0.11 + (1 - Math.pow(1 - (t - 0.16) / 0.84, 4.1)) * 0.89;
+		const x = (startX + pullDist) + ((targetX - overshootPx) - (startX + pullDist)) * ease;
+		return { x, phase: t < 0.42 ? 'cruise' : 'brake' };
+	}
+
+	const t = Math.min(1, (elapsedMs - settleStartMs) / (SPIN_TOTAL_MS - settleStartMs));
+	// 轻微弹性回中（磁吸落锁感）
+	const ease = 1 - Math.pow(1 - t, 3);
+	const x = (targetX - overshootPx) + overshootPx * ease;
+	return { x, phase: 'settle' };
 }
 
-async function loadDetail(showLoading = false) {
-	const seq = ++loadSeq;
-	if (showLoading) loading.value = true;
-	loadError.value = null;
-	try {
-		const res = await lotteryApi.show(props.lotteryId);
-		if (seq !== loadSeq) return;
-		lottery.value = res.lottery;
-		recentWinners.value = res.recentWinners;
-		clockOffsetMs.value = new Date(res.serverNow).getTime() - Date.now();
-		nowMs.value = Date.now() + clockOffsetMs.value;
-
-		if (res.lottery.status === 'active' && !res.lottery.myEntry?.enteredAt) {
-			void lotteryApi.enter(res.lottery.id).catch(() => {});
-		}
-
-		if (!isSpinning.value && reelCards.value.length === 0) {
-			await nextTick();
-			await buildIdleReel(res.lottery.prizes);
-		}
-	} catch (err) {
-		if (seq !== loadSeq) return;
-		loadError.value = formatApiError(err);
-	} finally {
-		if (seq === loadSeq) loading.value = false;
+function animateWinCounter(targetAmount: number) {
+	if (countUpRafId != null) window.cancelAnimationFrame(countUpRafId);
+	if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+		animatedWinAmount.value = targetAmount;
+		return;
 	}
+	const start = performance.now();
+	const duration = 680;
+	const step = (ts: number) => {
+		const p = Math.min(1, (ts - start) / duration);
+		const eased = 1 - Math.pow(1 - p, 3);
+		animatedWinAmount.value = Math.round(targetAmount * eased * 100) / 100;
+		if (p < 1) {
+			countUpRafId = window.requestAnimationFrame(step);
+		} else {
+			animatedWinAmount.value = targetAmount;
+			countUpRafId = null;
+		}
+	};
+	countUpRafId = window.requestAnimationFrame(step);
+}
+
+function replayRevealVfx() {
+	if (!revealedWin.value) return;
+	audio.unlock();
+	const center = getReelCenterInStage();
+	vfx.attach(vfxCanvas.value);
+	vfx.triggerReveal(revealedWin.value.tierOrder, center.x, center.y);
+	audio.playRevealChord(revealedWin.value.tierOrder);
 }
 
 async function startDraw() {
 	if (!lottery.value || isSpinning.value || drawPending.value) return;
+	audio.unlock();
 	drawPending.value = true;
-	setLotterySpinningState(true);
+	const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
 	try {
-		const res = await lotteryApi.draw(lottery.value.id);
-		const win = res.winner;
+		// 通知后端延后推送站内通知（等待开奖动画结束），彻底根治侧边栏与弹窗剧透
+		const res = await lotteryApi.draw(lottery.value.id, reducedMotion ? 0 : NOTIFY_DELAY_MS);
+		const win: CommittedWin = res.winner;
 		latestBalance.value = res.newBalance;
 
-		const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-		const prizes = lottery.value.prizes;
-		const cards = buildSpinReel(prizes, win);
-
+		const cards = buildSpinReel(lottery.value.prizes, win);
 		isSpinning.value = true;
+		spinPhaseLabel.value = '蓄力中…';
 		landedCardIndex.value = null;
+		revealFlashTier.value = null;
 		activeCenterIndex = REEL_LANDING_INDEX;
-		reelTransitioning.value = false;
 		reelCards.value = cards;
-		reelTranslateX.value = 0;
 
 		await nextTick();
+		vfx.attach(vfxCanvas.value);
+
+		const startX = computeCenterTranslateX(2);
 		const targetX = computeCenterTranslateX(REEL_LANDING_INDEX);
+		pendingSpinResult = { win, remainingPrizes: res.remainingPrizes, targetX };
 
 		if (reducedMotion) {
 			reelTranslateX.value = targetX;
+			applyReelPerspective(targetX);
 			finishDrawReveal(win, res.remainingPrizes);
-		} else {
-			window.requestAnimationFrame(() => {
-				window.requestAnimationFrame(() => {
-					reelTransitioning.value = true;
-					reelTranslateX.value = targetX;
-				});
-			});
-			spinFinishTimer = window.setTimeout(() => {
-				finishDrawReveal(win, res.remainingPrizes);
-			}, 3250);
+			return;
 		}
+
+		reelTranslateX.value = startX;
+		applyReelPerspective(startX);
+		audio.playPullback();
+
+		const startTs = performance.now();
+		let prevX = startX;
+		let prevTs = startTs;
+		let lastCardIdx = findCardIndexAtCenter(startX);
+		let currentPointerAngle = 0;
+
+		const loop = (ts: number) => {
+			const elapsed = ts - startTs;
+			const dt = Math.max(0.001, (ts - prevTs) / 1000);
+			prevTs = ts;
+
+			const { x, phase } = sampleSpinPosition(elapsed, startX, targetX);
+			const speedPxPerSec = Math.abs(x - prevX) / dt;
+			const speedNorm = Math.min(1, speedPxPerSec / 2600);
+			prevX = x;
+
+			if (phase === 'pull') spinPhaseLabel.value = '蓄力中…';
+			else if (phase === 'cruise') spinPhaseLabel.value = '正在开奖…';
+			else if (phase === 'brake') spinPhaseLabel.value = '即将揭晓…';
+			else spinPhaseLabel.value = '锁定奖品…';
+
+			reelTranslateX.value = x;
+			applyReelPerspective(x);
+
+			// 棘轮刻度触发：每跨过一张卡片敲击一次指针并合成机械滴答声
+			const crossedIdx = findCardIndexAtCenter(x);
+			if (crossedIdx >= 0 && crossedIdx !== lastCardIdx && phase !== 'pull') {
+				lastCardIdx = crossedIdx;
+				audio.playDetentTick(speedNorm);
+				currentPointerAngle = -Math.min(15, 6 + speedNorm * 9);
+				if (phase === 'brake' && speedNorm < 0.45) {
+					const crossedCard = reelCards.value[crossedIdx];
+					const center = getReelCenterInStage();
+					vfx.emitGateSpark(center.x, center.y, crossedCard?.tierOrder ?? 3, 0.55 + (1 - speedNorm) * 0.45);
+				}
+			}
+
+			// 指针阻尼回正
+			currentPointerAngle *= Math.pow(0.76, dt * 60);
+			pointerAngle.value = Math.abs(currentPointerAngle) < 0.15 ? 0 : Number(currentPointerAngle.toFixed(2));
+
+			if (elapsed < SPIN_TOTAL_MS) {
+				spinRafId = window.requestAnimationFrame(loop);
+			} else {
+				spinRafId = null;
+				pointerAngle.value = 0;
+				reelTranslateX.value = targetX;
+				applyReelPerspective(targetX);
+				finishDrawReveal(win, res.remainingPrizes);
+			}
+		};
+
+		spinRafId = window.requestAnimationFrame(loop);
 	} catch (err) {
-		setLotterySpinningState(false);
 		os.alert({
 			type: 'error',
 			text: formatApiError(err),
@@ -719,22 +928,29 @@ async function startDraw() {
 	}
 }
 
-function finishDrawReveal(
-	win: {
-		id: string;
-		drawnAt: string;
-		prizeId: string;
-		tierOrder: number;
-		tierName: string;
-		prizeLabel: string | null;
-		creditAmount: number;
-	},
-	remainingPrizes: number,
-) {
+function skipSpinAnimation() {
+	if (!isSpinning.value || !pendingSpinResult) return;
+	if (spinRafId != null) {
+		window.cancelAnimationFrame(spinRafId);
+		spinRafId = null;
+	}
+	pointerAngle.value = 0;
+	const { win, remainingPrizes, targetX } = pendingSpinResult;
+	reelTranslateX.value = targetX;
+	applyReelPerspective(targetX);
+	finishDrawReveal(win, remainingPrizes);
+}
+
+function finishDrawReveal(win: CommittedWin, remainingPrizes: number) {
+	pendingSpinResult = null;
 	isSpinning.value = false;
-	reelTransitioning.value = false;
 	landedCardIndex.value = REEL_LANDING_INDEX;
 	justWon.value = true;
+	revealFlashTier.value = win.tierOrder;
+	if (flashTimer != null) window.clearTimeout(flashTimer);
+	flashTimer = window.setTimeout(() => {
+		revealFlashTier.value = null;
+	}, 900);
 
 	if (lottery.value) {
 		lottery.value = {
@@ -758,22 +974,61 @@ function finishDrawReveal(
 	}
 
 	if ($i) {
-		const alreadyIn = recentWinners.value.some(w => w.id === win.id);
-		if (!alreadyIn) {
-			recentWinners.value = [{
-				id: win.id,
-				drawnAt: win.drawnAt,
-				tierOrder: win.tierOrder,
-				tierName: win.tierName,
-				prizeLabel: win.prizeLabel,
-				creditAmount: win.creditAmount,
-				user: $i,
-			}, ...recentWinners.value].slice(0, 60);
+		const mineWinner: LotteryWinner = {
+			id: win.id,
+			drawnAt: win.drawnAt,
+			tierOrder: win.tierOrder,
+			tierName: win.tierName,
+			prizeLabel: win.prizeLabel,
+			creditAmount: win.creditAmount,
+			user: $i,
+		};
+		if (!recentWinners.value.some(w => w.id === win.id)) {
+			recentWinners.value = [mineWinner, ...recentWinners.value].slice(0, 60);
 		}
+		// 立即发射一条本人专属中奖弹幕（不重复刷屏）
+		window.setTimeout(() => tryEmitDanmaku(mineWinner), 180);
 	}
 
-	fireConfetti(win.tierOrder);
-	setLotterySpinningState(false);
+	audio.playLockClick();
+	audio.playRevealChord(win.tierOrder);
+	animateWinCounter(win.creditAmount);
+	void nextTick(() => {
+		const center = getReelCenterInStage();
+		vfx.attach(vfxCanvas.value);
+		vfx.triggerReveal(win.tierOrder, center.x, center.y);
+	});
+}
+
+async function loadDetail(showLoading = false) {
+	const seq = ++loadSeq;
+	if (showLoading) loading.value = true;
+	loadError.value = null;
+	try {
+		const res = await lotteryApi.show(props.lotteryId);
+		if (seq !== loadSeq) return;
+		lottery.value = res.lottery;
+		recentWinners.value = res.recentWinners;
+		clockOffsetMs.value = new Date(res.serverNow).getTime() - Date.now();
+		nowMs.value = Date.now() + clockOffsetMs.value;
+
+		if (res.lottery.status === 'active' && !res.lottery.myEntry?.enteredAt) {
+			void lotteryApi.enter(res.lottery.id).catch(() => {});
+		}
+
+		if (!isSpinning.value && reelCards.value.length === 0) {
+			await nextTick();
+			await buildIdleReel(res.lottery.prizes);
+		}
+		if (res.recentWinners.length > 0 && danmakuScheduler == null) {
+			startDanmakuScheduler();
+		}
+	} catch (err) {
+		if (seq !== loadSeq) return;
+		loadError.value = formatApiError(err);
+	} finally {
+		if (seq === loadSeq) loading.value = false;
+	}
 }
 
 function goBackList() {
@@ -785,10 +1040,19 @@ function goMyStats() {
 }
 
 watch(() => props.lotteryId, () => {
+	if (spinRafId != null) {
+		window.cancelAnimationFrame(spinRafId);
+		spinRafId = null;
+	}
+	isSpinning.value = false;
 	reelCards.value = [];
+	activeBullets.value = [];
+	laneReadyAt = [0, 0, 0];
+	emitCursor = 0;
 	landedCardIndex.value = null;
 	justWon.value = false;
 	latestBalance.value = null;
+	animatedWinAmount.value = null;
 	winnerTierFilter.value = null;
 	void loadDetail(true);
 });
@@ -800,8 +1064,14 @@ watch(reelViewportEl, (el) => {
 	}
 	if (el && typeof ResizeObserver !== 'undefined') {
 		resizeObserver = new ResizeObserver(() => {
+			isNarrowViewport.value = window.innerWidth <= 560;
+			if (danmakuBoxEl.value) {
+				danmakuWidthPx.value = Math.max(260, danmakuBoxEl.value.clientWidth);
+			}
 			if (!isSpinning.value && reelCards.value.length > 0) {
-				reelTranslateX.value = computeCenterTranslateX(activeCenterIndex);
+				const x = computeCenterTranslateX(activeCenterIndex);
+				reelTranslateX.value = x;
+				applyReelPerspective(x);
 			}
 		});
 		resizeObserver.observe(el);
@@ -821,29 +1091,38 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	setLotterySpinningState(false);
+	stopDanmakuScheduler();
 	if (resizeObserver) resizeObserver.disconnect();
 	if (tickTimer != null) window.clearInterval(tickTimer);
 	if (pollTimer != null) window.clearInterval(pollTimer);
-	if (spinFinishTimer != null) window.clearTimeout(spinFinishTimer);
-	if (confettiRaf != null) window.cancelAnimationFrame(confettiRaf);
+	if (flashTimer != null) window.clearTimeout(flashTimer);
+	if (spinRafId != null) window.cancelAnimationFrame(spinRafId);
+	if (countUpRafId != null) window.cancelAnimationFrame(countUpRafId);
+	vfx.dispose();
+	audio.dispose();
 });
 </script>
 
 <style lang="scss" module>
-@keyframes danmakuScroll {
+@keyframes danmakuFly {
 	0% { transform: translate3d(0, 0, 0); }
-	100% { transform: translate3d(-50%, 0, 0); }
+	100% { transform: translate3d(calc(-100% - var(--danmaku-w, 720px) - 32px), 0, 0); }
 }
 
 @keyframes goldSheen {
 	0% { transform: translateX(-140%) skewX(-22deg); }
-	40%, 100% { transform: translateX(300%) skewX(-22deg); }
+	38%, 100% { transform: translateX(300%) skewX(-22deg); }
+}
+
+@keyframes specularSweep {
+	0% { transform: translateX(-160%) skewX(-24deg); opacity: 0; }
+	15% { opacity: 1; }
+	100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
 }
 
 @keyframes epicBreath {
 	0%, 100% { border-color: rgba(147, 102, 249, 0.42); }
-	50% { border-color: rgba(180, 145, 255, 0.85); }
+	50% { border-color: rgba(186, 154, 255, 0.88); }
 }
 
 @keyframes spin {
@@ -874,6 +1153,29 @@ onBeforeUnmount(() => {
 	align-items: center;
 	justify-content: space-between;
 	gap: 10px;
+}
+
+.topBarRight {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.soundToggle {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 0.96em;
+	transition: background-color 0.15s ease, color 0.15s ease;
+
+	&:hover {
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-fg);
+	}
 }
 
 .backLink {
@@ -908,21 +1210,10 @@ onBeforeUnmount(() => {
 	background: currentColor;
 }
 
-.statusActive {
-	color: var(--MI_THEME-success);
-}
-
-.statusScheduled {
-	color: var(--MI_THEME-accent);
-}
-
-.statusStopped {
-	color: var(--MI_THEME-error);
-}
-
-.statusEnded {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
+.statusActive { color: var(--MI_THEME-success); }
+.statusScheduled { color: var(--MI_THEME-accent); }
+.statusStopped { color: var(--MI_THEME-error); }
+.statusEnded { color: var(--MI_THEME-fgTransparentWeak); }
 
 .headerMain {
 	display: flex;
@@ -1025,7 +1316,7 @@ onBeforeUnmount(() => {
 	gap: 16px;
 }
 
-.confettiCanvas {
+.vfxCanvas {
 	position: absolute;
 	inset: 0;
 	width: 100%;
@@ -1034,7 +1325,7 @@ onBeforeUnmount(() => {
 	z-index: 6;
 }
 
-/* 弹幕条 */
+/* 真实不重复弹幕区 */
 .danmakuBox {
 	position: relative;
 	z-index: 2;
@@ -1044,119 +1335,69 @@ onBeforeUnmount(() => {
 	overflow: hidden;
 }
 
+.danmakuPaused .danmakuBullet {
+	animation-play-state: paused;
+}
+
 .danmakuEmpty {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 11px 14px;
+	padding: 10px 14px;
 	font-size: 0.82em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.danmakuViewport {
-	padding: 9px 0;
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-	mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-
-	&:hover .danmakuTrack {
-		animation-play-state: paused;
-	}
-}
-
-.danmakuLane {
-	overflow: hidden;
-	width: 100%;
-	min-height: 30px;
-	display: flex;
-	align-items: center;
-}
-
-.danmakuTrack {
-	display: flex;
-	width: max-content;
-	will-change: transform;
-	animation-name: danmakuScroll;
-	animation-timing-function: linear;
-	animation-iteration-count: infinite;
-}
-
-.trackSpeedA {
-	animation-duration: 28s;
-}
-
-.trackSpeedB {
-	animation-duration: 34s;
-	animation-delay: -9s;
-}
-
-.trackSpeedC {
-	animation-duration: 31s;
-	animation-delay: -16s;
-}
-
-.danmakuGroup {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding-right: 10px;
-}
-
-.danmakuItem {
+.danmakuStage {
 	position: relative;
+	width: 100%;
+	overflow: hidden;
+	mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+.danmakuBullet {
+	position: absolute;
+	left: 100%;
 	overflow: hidden;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 3px 10px 3px 5px;
+	height: 28px;
+	padding: 0 11px 0 4px;
 	border-radius: 999px;
 	font-size: 0.8em;
 	white-space: nowrap;
 	background: var(--MI_THEME-panel);
 	border: 1px solid var(--MI_THEME-divider);
 	color: var(--MI_THEME-fg);
+	will-change: transform;
+	animation-name: danmakuFly;
+	animation-timing-function: linear;
+	animation-fill-mode: forwards;
 }
 
 .bulletTier1 {
-	border-color: rgba(229, 160, 13, 0.6);
+	border-color: rgba(245, 196, 81, 0.72);
+	box-shadow: 0 0 12px rgba(245, 196, 81, 0.16);
 
-	.bulletTier {
-		color: #d99100;
-	}
-
-	.bulletCredit {
-		color: #d99100;
-		font-weight: 800;
-	}
+	.bulletTier { color: #e5a00d; }
+	.bulletCredit { color: #e5a00d; font-weight: 800; }
 }
 
 .bulletTier2 {
-	border-color: rgba(147, 102, 249, 0.5);
-	animation: epicBreath 2.8s ease-in-out infinite;
+	border-color: rgba(147, 102, 249, 0.55);
+	animation: danmakuFly linear forwards, epicBreath 2.6s ease-in-out infinite;
 
-	.bulletTier {
-		color: #8b5cf6;
-	}
-
-	.bulletCredit {
-		color: #8b5cf6;
-		font-weight: 700;
-	}
+	.bulletTier { color: #9366f9; }
+	.bulletCredit { color: #9366f9; font-weight: 700; }
 }
 
 .bulletTier3 {
-	border-color: rgba(43, 154, 227, 0.45);
+	border-color: rgba(43, 154, 227, 0.48);
 
-	.bulletTier {
-		color: #218ad4;
-	}
-
-	.bulletCredit {
-		color: #218ad4;
-		font-weight: 700;
-	}
+	.bulletTier { color: #2b9ae3; }
+	.bulletCredit { color: #2b9ae3; font-weight: 700; }
 }
 
 .bulletTierOther {
@@ -1178,8 +1419,8 @@ onBeforeUnmount(() => {
 	position: absolute;
 	inset: 0;
 	width: 34%;
-	background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.28), transparent);
-	animation: goldSheen 3.6s ease-in-out infinite;
+	background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.34), transparent);
+	animation: goldSheen 3.2s ease-in-out infinite;
 	pointer-events: none;
 }
 
@@ -1199,12 +1440,12 @@ onBeforeUnmount(() => {
 	justify-content: center;
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.8em;
+	font-size: 0.78em;
 }
 
 .bulletUser {
 	font-weight: 600;
-	max-width: 96px;
+	max-width: 100px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -1220,65 +1461,102 @@ onBeforeUnmount(() => {
 	font-variant-numeric: tabular-nums;
 }
 
-/* 横卷抽奖机 */
+/* 60fps 景深棘轮抽奖机 */
 .reelViewport {
 	position: relative;
 	z-index: 2;
 	overflow: hidden;
-	height: 136px;
+	height: 152px;
 	border-radius: 14px;
 	background: var(--MI_THEME-bg);
 	border: 1px solid var(--MI_THEME-divider);
+	box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.14);
 	display: flex;
 	align-items: center;
-	transition: border-color 0.2s ease;
+	transition: border-color 0.25s ease, box-shadow 0.3s ease;
 }
 
 .reelViewportSpinning {
-	border-color: var(--MI_THEME-accent);
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 60%, var(--MI_THEME-divider));
 }
 
-.reelPointerTop,
-.reelPointerBottom {
+.reelFlashTier1 {
+	border-color: rgba(245, 196, 81, 0.85);
+	box-shadow: inset 0 0 30px rgba(245, 196, 81, 0.16), 0 0 24px rgba(245, 196, 81, 0.22);
+}
+
+.reelFlashTier2 {
+	border-color: rgba(167, 139, 250, 0.82);
+	box-shadow: inset 0 0 26px rgba(167, 139, 250, 0.15), 0 0 20px rgba(167, 139, 250, 0.2);
+}
+
+.reelFlashTier3 {
+	border-color: rgba(56, 189, 248, 0.8);
+	box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.14), 0 0 18px rgba(56, 189, 248, 0.18);
+}
+
+.reelFlashTierOther {
+	border-color: var(--MI_THEME-accent);
+	box-shadow: inset 0 0 22px color-mix(in srgb, var(--MI_THEME-accent) 16%, transparent);
+}
+
+.rulerTop,
+.rulerBottom {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 6px;
+	pointer-events: none;
+	z-index: 3;
+	opacity: 0.32;
+	background-image: repeating-linear-gradient(
+		90deg,
+		var(--MI_THEME-fgTransparentWeak) 0 1px,
+		transparent 1px 12px
+	);
+}
+
+.rulerTop { top: 0; }
+.rulerBottom { bottom: 0; }
+
+.gatePointerTop,
+.gatePointerBottom {
 	position: absolute;
 	left: 50%;
-	transform: translateX(-50%);
-	z-index: 4;
+	z-index: 5;
 	color: var(--MI_THEME-accent);
 	font-size: 1.05em;
 	line-height: 1;
 	pointer-events: none;
+	transform-origin: center;
 	transition: color 0.2s ease;
 }
 
-.pointerActive {
-	color: #e5a00d;
+.gatePointerActive {
+	color: #f5c451;
 }
 
-.reelPointerTop {
-	top: 2px;
-}
+.gatePointerTop { top: 3px; }
+.gatePointerBottom { bottom: 3px; }
 
-.reelPointerBottom {
-	bottom: 2px;
-}
-
-.reelCenterFrame {
+.gateFrame {
 	position: absolute;
 	left: 50%;
-	top: 12px;
-	bottom: 12px;
-	width: 144px;
+	top: 15px;
+	bottom: 15px;
+	width: 146px;
 	transform: translateX(-50%);
 	border-radius: 13px;
-	border: 2px solid color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
+	border: 1.5px solid color-mix(in srgb, var(--MI_THEME-accent) 55%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--MI_THEME-accent) 12%, transparent);
 	pointer-events: none;
-	z-index: 3;
-	transition: border-color 0.2s ease;
+	z-index: 4;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.reelCenterFrameSpinning {
-	border-color: #e5a00d;
+.gateFrameActive {
+	border-color: rgba(245, 196, 81, 0.78);
+	box-shadow: 0 0 18px rgba(245, 196, 81, 0.16);
 }
 
 .reelMaskLeft,
@@ -1286,19 +1564,19 @@ onBeforeUnmount(() => {
 	position: absolute;
 	top: 0;
 	bottom: 0;
-	width: 56px;
-	z-index: 3;
+	width: 64px;
+	z-index: 4;
 	pointer-events: none;
 }
 
 .reelMaskLeft {
 	left: 0;
-	background: linear-gradient(90deg, var(--MI_THEME-bg), transparent);
+	background: linear-gradient(90deg, var(--MI_THEME-bg) 12%, transparent);
 }
 
 .reelMaskRight {
 	right: 0;
-	background: linear-gradient(270deg, var(--MI_THEME-bg), transparent);
+	background: linear-gradient(270deg, var(--MI_THEME-bg) 12%, transparent);
 }
 
 .reelStrip {
@@ -1308,19 +1586,15 @@ onBeforeUnmount(() => {
 	will-change: transform;
 }
 
-.reelStripAnimating {
-	transition: transform 3.2s cubic-bezier(0.08, 0.88, 0.16, 1);
-}
-
 .ticketCard {
 	position: relative;
 	overflow: hidden;
 	box-sizing: border-box;
 	width: 136px;
-	height: 100px;
+	height: 106px;
 	flex-shrink: 0;
-	border-radius: 11px;
-	padding: 14px 10px 10px;
+	border-radius: 12px;
+	padding: 15px 10px 10px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1329,7 +1603,7 @@ onBeforeUnmount(() => {
 	background: var(--MI_THEME-panel);
 	border: 1px solid var(--MI_THEME-divider);
 	text-align: center;
-	transition: transform 0.25s ease, border-color 0.25s ease;
+	will-change: transform, opacity;
 }
 
 .ticketTopBar {
@@ -1340,19 +1614,28 @@ onBeforeUnmount(() => {
 	height: 3px;
 }
 
+.ticketSpecular {
+	position: absolute;
+	inset: 0;
+	width: 48%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+	animation: specularSweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	pointer-events: none;
+}
+
 .ticketTier1 {
 	.ticketTopBar { background: #e5a00d; }
-	.ticketTier { color: #d99100; }
+	.ticketTier { color: #e5a00d; }
 }
 
 .ticketTier2 {
 	.ticketTopBar { background: #9366f9; }
-	.ticketTier { color: #8b5cf6; }
+	.ticketTier { color: #9366f9; }
 }
 
 .ticketTier3 {
 	.ticketTopBar { background: #2b9ae3; }
-	.ticketTier { color: #218ad4; }
+	.ticketTier { color: #2b9ae3; }
 }
 
 .ticketTierOther {
@@ -1360,9 +1643,8 @@ onBeforeUnmount(() => {
 	.ticketTier { color: var(--MI_THEME-accent); }
 }
 
-.ticketWinner {
-	transform: scale(1.03);
-	border-color: var(--MI_THEME-accent);
+.ticketLocked {
+	border-color: color-mix(in srgb, var(--MI_THEME-fg) 22%, var(--MI_THEME-divider));
 }
 
 .ticketTier {
@@ -1378,7 +1660,7 @@ onBeforeUnmount(() => {
 }
 
 .ticketAmount {
-	font-size: 1.32em;
+	font-size: 1.36em;
 	font-weight: 800;
 	line-height: 1.15;
 	color: var(--MI_THEME-fg);
@@ -1424,7 +1706,7 @@ onBeforeUnmount(() => {
 	}
 
 	&:disabled {
-		opacity: 0.7;
+		opacity: 0.75;
 		cursor: wait;
 	}
 }
@@ -1435,6 +1717,23 @@ onBeforeUnmount(() => {
 
 .spinIcon {
 	animation: spin 0.9s linear infinite;
+}
+
+.skipRow {
+	display: flex;
+	justify-content: center;
+}
+
+.skipBtn {
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	padding: 2px 10px;
+	border-radius: 6px;
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+		background: var(--MI_THEME-bg);
+	}
 }
 
 .drawHint {
@@ -1468,25 +1767,25 @@ onBeforeUnmount(() => {
 	border-radius: 12px;
 	background: var(--MI_THEME-bg);
 	border: 1px solid var(--MI_THEME-divider);
-	animation: resultEnter 0.3s ease;
+	animation: resultEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .resultTier1 {
 	box-shadow: inset 4px 0 0 #e5a00d;
-	.resultTierTag { color: #d99100; }
-	.resultAmount { color: #d99100; }
+	.resultTierTag { color: #e5a00d; }
+	.resultAmount { color: #e5a00d; }
 }
 
 .resultTier2 {
 	box-shadow: inset 4px 0 0 #9366f9;
-	.resultTierTag { color: #8b5cf6; }
-	.resultAmount { color: #8b5cf6; }
+	.resultTierTag { color: #9366f9; }
+	.resultAmount { color: #9366f9; }
 }
 
 .resultTier3 {
 	box-shadow: inset 4px 0 0 #2b9ae3;
-	.resultTierTag { color: #218ad4; }
-	.resultAmount { color: #218ad4; }
+	.resultTierTag { color: #2b9ae3; }
+	.resultAmount { color: #2b9ae3; }
 }
 
 .resultTierOther {
@@ -1532,7 +1831,7 @@ onBeforeUnmount(() => {
 }
 
 .resultAmount {
-	font-size: 1.9em;
+	font-size: 1.95em;
 	font-weight: 800;
 	line-height: 1.15;
 	font-variant-numeric: tabular-nums;
@@ -1616,9 +1915,9 @@ onBeforeUnmount(() => {
 .barTier3 { background: #2b9ae3; }
 .barTierOther { background: var(--MI_THEME-accent); }
 
-.textTier1 { color: #d99100; }
-.textTier2 { color: #8b5cf6; }
-.textTier3 { color: #218ad4; }
+.textTier1 { color: #e5a00d; }
+.textTier2 { color: #9366f9; }
+.textTier3 { color: #2b9ae3; }
 .textTierOther { color: var(--MI_THEME-accent); }
 
 .prizeItemBody {
@@ -1690,7 +1989,7 @@ onBeforeUnmount(() => {
 	transition: width 0.3s ease;
 }
 
-/* 分段筛选（仿 square.vue sortSwitch） */
+/* 分段筛选 */
 .segControl {
 	display: flex;
 	align-items: center;
@@ -1860,28 +2159,24 @@ onBeforeUnmount(() => {
 		width: 100%;
 	}
 
-	.danmakuLaneDesktopOnly {
-		display: none;
-	}
-
 	.reelViewport {
-		height: 122px;
+		height: 132px;
 	}
 
-	.reelCenterFrame {
-		width: 120px;
-		top: 10px;
-		bottom: 10px;
+	.gateFrame {
+		width: 122px;
+		top: 12px;
+		bottom: 12px;
 	}
 
 	.ticketCard {
 		width: 112px;
-		height: 90px;
-		padding: 12px 8px 8px;
+		height: 94px;
+		padding: 13px 8px 8px;
 	}
 
 	.ticketAmount {
-		font-size: 1.16em;
+		font-size: 1.18em;
 	}
 
 	.reelMaskLeft,
@@ -1910,9 +2205,10 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.danmakuTrack,
+	.danmakuBullet,
 	.bulletTier2,
 	.bulletSheen,
+	.ticketSpecular,
 	.resultCard,
 	.spinIcon {
 		animation: none;

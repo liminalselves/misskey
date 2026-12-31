@@ -122,7 +122,7 @@ import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import { isEmbeddedAppShell } from '@/utility/is-embedded-app-shell.js';
 import { mainRouter } from '@/router.js';
-import { deferRewardToastIfSpinning, lotteryApi } from '@/utility/agent-lottery.js';
+import { lotteryApi } from '@/utility/agent-lottery.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
@@ -136,10 +136,6 @@ const dev = _DEV_;
 const notifications = ref<Misskey.entities.Notification[]>([]);
 
 function onNotification(notification: Misskey.entities.Notification, isClient = false) {
-	if (!isClient && deferRewardToastIfSpinning(notification as { type?: string; customHeader?: string | null }, () => onNotification(notification, false))) {
-		return;
-	}
-
 	if (window.document.visibilityState === 'visible') {
 		if (!isClient && notification.type !== 'test') {
 			// サーバーサイドのテスト通知の際は自動で既読をつけない（テストできないので）

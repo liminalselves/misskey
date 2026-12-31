@@ -772,7 +772,11 @@ export class AgentLotteryService {
 
 	/** 执行抽奖：单事务原子锁奖池、扣库存、发放奖励额度（原因 = 抽奖名称）、写入中奖记录 */
 	@bindThis
-	public async draw(lotteryId: string, userId: string): Promise<{
+	public async draw(
+		lotteryId: string,
+		userId: string,
+		opts?: { notifyDelayMs?: number },
+	): Promise<{
 		winner: {
 			id: string;
 			drawnAt: string;
@@ -910,16 +914,27 @@ export class AgentLotteryService {
 			};
 		});
 
-		// 事务提交后再发站内通知，通知失败不影响已提交的中奖与入账
-		try {
-			this.notificationService.createNotification(userId, 'app', {
-				appAccessTokenId: null,
-				customHeader: '奖励入账',
-				customBody: `恭喜在「${committed.lotteryName}」抽中${committed.prize.tierName}，获得 ${committed.amount.toFixed(2)} 额度奖励`,
-				customIcon: notificationIcon,
-			});
-		} catch (error) {
-			this.logger.warn(`Lottery draw committed for user ${userId}, but notification failed`, error);
+		// 事务提交后再发站内通知，通知失败不影响已提交的中奖与入账；
+		// 前端播放开奖动画时可传 notifyDelayMs（上限 10s）延后推送，避免通知栏与侧边栏提前剧透结果
+		const rawDelay = opts?.notifyDelayMs ?? 0;
+		const notifyDelayMs = Number.isFinite(rawDelay) ? Math.min(Math.max(0, Math.trunc(rawDelay)), 10_000) : 0;
+		const dispatchNotification = () => {
+			try {
+				this.notificationService.createNotification(userId, 'app', {
+					appAccessTokenId: null,
+					customHeader: '奖励入账',
+					customBody: `恭喜在「${committed.lotteryName}」抽中${committed.prize.tierName}，获得 ${committed.amount.toFixed(2)} 额度奖励`,
+					customIcon: notificationIcon,
+				});
+			} catch (error) {
+				this.logger.warn(`Lottery draw committed for user ${userId}, but notification failed`, error);
+			}
+		};
+		if (notifyDelayMs > 0) {
+			const timer = setTimeout(dispatchNotification, notifyDelayMs);
+			timer.unref?.();
+		} else {
+			dispatchNotification();
 		}
 
 		return {
