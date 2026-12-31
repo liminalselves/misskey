@@ -131,6 +131,16 @@ import type {
 	AdminAgentsKnowledgeListResponse,
 	AdminAgentsKnowledgeSearchCharactersRequest,
 	AdminAgentsKnowledgeSearchCharactersResponse,
+	AdminAgentsLotteriesCreateRequest,
+	AdminAgentsLotteriesCreateResponse,
+	AdminAgentsLotteriesDetailRequest,
+	AdminAgentsLotteriesDetailResponse,
+	AdminAgentsLotteriesListRequest,
+	AdminAgentsLotteriesListResponse,
+	AdminAgentsLotteriesStopRequest,
+	AdminAgentsLotteriesStopResponse,
+	AdminAgentsLotteriesUpdateRequest,
+	AdminAgentsLotteriesUpdateResponse,
 	AdminAgentsMessagesListRequest,
 	AdminAgentsMessagesListResponse,
 	AdminAgentsMessagesTimelineRequest,
@@ -381,6 +391,17 @@ import type {
 	AgentsImagesPlaceholderStatusRequest,
 	AgentsImagesPlaceholderStatusResponse,
 	AgentsImagesPresetsListResponse,
+	AgentsLotteriesDismissRequest,
+	AgentsLotteriesDismissResponse,
+	AgentsLotteriesDrawRequest,
+	AgentsLotteriesDrawResponse,
+	AgentsLotteriesEnterRequest,
+	AgentsLotteriesEnterResponse,
+	AgentsLotteriesListRequest,
+	AgentsLotteriesListResponse,
+	AgentsLotteriesPopupResponse,
+	AgentsLotteriesShowRequest,
+	AgentsLotteriesShowResponse,
 	AgentsMessagesAbortRequest,
 	AgentsMessagesAbortResponse,
 	AgentsMessagesDeleteRequest,
@@ -1117,6 +1138,11 @@ export type Endpoints = {
 	'admin/agents/knowledge/allow': { req: AdminAgentsKnowledgeAllowRequest; res: EmptyResponse };
 	'admin/agents/knowledge/list': { req: EmptyRequest; res: AdminAgentsKnowledgeListResponse };
 	'admin/agents/knowledge/search-characters': { req: AdminAgentsKnowledgeSearchCharactersRequest; res: AdminAgentsKnowledgeSearchCharactersResponse };
+	'admin/agents/lotteries/create': { req: AdminAgentsLotteriesCreateRequest; res: AdminAgentsLotteriesCreateResponse };
+	'admin/agents/lotteries/detail': { req: AdminAgentsLotteriesDetailRequest; res: AdminAgentsLotteriesDetailResponse };
+	'admin/agents/lotteries/list': { req: AdminAgentsLotteriesListRequest; res: AdminAgentsLotteriesListResponse };
+	'admin/agents/lotteries/stop': { req: AdminAgentsLotteriesStopRequest; res: AdminAgentsLotteriesStopResponse };
+	'admin/agents/lotteries/update': { req: AdminAgentsLotteriesUpdateRequest; res: AdminAgentsLotteriesUpdateResponse };
 	'admin/agents/messages/list': { req: AdminAgentsMessagesListRequest; res: AdminAgentsMessagesListResponse };
 	'admin/agents/messages/timeline': { req: AdminAgentsMessagesTimelineRequest; res: AdminAgentsMessagesTimelineResponse };
 	'admin/agents/model-announcements/create': { req: AdminAgentsModelAnnouncementsCreateRequest; res: EmptyResponse };
@@ -1279,6 +1305,12 @@ export type Endpoints = {
 	'agents/images/placeholder-history': { req: AgentsImagesPlaceholderHistoryRequest; res: AgentsImagesPlaceholderHistoryResponse };
 	'agents/images/placeholder-status': { req: AgentsImagesPlaceholderStatusRequest; res: AgentsImagesPlaceholderStatusResponse };
 	'agents/images/presets/list': { req: EmptyRequest; res: AgentsImagesPresetsListResponse };
+	'agents/lotteries/dismiss': { req: AgentsLotteriesDismissRequest; res: AgentsLotteriesDismissResponse };
+	'agents/lotteries/draw': { req: AgentsLotteriesDrawRequest; res: AgentsLotteriesDrawResponse };
+	'agents/lotteries/enter': { req: AgentsLotteriesEnterRequest; res: AgentsLotteriesEnterResponse };
+	'agents/lotteries/list': { req: AgentsLotteriesListRequest; res: AgentsLotteriesListResponse };
+	'agents/lotteries/popup': { req: EmptyRequest; res: AgentsLotteriesPopupResponse };
+	'agents/lotteries/show': { req: AgentsLotteriesShowRequest; res: AgentsLotteriesShowResponse };
 	'agents/messages/abort': { req: AgentsMessagesAbortRequest; res: AgentsMessagesAbortResponse };
 	'agents/messages/delete': { req: AgentsMessagesDeleteRequest; res: AgentsMessagesDeleteResponse };
 	'agents/messages/import-context': { req: AgentsMessagesImportContextRequest; res: AgentsMessagesImportContextResponse };

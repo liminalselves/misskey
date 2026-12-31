@@ -714,6 +714,56 @@ export type paths = {
          */
         post: operations['admin___agents___knowledge___search-characters'];
     };
+    '/admin/agents/lotteries/create': {
+        /**
+         * admin/agents/lotteries/create
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin*
+         */
+        post: operations['admin___agents___lotteries___create'];
+    };
+    '/admin/agents/lotteries/detail': {
+        /**
+         * admin/agents/lotteries/detail
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *read:admin*
+         */
+        post: operations['admin___agents___lotteries___detail'];
+    };
+    '/admin/agents/lotteries/list': {
+        /**
+         * admin/agents/lotteries/list
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *read:admin*
+         */
+        post: operations['admin___agents___lotteries___list'];
+    };
+    '/admin/agents/lotteries/stop': {
+        /**
+         * admin/agents/lotteries/stop
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin*
+         */
+        post: operations['admin___agents___lotteries___stop'];
+    };
+    '/admin/agents/lotteries/update': {
+        /**
+         * admin/agents/lotteries/update
+         * @description No description provided.
+         *
+         *     **Internal Endpoint**: This endpoint is an API for the misskey mainframe and is not intended for use by third parties.
+         *     **Credential required**: *Yes* / **Permission**: *write:admin*
+         */
+        post: operations['admin___agents___lotteries___update'];
+    };
     '/admin/agents/messages/list': {
         /**
          * admin/agents/messages/list
@@ -2209,6 +2259,60 @@ export type paths = {
          *     **Credential required**: *Yes* / **Permission**: *read:chat*
          */
         post: operations['agents___images___presets___list'];
+    };
+    '/agents/lotteries/dismiss': {
+        /**
+         * agents/lotteries/dismiss
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:chat*
+         */
+        post: operations['agents___lotteries___dismiss'];
+    };
+    '/agents/lotteries/draw': {
+        /**
+         * agents/lotteries/draw
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:chat*
+         */
+        post: operations['agents___lotteries___draw'];
+    };
+    '/agents/lotteries/enter': {
+        /**
+         * agents/lotteries/enter
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:chat*
+         */
+        post: operations['agents___lotteries___enter'];
+    };
+    '/agents/lotteries/list': {
+        /**
+         * agents/lotteries/list
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
+         */
+        post: operations['agents___lotteries___list'];
+    };
+    '/agents/lotteries/popup': {
+        /**
+         * agents/lotteries/popup
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
+         */
+        post: operations['agents___lotteries___popup'];
+    };
+    '/agents/lotteries/show': {
+        /**
+         * agents/lotteries/show
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:chat*
+         */
+        post: operations['agents___lotteries___show'];
     };
     '/agents/messages/abort': {
         /**
@@ -13796,6 +13900,554 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___agents___lotteries___create: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                    description?: string | null;
+                    startsAt?: string | null;
+                    endsAt: string;
+                    prizes: {
+                        tierOrder?: number;
+                        tierName: string;
+                        prizeLabel?: string | null;
+                        creditAmount: number;
+                        totalQuantity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                        name: string;
+                        description: string;
+                        startsAt: string;
+                        endsAt: string;
+                        stoppedAt: string | null;
+                        /** @enum {string} */
+                        status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                        totalPrizes: number;
+                        remainingPrizes: number;
+                        winnerCount: number;
+                        enteredCount: number;
+                        prizes: {
+                            id: string;
+                            tierOrder: number;
+                            tierName: string;
+                            prizeLabel: string | null;
+                            creditAmount: number;
+                            totalQuantity: number;
+                            remainingQuantity: number;
+                            drawnQuantity: number;
+                        }[];
+                        myEntry: {
+                            enteredAt: string | null;
+                            dismissedAt: string | null;
+                            drawnAt: string | null;
+                            prizeId: string | null;
+                            tierOrder: number | null;
+                            tierName: string | null;
+                            prizeLabel: string | null;
+                            creditAmount: number | null;
+                        } | null;
+                        createdAt: string;
+                        dismissedCount: number;
+                        totalCreditConfigured: number;
+                        totalCreditIssued: number;
+                        createdBy: components['schemas']['UserLite'] | null;
+                        stoppedBy: components['schemas']['UserLite'] | null;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___agents___lotteries___detail: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                    /** @default 1 */
+                    page?: number;
+                    /** @default 20 */
+                    pageSize?: number;
+                    tierOrder?: number | null;
+                    query?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        lottery: {
+                            id: string;
+                            name: string;
+                            description: string;
+                            startsAt: string;
+                            endsAt: string;
+                            stoppedAt: string | null;
+                            /** @enum {string} */
+                            status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                            totalPrizes: number;
+                            remainingPrizes: number;
+                            winnerCount: number;
+                            enteredCount: number;
+                            prizes: {
+                                id: string;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                totalQuantity: number;
+                                remainingQuantity: number;
+                                drawnQuantity: number;
+                            }[];
+                            myEntry: {
+                                enteredAt: string | null;
+                                dismissedAt: string | null;
+                                drawnAt: string | null;
+                                prizeId: string | null;
+                                tierOrder: number | null;
+                                tierName: string | null;
+                                prizeLabel: string | null;
+                                creditAmount: number | null;
+                            } | null;
+                            createdAt: string;
+                            dismissedCount: number;
+                            totalCreditConfigured: number;
+                            totalCreditIssued: number;
+                            createdBy: components['schemas']['UserLite'] | null;
+                            stoppedBy: components['schemas']['UserLite'] | null;
+                        };
+                        records: {
+                            items: {
+                                id: string;
+                                userId: string;
+                                user: components['schemas']['UserLite'] | null;
+                                enteredAt: string | null;
+                                drawnAt: string;
+                                prizeId: string | null;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                usageLogId: string | null;
+                            }[];
+                            total: number;
+                            page: number;
+                            pageSize: number;
+                        };
+                        serverNow: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___agents___lotteries___list: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /**
+                     * @default all
+                     * @enum {string}
+                     */
+                    status?: 'all' | 'active' | 'scheduled' | 'ended' | 'stopped';
+                    /** @default 1 */
+                    page?: number;
+                    /** @default 20 */
+                    pageSize?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        items: {
+                            id: string;
+                            name: string;
+                            description: string;
+                            startsAt: string;
+                            endsAt: string;
+                            stoppedAt: string | null;
+                            /** @enum {string} */
+                            status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                            totalPrizes: number;
+                            remainingPrizes: number;
+                            winnerCount: number;
+                            enteredCount: number;
+                            prizes: {
+                                id: string;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                totalQuantity: number;
+                                remainingQuantity: number;
+                                drawnQuantity: number;
+                            }[];
+                            myEntry: {
+                                enteredAt: string | null;
+                                dismissedAt: string | null;
+                                drawnAt: string | null;
+                                prizeId: string | null;
+                                tierOrder: number | null;
+                                tierName: string | null;
+                                prizeLabel: string | null;
+                                creditAmount: number | null;
+                            } | null;
+                            createdAt: string;
+                            dismissedCount: number;
+                            totalCreditConfigured: number;
+                            totalCreditIssued: number;
+                            createdBy: components['schemas']['UserLite'] | null;
+                            stoppedBy: components['schemas']['UserLite'] | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                        serverNow: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___agents___lotteries___stop: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        stoppedAt: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___agents___lotteries___update: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                    name?: string;
+                    description?: string;
+                    startsAt?: string | null;
+                    endsAt?: string;
+                    prizes?: {
+                        tierOrder?: number;
+                        tierName: string;
+                        prizeLabel?: string | null;
+                        creditAmount: number;
+                        totalQuantity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        id: string;
+                        name: string;
+                        description: string;
+                        startsAt: string;
+                        endsAt: string;
+                        stoppedAt: string | null;
+                        /** @enum {string} */
+                        status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                        totalPrizes: number;
+                        remainingPrizes: number;
+                        winnerCount: number;
+                        enteredCount: number;
+                        prizes: {
+                            id: string;
+                            tierOrder: number;
+                            tierName: string;
+                            prizeLabel: string | null;
+                            creditAmount: number;
+                            totalQuantity: number;
+                            remainingQuantity: number;
+                            drawnQuantity: number;
+                        }[];
+                        myEntry: {
+                            enteredAt: string | null;
+                            dismissedAt: string | null;
+                            drawnAt: string | null;
+                            prizeId: string | null;
+                            tierOrder: number | null;
+                            tierName: string | null;
+                            prizeLabel: string | null;
+                            creditAmount: number | null;
+                        } | null;
+                        createdAt: string;
+                        dismissedCount: number;
+                        totalCreditConfigured: number;
+                        totalCreditIssued: number;
+                        createdBy: components['schemas']['UserLite'] | null;
+                        stoppedBy: components['schemas']['UserLite'] | null;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27597,6 +28249,541 @@ export interface operations {
                         name: string;
                         thumbnailUrl: string | null;
                     }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___dismiss: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        ok: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___draw: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                    /** @default 0 */
+                    notifyDelayMs?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        winner: {
+                            id: string;
+                            drawnAt: string;
+                            prizeId: string;
+                            tierOrder: number;
+                            tierName: string;
+                            prizeLabel: string | null;
+                            creditAmount: number;
+                        };
+                        newBalance: number;
+                        remainingPrizes: number;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___enter: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        ok: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___list: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default 30 */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        items: {
+                            id: string;
+                            name: string;
+                            description: string;
+                            startsAt: string;
+                            endsAt: string;
+                            stoppedAt: string | null;
+                            /** @enum {string} */
+                            status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                            totalPrizes: number;
+                            remainingPrizes: number;
+                            winnerCount: number;
+                            enteredCount: number;
+                            prizes: {
+                                id: string;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                totalQuantity: number;
+                                remainingQuantity: number;
+                                drawnQuantity: number;
+                            }[];
+                            myEntry: {
+                                enteredAt: string | null;
+                                dismissedAt: string | null;
+                                drawnAt: string | null;
+                                prizeId: string | null;
+                                tierOrder: number | null;
+                                tierName: string | null;
+                                prizeLabel: string | null;
+                                creditAmount: number | null;
+                            } | null;
+                            createdAt: string;
+                        }[];
+                        serverNow: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___popup: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        lottery: {
+                            id: string;
+                            name: string;
+                            description: string;
+                            startsAt: string;
+                            endsAt: string;
+                            stoppedAt: string | null;
+                            /** @enum {string} */
+                            status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                            totalPrizes: number;
+                            remainingPrizes: number;
+                            winnerCount: number;
+                            enteredCount: number;
+                            prizes: {
+                                id: string;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                totalQuantity: number;
+                                remainingQuantity: number;
+                                drawnQuantity: number;
+                            }[];
+                            myEntry: {
+                                enteredAt: string | null;
+                                dismissedAt: string | null;
+                                drawnAt: string | null;
+                                prizeId: string | null;
+                                tierOrder: number | null;
+                                tierName: string | null;
+                                prizeLabel: string | null;
+                                creditAmount: number | null;
+                            } | null;
+                            createdAt: string;
+                        } | null;
+                        serverNow: string;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    agents___lotteries___show: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    lotteryId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        lottery: {
+                            id: string;
+                            name: string;
+                            description: string;
+                            startsAt: string;
+                            endsAt: string;
+                            stoppedAt: string | null;
+                            /** @enum {string} */
+                            status: 'scheduled' | 'active' | 'ended' | 'stopped';
+                            totalPrizes: number;
+                            remainingPrizes: number;
+                            winnerCount: number;
+                            enteredCount: number;
+                            prizes: {
+                                id: string;
+                                tierOrder: number;
+                                tierName: string;
+                                prizeLabel: string | null;
+                                creditAmount: number;
+                                totalQuantity: number;
+                                remainingQuantity: number;
+                                drawnQuantity: number;
+                            }[];
+                            myEntry: {
+                                enteredAt: string | null;
+                                dismissedAt: string | null;
+                                drawnAt: string | null;
+                                prizeId: string | null;
+                                tierOrder: number | null;
+                                tierName: string | null;
+                                prizeLabel: string | null;
+                                creditAmount: number | null;
+                            } | null;
+                            createdAt: string;
+                        };
+                        recentWinners: {
+                            id: string;
+                            drawnAt: string;
+                            tierOrder: number;
+                            tierName: string;
+                            prizeLabel: string | null;
+                            creditAmount: number;
+                            user: components['schemas']['UserLite'] | null;
+                        }[];
+                        serverNow: string;
+                    };
                 };
             };
             /** @description Client error */
