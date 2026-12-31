@@ -318,18 +318,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<span :class="$style.resultAmount">{{ displayedWinAmount }}</span>
 								<span :class="$style.resultUnit">额度奖励</span>
 							</div>
-							<div :class="$style.resultMetaRow">
-								<span>类型：奖励</span>
-								<span :class="$style.metaDot">·</span>
-								<span>原因：{{ lottery.name }}</span>
-								<template v-if="revealedWin.prizeLabel">
-									<span :class="$style.metaDot">·</span>
-									<span>{{ revealedWin.prizeLabel }}</span>
-								</template>
-								<template v-if="latestBalance != null">
-									<span :class="$style.metaDot">·</span>
-									<span>当前余额 {{ latestBalance.toFixed(2) }}</span>
-								</template>
+							<div v-if="revealedWin.prizeLabel" :class="$style.resultMetaRow">
+								<span>{{ revealedWin.prizeLabel }}</span>
 							</div>
 						</div>
 					</div>
@@ -538,7 +528,6 @@ const isSpinning = ref(false);
 const spinPhase = ref<'idle' | 'pull' | 'cruise' | 'brake' | 'settle' | 'hitstop'>('idle');
 const spinPhaseLabel = ref('开奖中…');
 const justWon = ref(false);
-const latestBalance = ref<number | null>(null);
 const activeRevealTier = ref<number | null>(null);
 const animatedWinAmount = ref<number | null>(null);
 const hairlinePulse = ref(false);
@@ -1066,7 +1055,6 @@ async function startDraw() {
 		// 通知后端延迟发站内通知，确保右侧边栏「通知」与浮窗在开奖动画落定瞬间同步到达（零剧透）
 		const res = await lotteryApi.draw(lottery.value.id, reducedMotion ? 0 : NOTIFY_DELAY_MS);
 		const win: CommittedWin = res.winner;
-		latestBalance.value = res.newBalance;
 
 		const cards = buildSpinReel(lottery.value.prizes, win);
 		isSpinning.value = true;
@@ -1308,7 +1296,6 @@ watch(() => props.lotteryId, () => {
 	landedCardIndex.value = null;
 	activeRevealTier.value = null;
 	justWon.value = false;
-	latestBalance.value = null;
 	animatedWinAmount.value = null;
 	winnerTierFilter.value = null;
 	void loadDetail(true);
@@ -2488,10 +2475,6 @@ onBeforeUnmount(() => {
 	font-size: 0.79em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	word-break: break-word;
-}
-
-.metaDot {
-	opacity: 0.45;
 }
 
 .resultActions {
