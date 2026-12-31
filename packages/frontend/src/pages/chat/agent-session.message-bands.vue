@@ -89,9 +89,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-else :class="$style.loadFailed">
 				<i class="ti ti-cloud-off" :class="$style.loadFailedIcon"></i>
 				<p :class="$style.loadFailedText">{{ i18n.ts._agents.compressionOverviewLoadFailed }}</p>
-				<MkButton rounded small @click="() => { void refresh(); }">
-					<i class="ti ti-refresh"></i> {{ i18n.ts._agents.compressionOverviewRetry }}
-				</MkButton>
+				<p v-if="loadError" :class="$style.loadFailedReason">{{ loadError }}</p>
+				<div :class="$style.loadFailedActions">
+					<MkButton v-if="loadErrorModelUnavailable && !review" primary rounded small @click="emit('openModelSettings')">
+						<i class="ti ti-cpu"></i> 前往选择模型
+					</MkButton>
+					<MkButton rounded small @click="() => { void refresh(); }">
+						<i class="ti ti-refresh"></i> {{ i18n.ts._agents.compressionOverviewRetry }}
+					</MkButton>
+				</div>
 			</div>
 		</div>
 	</Transition>
@@ -119,10 +125,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
 import type { CompressionOverviewPayload } from './agent-session.compression.vue';
+import { fetchCompressionOverviewShared, parseCompressionOverviewError } from './agent-session.compression-overview.js';
 import MkLoading from '@/components/global/MkLoading.vue';
 import MkButton from '@/components/MkButton.vue';
 import XControlLoading from '@/pages/agents/control-embed-loading.vue';
-import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 
@@ -143,11 +149,14 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
 	(ev: 'jumpToMessage', id: string): void;
 	(ev: 'locateDivider'): void;
+	(ev: 'openModelSettings'): void;
 }>();
 
 // --- State ---
 const overview = ref<CompressionOverviewPayload | null>(null);
 const loading = ref(false);
+const loadError = ref<string | null>(null);
+const loadErrorModelUnavailable = ref(false);
 // 简单模式下分段是本 tab 的主要内容，默认展开；便签模式下默认折叠避免页面臃肿
 const bandsOpen = ref(!props.detailed);
 
@@ -159,15 +168,15 @@ onMounted(() => {
 // --- Data loading ---
 async function refresh() {
 	loading.value = true;
+	loadError.value = null;
+	loadErrorModelUnavailable.value = false;
 	try {
-		overview.value = await misskeyApi(
-			(props.review
-				? 'admin/agents/governance/session-review/compression-overview'
-				: 'agents/sessions/compression-overview') as 'agents/sessions/compression-overview',
-			{ sessionId: props.sessionId } as any,
-		) as CompressionOverviewPayload;
-	} catch {
+		overview.value = await fetchCompressionOverviewShared<CompressionOverviewPayload>(props.sessionId, props.review);
+	} catch (err) {
 		overview.value = null;
+		const parsed = parseCompressionOverviewError(err);
+		loadError.value = parsed.message;
+		loadErrorModelUnavailable.value = parsed.isModelUnavailable;
 	} finally {
 		loading.value = false;
 	}
@@ -176,6 +185,8 @@ async function refresh() {
 /** 供父组件推送轮询结果 */
 function setOverview(ov: CompressionOverviewPayload) {
 	overview.value = ov;
+	loadError.value = null;
+	loadErrorModelUnavailable.value = false;
 }
 
 defineExpose({ refresh, setOverview, overview });
@@ -599,6 +610,23 @@ function tokensLabel(m: CompressionOverviewPayload['messages'][0]): string {
 	line-height: 1.5;
 	color: var(--MI_THEME-fgTransparentWeak);
 	text-align: center;
+}
+.loadFailedReason {
+	margin: 0;
+	max-width: 36em;
+	font-size: 0.84em;
+	line-height: 1.55;
+	color: var(--MI_THEME-error);
+	text-align: center;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.loadFailedActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5em;
 }
 
 // --- Transition animations ---
