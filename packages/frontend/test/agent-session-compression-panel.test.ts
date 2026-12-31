@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
-import type { App } from 'vue';
+import type { App, SetupContext } from 'vue';
 import CompressionPanel from '@/pages/chat/agent-session.compression.vue';
 import type { CompressionOverviewPayload } from '@/pages/chat/agent-session.compression.vue';
 import { fetchCompressionOverviewShared, parseCompressionOverviewError } from '@/pages/chat/agent-session.compression-overview.js';
@@ -22,7 +22,7 @@ vi.mock('@/pages/agents/control-embed-loading.vue', () => ({ default: { render: 
 vi.mock('@/components/MkButton.vue', () => ({
 	default: {
 		emits: ['click'],
-		setup(_props: unknown, { slots, emit }: { slots: { default?: () => unknown }; emit: (ev: 'click') => void }) {
+		setup(_props: unknown, { slots, emit }: SetupContext<['click']>) {
 			return () => h('button', { type: 'button', onClick: () => emit('click') }, slots.default?.());
 		},
 	},
