@@ -202,3 +202,26 @@ export function toDatetimeLocalValue(d: Date): string {
 	const mi = String(d.getMinutes()).padStart(2, '0');
 	return `${y}-${mo}-${day}T${h}:${mi}`;
 }
+
+/**
+ * 抽奖滚轮动画期间暂缓「奖励入账」弹窗提示，防止动画未停时提前剧透中奖结果；
+ * 动画结束（或组件卸载）时立即全部释放，与礼花动效同步呈现。
+ */
+let lotterySpinning = false;
+const deferredRewardToasts: Array<() => void> = [];
+
+export function setLotterySpinningState(spinning: boolean): void {
+	lotterySpinning = spinning;
+	if (!spinning && deferredRewardToasts.length > 0) {
+		const queued = deferredRewardToasts.splice(0, deferredRewardToasts.length);
+		for (const fn of queued) fn();
+	}
+}
+
+export function deferRewardToastIfSpinning(notification: { type?: string; customHeader?: string | null }, show: () => void): boolean {
+	if (lotterySpinning && notification.type === 'app' && notification.customHeader === '奖励入账') {
+		deferredRewardToasts.push(show);
+		return true;
+	}
+	return false;
+}

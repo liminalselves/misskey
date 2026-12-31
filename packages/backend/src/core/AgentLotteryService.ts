@@ -617,8 +617,8 @@ export class AgentLotteryService {
 					AND e."userId" = :userId
 					AND (e."enteredAt" IS NOT NULL OR e."dismissedAt" IS NOT NULL OR e."drawnAt" IS NOT NULL)
 			)`, { userId })
-			.orderBy('l."startsAt"', 'DESC')
-			.addOrderBy('l."id"', 'DESC')
+			.orderBy('l.startsAt', 'DESC')
+			.addOrderBy('l.id', 'DESC')
 			.take(1)
 			.getOne();
 
@@ -704,7 +704,7 @@ export class AgentLotteryService {
 			this.entriesRepository.findOneBy({ lotteryId, userId }),
 			this.entriesRepository.createQueryBuilder('e')
 				.where('e.lotteryId = :lotteryId AND e."drawnAt" IS NOT NULL', { lotteryId })
-				.orderBy('e."drawnAt"', 'DESC')
+				.orderBy('e.drawnAt', 'DESC')
 				.addOrderBy('e.id', 'DESC')
 				.take(60)
 				.getMany(),
@@ -813,7 +813,7 @@ export class AgentLotteryService {
 			// 3. 读取所有仍有余量的奖品档位
 			const availablePrizes = await em.createQueryBuilder(MiAgentLotteryPrize, 'p')
 				.where('p.lotteryId = :lotteryId AND p."remainingQuantity" > 0', { lotteryId })
-				.orderBy('p."tierOrder"', 'ASC')
+				.orderBy('p.tierOrder', 'ASC')
 				.addOrderBy('p.id', 'ASC')
 				.getMany();
 
@@ -961,7 +961,7 @@ export class AgentLotteryService {
 		}
 
 		const [rows, total] = await qb
-			.orderBy('l."createdAt"', 'DESC')
+			.orderBy('l.createdAt', 'DESC')
 			.addOrderBy('l.id', 'DESC')
 			.skip((page - 1) * pageSize)
 			.take(pageSize)
@@ -1044,7 +1044,7 @@ export class AgentLotteryService {
 		}
 
 		const [entryRows, total] = await qb
-			.orderBy('e."drawnAt"', 'DESC')
+			.orderBy('e.drawnAt', 'DESC')
 			.addOrderBy('e.id', 'DESC')
 			.skip((page - 1) * pageSize)
 			.take(pageSize)

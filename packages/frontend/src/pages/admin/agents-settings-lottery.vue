@@ -86,71 +86,86 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo v-if="editPrizesLocked" warn>该活动已有用户中奖，为保障公平与账目一致，奖品配置已锁定，仅可修改名称、简介与结束时间。</MkInfo>
 
 				<div :class="$style.prizeRows">
-					<div v-for="(row, idx) in form.prizes" :key="row.key" :class="$style.prizeEditRow">
-						<div :class="$style.prizeRowOrder">
-							<span
-								:class="[
-									$style.rankDot,
-									row.tierOrder <= 1 ? $style.rankDot1 :
-									row.tierOrder === 2 ? $style.rankDot2 :
-									row.tierOrder === 3 ? $style.rankDot3 :
-									$style.rankDotOther,
-								]"
-							>#{{ row.tierOrder }}</span>
-							<input
-								v-model.number="row.tierOrder"
-								type="number"
-								min="1"
-								max="100"
-								:class="$style.numInputSmall"
-								:disabled="submitting || editPrizesLocked"
-								title="等级序号（决定排序与特效色）"
+					<div v-for="(row, idx) in form.prizes" :key="row.key" :class="$style.prizeEditCard">
+						<div :class="$style.prizeEditTop">
+							<div :class="$style.prizeRowOrder">
+								<span
+									:class="[
+										$style.rankDot,
+										row.tierOrder <= 1 ? $style.rankDot1 :
+										row.tierOrder === 2 ? $style.rankDot2 :
+										row.tierOrder === 3 ? $style.rankDot3 :
+										$style.rankDotOther,
+									]"
+								>#{{ row.tierOrder }}</span>
+								<input
+									v-model.number="row.tierOrder"
+									type="number"
+									min="1"
+									max="100"
+									:class="$style.numInputSmall"
+									:disabled="submitting || editPrizesLocked"
+									title="等级序号（决定排序与特效色）"
+								>
+							</div>
+							<div :class="$style.prizeEditNameWrap">
+								<MkInput
+									v-model="row.tierName"
+									type="text"
+									small
+									:disabled="submitting || editPrizesLocked"
+									placeholder="等级名称（如：一等奖）"
+								/>
+							</div>
+							<button
+								type="button"
+								class="_button"
+								:class="$style.removeRowBtn"
+								:disabled="submitting || editPrizesLocked || form.prizes.length <= 1"
+								title="删除此奖品"
+								@click="removePrizeRow(idx)"
 							>
+								<i class="ti ti-trash"></i>
+							</button>
 						</div>
-						<MkInput
-							v-model="row.tierName"
-							type="text"
-							small
-							:disabled="submitting || editPrizesLocked"
-							placeholder="如：一等奖"
-						/>
-						<MkInput
-							v-model="row.creditAmount"
-							type="number"
-							small
-							:min="0.01"
-							:max="100000"
-							:step="0.01"
-							:disabled="submitting || editPrizesLocked"
-							placeholder="额度（如 2027）"
-						/>
-						<MkInput
-							v-model="row.totalQuantity"
-							type="number"
-							small
-							:min="1"
-							:max="100000"
-							:step="1"
-							:disabled="submitting || editPrizesLocked"
-							placeholder="份数"
-						/>
-						<MkInput
-							v-model="row.prizeLabel"
-							type="text"
-							small
-							:disabled="submitting || editPrizesLocked"
-							placeholder="奖品说明（可选）"
-						/>
-						<button
-							type="button"
-							class="_button"
-							:class="$style.removeRowBtn"
-							:disabled="submitting || editPrizesLocked || form.prizes.length <= 1"
-							title="删除此奖品"
-							@click="removePrizeRow(idx)"
-						>
-							<i class="ti ti-trash"></i>
-						</button>
+						<div :class="$style.prizeEditBottom">
+							<label :class="$style.miniField">
+								<span>奖励额度</span>
+								<MkInput
+									v-model="row.creditAmount"
+									type="number"
+									small
+									:min="0.01"
+									:max="100000"
+									:step="0.01"
+									:disabled="submitting || editPrizesLocked"
+									placeholder="如 2027"
+								/>
+							</label>
+							<label :class="$style.miniField">
+								<span>份数</span>
+								<MkInput
+									v-model="row.totalQuantity"
+									type="number"
+									small
+									:min="1"
+									:max="100000"
+									:step="1"
+									:disabled="submitting || editPrizesLocked"
+									placeholder="如 2"
+								/>
+							</label>
+							<label :class="[$style.miniField, $style.miniFieldWide]">
+								<span>奖品说明（可选）</span>
+								<MkInput
+									v-model="row.prizeLabel"
+									type="text"
+									small
+									:disabled="submitting || editPrizesLocked"
+									placeholder="默认展示额度"
+								/>
+							</label>
+						</div>
 					</div>
 				</div>
 
@@ -415,28 +430,29 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<!-- 中奖用户明细表 -->
 			<div :class="$style.subSection">
-				<div :class="$style.recordsHeadRow">
+				<div :class="$style.recordsTitleBar">
 					<div :class="$style.subSectionTitle"><i class="ti ti-users"></i> 中奖用户明细 ({{ detailRecordsTotal }})</div>
-					<div :class="$style.recordsFilterRow">
-						<select v-model="detailTierFilter" :class="$style.nativeSelect" @change="onDetailFilterChange">
-							<option :value="null">全部等级</option>
-							<option v-for="t in detailDistinctTiers" :key="t.tierOrder" :value="t.tierOrder">{{ t.tierName }}</option>
-						</select>
+					<MkButton small rounded :disabled="detailRecords.length === 0" @click="exportCurrentRecordsCsv">
+						<i class="ti ti-download"></i> 导出本页 CSV
+					</MkButton>
+				</div>
+				<div :class="$style.recordsFilterRow">
+					<select v-model="detailTierFilter" :class="$style.nativeSelect" @change="onDetailFilterChange">
+						<option :value="null">全部等级</option>
+						<option v-for="t in detailDistinctTiers" :key="t.tierOrder" :value="t.tierOrder">{{ t.tierName }}</option>
+					</select>
+					<div :class="$style.searchInputWrap">
 						<MkInput
 							v-model="detailSearchQuery"
 							type="text"
 							small
 							placeholder="搜索用户名或 ID"
-							style="min-width: 180px;"
 							@keydown.enter="onDetailFilterChange"
 						/>
-						<MkButton small rounded :disabled="detailLoading" @click="onDetailFilterChange">
-							<i class="ti ti-search"></i> 查询
-						</MkButton>
-						<MkButton small rounded :disabled="detailRecords.length === 0" @click="exportCurrentRecordsCsv">
-							<i class="ti ti-download"></i> 导出本页 CSV
-						</MkButton>
 					</div>
+					<MkButton small rounded :disabled="detailLoading" @click="onDetailFilterChange">
+						<i class="ti ti-search"></i> 查询
+					</MkButton>
 				</div>
 
 				<MkResult v-if="!detailLoading && detailRecords.length === 0" type="empty" text="暂无中奖记录"/>
@@ -1051,11 +1067,48 @@ onMounted(() => {
 	gap: 8px;
 }
 
-.prizeEditRow {
-	display: grid;
-	grid-template-columns: 92px minmax(110px, 1.1fr) minmax(110px, 1fr) minmax(88px, 0.8fr) minmax(120px, 1.2fr) 34px;
+.prizeEditCard {
+	display: flex;
+	flex-direction: column;
 	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: var(--MI_THEME-panel);
+	border: 1px solid var(--MI_THEME-divider);
+}
+
+.prizeEditTop {
+	display: flex;
 	align-items: center;
+	gap: 8px;
+}
+
+.prizeEditNameWrap {
+	flex: 1;
+	min-width: 0;
+}
+
+.prizeEditBottom {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.miniField {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+
+	> span {
+		font-size: 0.74em;
+		font-weight: 600;
+		color: var(--MI_THEME-fgTransparentWeak);
+	}
+}
+
+.miniFieldWide {
+	min-width: 0;
 }
 
 .prizeRowOrder {
@@ -1430,12 +1483,12 @@ onMounted(() => {
 	gap: 6px;
 }
 
-.recordsHeadRow {
+.recordsTitleBar {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: 10px;
+	gap: 8px;
 }
 
 .recordsFilterRow {
@@ -1443,6 +1496,11 @@ onMounted(() => {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px;
+}
+
+.searchInputWrap {
+	flex: 1;
+	min-width: 150px;
 }
 
 .nativeSelect {
@@ -1548,9 +1606,13 @@ onMounted(() => {
 	flex-shrink: 0;
 }
 
-@media (max-width: 720px) {
-	.prizeEditRow {
+@media (max-width: 560px) {
+	.prizeEditBottom {
 		grid-template-columns: 1fr 1fr;
+	}
+
+	.miniFieldWide {
+		grid-column: 1 / -1;
 	}
 
 	.datetimeInput {

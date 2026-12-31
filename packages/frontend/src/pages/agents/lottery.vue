@@ -129,6 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div :class="$style.reelMaskRight" aria-hidden="true"></div>
 
 						<div
+							ref="reelStripEl"
 							:class="[$style.reelStrip, reelTransitioning ? $style.reelStripAnimating : null]"
 							:style="{ transform: `translate3d(${reelTranslateX}px, 0, 0)` }"
 						>
@@ -348,6 +349,7 @@ import {
 	formatLotteryDateTime,
 	lotteryApi,
 	lotteryStatusLabel,
+	setLotterySpinningState,
 	tierIconClass,
 } from '@/utility/agent-lottery.js';
 import type {
@@ -395,6 +397,7 @@ const REEL_LANDING_INDEX = 28;
 const REEL_TOTAL_CARDS = 35;
 
 const reelViewportEl = useTemplateRef('reelViewportEl');
+const reelStripEl = useTemplateRef('reelStripEl');
 const confettiCanvas = useTemplateRef('confettiCanvas');
 const reelCards = ref<ReelCard[]>([]);
 const reelTranslateX = ref(0);
@@ -463,10 +466,10 @@ const danmakuLanes = computed<DanmakuItem[][]>(() => {
 	const list = recentWinners.value;
 	if (list.length === 0) return lanes;
 
-	// 让高奖级和最新记录均匀铺满 3 条弹幕轨
-	const padded: LotteryWinner[] = list.length >= 6
+	// 让高奖级和最新记录均匀铺满 3 条弹幕轨，且每条轨至少 4 条以保证无缝循环
+	const padded: LotteryWinner[] = list.length >= 12
 		? list
-		: Array.from({ length: Math.min(9, list.length * 3) }, (_, i) => list[i % list.length]);
+		: Array.from({ length: Math.max(12, list.length * 3) }, (_, i) => list[i % list.length]);
 
 	padded.forEach((w, idx) => {
 		const laneIndex = idx % 3;
@@ -479,29 +482,51 @@ const danmakuLanes = computed<DanmakuItem[][]>(() => {
 	return lanes;
 });
 
-function buildIdleReel(prizes: LotteryPrize[]) {
+function computeCenterTranslateX(cardIndex: number): number {
+	const vpWidth = reelViewportEl.value?.clientWidth ?? 600;
+	const stripEl = reelStripEl.value;
+	const targetCard = stripEl?.children.item(cardIndex) as HTMLElement | null;
+	if (targetCard && targetCard.offsetWidth > 0) {
+		return Math.round(vpWidth / 2 - (targetCard.offsetLeft + targetCard.offsetWidth / 2));
+	}
+	return Math.round(vpWidth / 2 - (cardIndex * REEL_STRIDE + REEL_CARD_WIDTH / 2));
+}
+
+async function buildIdleReel(prizes: LotteryPrize[]) {
 	if (prizes.length === 0) {
 		reelCards.value = [];
 		return;
 	}
 	const cards: ReelCard[] = [];
-	const total = Math.max(12, prizes.length * 4);
+	const total = Math.max(15, prizes.length * 5);
+	const myWin = lottery.value?.myEntry?.drawnAt ? lottery.value.myEntry : null;
+	const centerIdx = Math.floor(total / 2);
+
 	for (let i = 0; i < total; i++) {
-		const p = prizes[i % prizes.length];
-		cards.push({
-			key: `idle-${i}-${p.id}`,
-			prizeId: p.id,
-			tierOrder: p.tierOrder,
-			tierName: p.tierName,
-			creditAmount: p.creditAmount,
-		});
+		if (myWin && i === centerIdx) {
+			cards.push({
+				key: `idle-win-${i}-${myWin.prizeId ?? 'won'}`,
+				prizeId: myWin.prizeId ?? 'won',
+				tierOrder: myWin.tierOrder ?? 99,
+				tierName: myWin.tierName ?? '奖品',
+				creditAmount: myWin.creditAmount ?? 0,
+			});
+		} else {
+			const p = prizes[i % prizes.length];
+			cards.push({
+				key: `idle-${i}-${p.id}`,
+				prizeId: p.id,
+				tierOrder: p.tierOrder,
+				tierName: p.tierName,
+				creditAmount: p.creditAmount,
+			});
+		}
 	}
 	reelCards.value = cards;
 	reelTransitioning.value = false;
-	landedCardIndex.value = null;
-	const vpWidth = reelViewportEl.value?.clientWidth ?? 600;
-	const centerIdx = Math.floor(cards.length / 2);
-	reelTranslateX.value = Math.round(vpWidth / 2 - (centerIdx * REEL_STRIDE + REEL_CARD_WIDTH / 2));
+	landedCardIndex.value = myWin ? centerIdx : null;
+	await nextTick();
+	reelTranslateX.value = computeCenterTranslateX(centerIdx);
 }
 
 function buildSpinReel(prizes: LotteryPrize[], win: { prizeId: string; tierOrder: number; tierName: string; creditAmount: number }) {
@@ -633,7 +658,7 @@ async function loadDetail(showLoading = false) {
 
 		if (!isSpinning.value && reelCards.value.length === 0) {
 			await nextTick();
-			buildIdleReel(res.lottery.prizes);
+			await buildIdleReel(res.lottery.prizes);
 		}
 	} catch (err) {
 		if (seq !== loadSeq) return;
@@ -646,6 +671,7 @@ async function loadDetail(showLoading = false) {
 async function startDraw() {
 	if (!lottery.value || isSpinning.value || drawPending.value) return;
 	drawPending.value = true;
+	setLotterySpinningState(true);
 	try {
 		const res = await lotteryApi.draw(lottery.value.id);
 		const win = res.winner;
@@ -662,8 +688,7 @@ async function startDraw() {
 		reelTranslateX.value = 0;
 
 		await nextTick();
-		const vpWidth = reelViewportEl.value?.clientWidth ?? 600;
-		const targetX = Math.round(vpWidth / 2 - (REEL_LANDING_INDEX * REEL_STRIDE + REEL_CARD_WIDTH / 2));
+		const targetX = computeCenterTranslateX(REEL_LANDING_INDEX);
 
 		if (reducedMotion) {
 			reelTranslateX.value = targetX;
@@ -681,6 +706,7 @@ async function startDraw() {
 			}, 3250);
 		}
 	} catch (err) {
+		setLotterySpinningState(false);
 		os.alert({
 			type: 'error',
 			text: formatApiError(err),
@@ -746,6 +772,7 @@ function finishDrawReveal(
 	}
 
 	fireConfetti(win.tierOrder);
+	setLotterySpinningState(false);
 }
 
 function goBackList() {
@@ -778,6 +805,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	setLotterySpinningState(false);
 	if (tickTimer != null) window.clearInterval(tickTimer);
 	if (pollTimer != null) window.clearInterval(pollTimer);
 	if (spinFinishTimer != null) window.clearTimeout(spinFinishTimer);
@@ -1349,6 +1377,7 @@ onBeforeUnmount(() => {
 }
 
 .reelCard {
+	box-sizing: border-box;
 	width: 148px;
 	height: 112px;
 	flex-shrink: 0;

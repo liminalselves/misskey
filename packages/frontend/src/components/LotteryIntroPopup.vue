@@ -50,7 +50,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.timeBox">
 				<div :class="$style.timeRow">
 					<span :class="$style.timeLabel"><i class="ti ti-clock"></i> 活动时间</span>
-					<span :class="$style.timeValue">{{ formatLotteryDateTime(lottery.startsAt) }} ～ {{ formatLotteryDateTime(lottery.endsAt) }}</span>
+					<span :class="$style.timeValue">
+						<span :class="$style.timeNoBreak">{{ formatLotteryDateTime(lottery.startsAt) }}</span>
+						<span> ～ </span>
+						<span :class="$style.timeNoBreak">{{ formatLotteryDateTime(lottery.endsAt) }}</span>
+					</span>
 				</div>
 				<div :class="$style.timeRow">
 					<span :class="$style.timeLabel"><i class="ti ti-hourglass-high"></i> 距结束</span>
@@ -395,6 +399,14 @@ function closeByDismissOrSkip() {
 	color: var(--MI_THEME-fg);
 	font-variant-numeric: tabular-nums;
 	text-align: right;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0 2px;
+}
+
+.timeNoBreak {
+	white-space: nowrap;
 }
 
 .countdown {
