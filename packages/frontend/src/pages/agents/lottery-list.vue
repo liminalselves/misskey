@@ -18,6 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-panel
 			:class="[$style.card, item.status === 'active' && item.remainingPrizes > 0 ? $style.cardActive : null]"
 		>
+			<div v-if="item.status === 'active' && item.remainingPrizes > 0" :class="$style.cardGlow" aria-hidden="true"></div>
+
 			<div :class="$style.cardHead">
 				<div :class="$style.titleCol">
 					<div :class="$style.titleRow">
@@ -36,8 +38,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</span>
 					</div>
 					<div :class="$style.cardTime">
+						<i class="ti ti-calendar-time"></i>
 						<span :class="$style.noBreak">{{ formatLotteryDateTime(item.startsAt) }}</span>
-						<span> ～ </span>
+						<span :class="$style.timeSep">至</span>
 						<span :class="$style.noBreak">{{ formatLotteryDateTime(item.endsAt) }}</span>
 					</div>
 				</div>
@@ -45,26 +48,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<p v-if="item.description" :class="$style.cardDesc">{{ item.description }}</p>
 
-			<div :class="$style.prizeList">
+			<div :class="$style.prizeChips">
 				<div
 					v-for="p in item.prizes.slice(0, 4)"
 					:key="p.id"
-					:class="$style.prizeItem"
+					:class="[
+						$style.prizeChip,
+						p.tierOrder <= 1 ? $style.chipTier1 :
+						p.tierOrder === 2 ? $style.chipTier2 :
+						p.tierOrder === 3 ? $style.chipTier3 :
+						$style.chipTierOther,
+					]"
 				>
-					<span
-						:class="[
-							$style.tierDot,
-							p.tierOrder <= 1 ? $style.dotTier1 :
-							p.tierOrder === 2 ? $style.dotTier2 :
-							p.tierOrder === 3 ? $style.dotTier3 :
-							$style.dotTierOther,
-						]"
-					></span>
+					<i :class="tierIconClass(p.tierOrder)"></i>
 					<span :class="$style.prizeTier">{{ p.tierName }}</span>
 					<span :class="$style.prizeCredit">{{ formatLotteryCredit(p.creditAmount) }} 额度</span>
 					<span :class="$style.prizeCount">×{{ p.totalQuantity }}</span>
 				</div>
 				<span v-if="item.prizes.length > 4" :class="$style.prizeMore">+{{ item.prizes.length - 4 }} 档</span>
+			</div>
+
+			<div :class="$style.stockTrack">
+				<div
+					:class="$style.stockFill"
+					:style="{ width: `${item.totalPrizes > 0 ? Math.round((item.remainingPrizes / item.totalPrizes) * 100) : 0}%` }"
+				></div>
 			</div>
 
 			<div :class="$style.cardFooter">
@@ -104,6 +112,7 @@ import {
 	formatLotteryDateTime,
 	lotteryApi,
 	lotteryStatusLabel,
+	tierIconClass,
 } from '@/utility/agent-lottery.js';
 import type { PublicLottery } from '@/utility/agent-lottery.js';
 
@@ -142,19 +151,39 @@ onMounted(() => {
 .list {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 14px;
 }
 
 .card {
-	padding: 16px 18px;
-	border-radius: var(--MI-radius);
+	position: relative;
+	overflow: hidden;
+	padding: 18px 20px;
+	border-radius: calc(var(--MI-radius) + 2px);
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 7%, var(--MI_THEME-divider));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 11px;
 }
 
 .cardActive {
-	box-shadow: inset 3px 0 0 var(--MI_THEME-accent);
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 34%, var(--MI_THEME-divider));
+}
+
+.cardGlow {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: radial-gradient(ellipse 65% 90% at 100% 0%, color-mix(in srgb, var(--MI_THEME-accent) 10%, transparent), transparent 68%);
+}
+
+.cardHead,
+.cardDesc,
+.prizeChips,
+.stockTrack,
+.cardFooter {
+	position: relative;
+	z-index: 1;
 }
 
 .cardHead {
@@ -169,7 +198,7 @@ onMounted(() => {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 5px;
 }
 
 .titleRow {
@@ -180,8 +209,9 @@ onMounted(() => {
 }
 
 .cardTitle {
-	font-size: 1.08em;
+	font-size: 1.14em;
 	font-weight: 800;
+	letter-spacing: -0.015em;
 	color: var(--MI_THEME-fg);
 	word-break: break-word;
 }
@@ -189,10 +219,14 @@ onMounted(() => {
 .statusLabel {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
-	font-size: 0.78em;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 0.76em;
 	font-weight: 700;
 	flex-shrink: 0;
+	background: color-mix(in srgb, currentColor 11%, transparent);
+	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .statusDot {
@@ -202,29 +236,27 @@ onMounted(() => {
 	background: currentColor;
 }
 
-.statusActive {
-	color: var(--MI_THEME-success);
-}
-
-.statusScheduled {
-	color: var(--MI_THEME-accent);
-}
-
-.statusStopped {
-	color: var(--MI_THEME-error);
-}
-
-.statusEnded {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
+.statusActive { color: var(--MI_THEME-success); }
+.statusScheduled { color: var(--MI_THEME-accent); }
+.statusStopped { color: var(--MI_THEME-error); }
+.statusEnded { color: var(--MI_THEME-fgTransparentWeak); }
 
 .cardTime {
-	font-size: 0.8em;
+	font-size: 0.79em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-variant-numeric: tabular-nums;
 	display: flex;
+	align-items: center;
 	flex-wrap: wrap;
-	gap: 0 2px;
+	gap: 0 5px;
+
+	> i {
+		opacity: 0.75;
+	}
+}
+
+.timeSep {
+	opacity: 0.6;
 }
 
 .noBreak {
@@ -240,63 +272,67 @@ onMounted(() => {
 	word-break: break-word;
 }
 
-.prizeList {
+.prizeChips {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px 14px;
-	padding: 8px 12px;
-	border-radius: 10px;
-	background: var(--MI_THEME-bg);
+	align-items: center;
+	gap: 8px;
 }
 
-.prizeItem {
+.prizeChip {
+	--chip-accent: var(--MI_THEME-accent);
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	font-size: 0.82em;
+	padding: 5px 10px;
+	border-radius: 9px;
+	font-size: 0.8em;
 	font-variant-numeric: tabular-nums;
+	background: color-mix(in srgb, var(--chip-accent) 9%, var(--MI_THEME-bg));
+	border: 1px solid color-mix(in srgb, var(--chip-accent) 24%, var(--MI_THEME-divider));
+
+	> i {
+		color: var(--chip-accent);
+	}
 }
 
-.tierDot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	flex-shrink: 0;
-}
-
-.dotTier1 {
-	background: #e5a00d;
-}
-
-.dotTier2 {
-	background: #9366f9;
-}
-
-.dotTier3 {
-	background: #2b9ae3;
-}
-
-.dotTierOther {
-	background: var(--MI_THEME-accent);
-}
+.chipTier1 { --chip-accent: #f0b429; }
+.chipTier2 { --chip-accent: #9b6dff; }
+.chipTier3 { --chip-accent: #38bdf8; }
+.chipTierOther { --chip-accent: var(--MI_THEME-accent); }
 
 .prizeTier {
+	font-weight: 800;
+	color: var(--chip-accent);
+}
+
+.prizeCredit {
 	font-weight: 700;
 	color: var(--MI_THEME-fg);
 }
 
-.prizeCredit {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
 .prizeCount {
 	color: var(--MI_THEME-fgTransparentWeak);
-	opacity: 0.78;
+	font-size: 0.92em;
 }
 
 .prizeMore {
 	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.stockTrack {
+	height: 4px;
+	border-radius: 999px;
+	background: var(--MI_THEME-divider);
+	overflow: hidden;
+}
+
+.stockFill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--MI_THEME-accent);
+	transition: width 0.3s ease;
 }
 
 .cardFooter {
@@ -305,8 +341,7 @@ onMounted(() => {
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: 10px;
-	padding-top: 8px;
-	border-top: 1px solid var(--MI_THEME-divider);
+	padding-top: 4px;
 }
 
 .footerMeta {
@@ -314,7 +349,7 @@ onMounted(() => {
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 6px;
-	font-size: 0.82em;
+	font-size: 0.81em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-variant-numeric: tabular-nums;
 }
@@ -330,7 +365,7 @@ onMounted(() => {
 
 @media (max-width: 500px) {
 	.card {
-		padding: 14px;
+		padding: 15px;
 	}
 
 	.cardFooter {
