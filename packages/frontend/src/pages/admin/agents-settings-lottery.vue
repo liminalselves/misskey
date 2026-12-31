@@ -1223,18 +1223,23 @@ onMounted(() => {
 
 .statusFilterBar {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
+	flex-wrap: nowrap;
+	overflow-x: auto;
+	gap: 3px;
+	padding: 3px;
+	border-radius: 9px;
+	background: var(--MI_THEME-bg);
+	max-width: 100%;
 }
 
 .filterTab {
-	padding: 5px 12px;
-	border-radius: 999px;
-	font-size: 0.82em;
+	padding: 5px 11px;
+	border-radius: 7px;
+	font-size: 0.8em;
 	font-weight: 600;
-	background: var(--MI_THEME-bg);
+	white-space: nowrap;
 	color: var(--MI_THEME-fgTransparentWeak);
-	border: 1px solid var(--MI_THEME-divider);
+	transition: background-color 0.15s ease, color 0.15s ease;
 
 	&:hover {
 		color: var(--MI_THEME-fg);
@@ -1242,12 +1247,12 @@ onMounted(() => {
 }
 
 .filterTabActive {
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	border-color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 
 	&:hover {
-		color: var(--MI_THEME-fgOnAccent);
+		color: var(--MI_THEME-fg);
 	}
 }
 
@@ -1355,7 +1360,7 @@ onMounted(() => {
 .progressFill {
 	height: 100%;
 	border-radius: 999px;
-	background: linear-gradient(90deg, var(--MI_THEME-accent), #f59e0b);
+	background: var(--MI_THEME-accent);
 	transition: width 0.3s ease;
 }
 
@@ -1438,7 +1443,7 @@ onMounted(() => {
 
 .kpiGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 10px;
 }
 
@@ -1607,6 +1612,28 @@ onMounted(() => {
 }
 
 @media (max-width: 560px) {
+	.kpiGrid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.lotteryCard {
+		padding: 13px;
+	}
+
+	.lotteryCardTop {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.detailPanel {
+		padding: 14px;
+	}
+
+	.detailHead {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
 	.prizeEditBottom {
 		grid-template-columns: 1fr 1fr;
 	}
@@ -1615,7 +1642,9 @@ onMounted(() => {
 		grid-column: 1 / -1;
 	}
 
-	.datetimeInput {
+	.datetimeInput,
+	.nativeSelect,
+	.numInputSmall {
 		font-size: 16px;
 	}
 }

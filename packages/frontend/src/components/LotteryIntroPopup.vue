@@ -13,87 +13,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@closed="emit('closed')"
 >
 	<div :class="$style.card">
-		<!-- 顶部关闭叉叉 -->
-		<button
-			type="button"
-			class="_button"
-			:class="$style.closeX"
-			aria-label="关闭"
-			title="关闭"
-			@click="closeByDismissOrSkip"
-		>
-			<i class="ti ti-x"></i>
-		</button>
-
-		<!-- 顶部氛围横幅 -->
-		<div :class="$style.hero">
-			<div :class="$style.heroGlow" aria-hidden="true"></div>
-			<div :class="$style.sparkleA" aria-hidden="true"><i class="ti ti-sparkles"></i></div>
-			<div :class="$style.sparkleB" aria-hidden="true"><i class="ti ti-star-filled"></i></div>
-
-			<div :class="$style.liveBadge">
-				<span :class="$style.liveDot"></span>
-				<span>限时额度抽奖</span>
+		<!-- 顶部标题栏 -->
+		<div :class="$style.header">
+			<div :class="$style.headerMeta">
+				<span :class="$style.statusDot"></span>
+				<span>额度抽奖 · 距结束 {{ countdownText }}</span>
 			</div>
-
-			<div :class="$style.emblem">
-				<i class="ti ti-gift"></i>
-			</div>
-
-			<h2 :class="$style.title">{{ lottery.name }}</h2>
-			<p v-if="lottery.description" :class="$style.desc">{{ lottery.description }}</p>
+			<button
+				type="button"
+				class="_button"
+				:class="$style.closeBtn"
+				aria-label="关闭"
+				title="关闭"
+				@click="closeByDismissOrSkip"
+			>
+				<i class="ti ti-x"></i>
+			</button>
 		</div>
 
-		<!-- 主体信息区 -->
+		<!-- 活动名称与简介 -->
+		<div :class="$style.intro">
+			<h2 :class="$style.title">{{ lottery.name }}</h2>
+			<p v-if="lottery.description" :class="$style.desc">{{ lottery.description }}</p>
+			<div :class="$style.timeLine">
+				<i class="ti ti-clock"></i>
+				<span :class="$style.timeRange">
+					<span :class="$style.noBreak">{{ formatLotteryDateTime(lottery.startsAt) }}</span>
+					<span> ～ </span>
+					<span :class="$style.noBreak">{{ formatLotteryDateTime(lottery.endsAt) }}</span>
+				</span>
+			</div>
+		</div>
+
+		<!-- 奖品清单（紧凑表格式，贴近 CheckinPopup 视觉） -->
 		<div :class="$style.body">
-			<!-- 时间与倒计时 -->
-			<div :class="$style.timeBox">
-				<div :class="$style.timeRow">
-					<span :class="$style.timeLabel"><i class="ti ti-clock"></i> 活动时间</span>
-					<span :class="$style.timeValue">
-						<span :class="$style.timeNoBreak">{{ formatLotteryDateTime(lottery.startsAt) }}</span>
-						<span> ～ </span>
-						<span :class="$style.timeNoBreak">{{ formatLotteryDateTime(lottery.endsAt) }}</span>
-					</span>
+			<div :class="$style.prizeBox">
+				<div :class="$style.prizeBoxHead">
+					<span>奖品设置</span>
+					<span :class="$style.stockText">余 {{ lottery.remainingPrizes }} / {{ lottery.totalPrizes }} 份</span>
 				</div>
-				<div :class="$style.timeRow">
-					<span :class="$style.timeLabel"><i class="ti ti-hourglass-high"></i> 距结束</span>
-					<span :class="$style.countdown">{{ countdownText }}</span>
-				</div>
-			</div>
-
-			<!-- 奖品预览 -->
-			<div :class="$style.prizeSection">
-				<div :class="$style.prizeHeader">
-					<span><i class="ti ti-trophy"></i> 奖品设置</span>
-					<span :class="$style.stockSummary">剩余 {{ lottery.remainingPrizes }} / {{ lottery.totalPrizes }} 份</span>
-				</div>
-				<div :class="$style.prizeList">
-					<div
-						v-for="p in previewPrizes"
-						:key="p.id"
+				<div
+					v-for="p in previewPrizes"
+					:key="p.id"
+					:class="$style.prizeRow"
+				>
+					<span
 						:class="[
-							$style.prizeRow,
-							p.tierOrder <= 1 ? $style.tier1 : p.tierOrder === 2 ? $style.tier2 : p.tierOrder === 3 ? $style.tier3 : $style.tierOther,
+							$style.tierBar,
+							p.tierOrder <= 1 ? $style.barTier1 :
+							p.tierOrder === 2 ? $style.barTier2 :
+							p.tierOrder === 3 ? $style.barTier3 :
+							$style.barTierOther,
 						]"
-					>
-						<span :class="$style.prizeTierTag">
-							<i :class="tierIconClass(p.tierOrder)"></i>
-							{{ p.tierName }}
-						</span>
-						<span :class="$style.prizeAmount">
-							<b>{{ formatLotteryCredit(p.creditAmount) }}</b> 额度
-							<template v-if="p.prizeLabel"> · {{ p.prizeLabel }}</template>
-						</span>
-						<span :class="$style.prizeQty">余 {{ p.remainingQuantity }}/{{ p.totalQuantity }}</span>
-					</div>
-					<div v-if="lottery.prizes.length > 4" :class="$style.morePrizes">
-						还有 {{ lottery.prizes.length - 4 }} 档奖品，进入抽奖页查看全部
-					</div>
+					></span>
+					<span
+						:class="[
+							$style.tierName,
+							p.tierOrder <= 1 ? $style.textTier1 :
+							p.tierOrder === 2 ? $style.textTier2 :
+							p.tierOrder === 3 ? $style.textTier3 :
+							$style.textTierOther,
+						]"
+					>{{ p.tierName }}</span>
+					<span :class="$style.prizeVal">
+						<b>{{ formatLotteryCredit(p.creditAmount) }}</b> 额度
+						<template v-if="p.prizeLabel"> · {{ p.prizeLabel }}</template>
+					</span>
+					<span :class="$style.prizeQty">{{ p.remainingQuantity }}/{{ p.totalQuantity }}</span>
+				</div>
+				<div v-if="lottery.prizes.length > 4" :class="$style.moreHint">
+					其余 {{ lottery.prizes.length - 4 }} 档奖品进入后查看
 				</div>
 			</div>
 
-			<!-- 参与按钮 -->
 			<button
 				type="button"
 				class="_button"
@@ -101,13 +93,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:disabled="entering"
 				@click="onParticipate"
 			>
-				<span :class="$style.enterBtnShine" aria-hidden="true"></span>
-				<i class="ti ti-sparkles"></i>
 				<span>{{ entering ? '正在进入…' : '参与抽奖' }}</span>
 				<i class="ti ti-arrow-right"></i>
 			</button>
 
-			<!-- 底部小的不再显示勾选框 -->
 			<label :class="$style.dontShowRow">
 				<input v-model="dontShowAgain" type="checkbox" :class="$style.dontShowCheckbox">
 				<span>不再显示</span>
@@ -125,7 +114,6 @@ import {
 	formatLotteryCredit,
 	formatLotteryDateTime,
 	lotteryApi,
-	tierIconClass,
 } from '@/utility/agent-lottery.js';
 import type { PublicLottery } from '@/utility/agent-lottery.js';
 
@@ -168,7 +156,7 @@ async function onParticipate() {
 	try {
 		await lotteryApi.enter(props.lottery.id);
 	} catch {
-		// 即使网络瞬断仍放行进入抽奖页（抽奖页挂载后会兜底标记）
+		// 网络瞬断仍放行进入抽奖页
 	} finally {
 		entering.value = false;
 	}
@@ -187,162 +175,84 @@ function closeByDismissOrSkip() {
 </script>
 
 <style module lang="scss">
-@keyframes popIn {
+@keyframes slideUp {
 	from {
-		transform: translateY(22px) scale(0.96);
+		transform: translateY(14px);
 		opacity: 0;
 	}
 	to {
-		transform: translateY(0) scale(1);
+		transform: translateY(0);
 		opacity: 1;
 	}
 }
 
-@keyframes floatSlow {
-	0%, 100% { transform: translateY(0); }
-	50% { transform: translateY(-5px); }
-}
-
-@keyframes pulseDot {
-	0%, 100% { transform: scale(1); opacity: 1; }
-	50% { transform: scale(1.45); opacity: 0.45; }
-}
-
-@keyframes shineSweep {
-	0% { transform: translateX(-140%) skewX(-22deg); }
-	35%, 100% { transform: translateX(260%) skewX(-22deg); }
-}
-
 .card {
-	position: relative;
 	margin: auto;
-	width: min(92vw, 420px);
+	width: min(90vw, 376px);
 	max-height: calc(var(--MI-viewportHeight, 100vh) - 32px);
 	overflow-y: auto;
-	border-radius: 22px;
+	border-radius: 18px;
 	background: var(--MI_THEME-panel);
 	border: 1px solid var(--MI_THEME-divider);
-	box-shadow: 0 22px 60px rgba(0, 0, 0, 0.34);
-	animation: popIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+	animation: slideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.closeX {
-	position: absolute;
-	top: 12px;
-	right: 12px;
-	z-index: 3;
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
+.header {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	background: rgba(0, 0, 0, 0.14);
-	color: var(--MI_THEME-fg);
-	font-size: 1.05em;
-	transition: background 0.15s ease, transform 0.15s ease;
-
-	&:hover {
-		background: rgba(0, 0, 0, 0.24);
-		transform: scale(1.06);
-	}
-}
-
-.hero {
-	position: relative;
-	overflow: hidden;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
+	justify-content: space-between;
 	gap: 8px;
-	padding: 28px 24px 20px;
-	background:
-		radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.24), transparent 65%),
-		linear-gradient(155deg, var(--MI_THEME-accentedBg), var(--MI_THEME-panel));
+	padding: 16px 16px 0 20px;
 }
 
-.heroGlow {
-	position: absolute;
-	top: -54px;
-	left: 50%;
-	transform: translateX(-50%);
-	width: 240px;
-	height: 140px;
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(251, 191, 36, 0.32), transparent 70%);
-	pointer-events: none;
-}
-
-.sparkleA,
-.sparkleB {
-	position: absolute;
-	pointer-events: none;
-	color: #f59e0b;
-	opacity: 0.7;
-	animation: floatSlow 3.2s ease-in-out infinite;
-}
-
-.sparkleA {
-	top: 22px;
-	left: 28px;
-	font-size: 1.25em;
-}
-
-.sparkleB {
-	bottom: 24px;
-	right: 32px;
-	font-size: 0.9em;
-	color: var(--MI_THEME-accent);
-	animation-delay: 1.1s;
-}
-
-.liveBadge {
-	position: relative;
-	z-index: 1;
+.headerMeta {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 4px 12px;
-	border-radius: 999px;
-	font-size: 0.78em;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	background: var(--MI_THEME-panel);
+	gap: 7px;
+	font-size: 0.8em;
+	font-weight: 600;
 	color: var(--MI_THEME-accent);
-	border: 1px solid var(--MI_THEME-divider);
+	font-variant-numeric: tabular-nums;
+	min-width: 0;
 }
 
-.liveDot {
+.statusDot {
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #f59e0b;
-	animation: pulseDot 1.6s ease-in-out infinite;
+	background: var(--MI_THEME-accent);
+	flex-shrink: 0;
 }
 
-.emblem {
-	position: relative;
-	z-index: 1;
-	margin-top: 4px;
-	width: 60px;
-	height: 60px;
-	border-radius: 18px;
-	display: flex;
+.closeBtn {
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 1.85em;
-	color: #fff;
-	background: linear-gradient(135deg, #f59e0b, var(--MI_THEME-accent));
-	box-shadow: 0 10px 26px rgba(245, 158, 11, 0.34);
-	animation: floatSlow 3.6s ease-in-out infinite;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-size: 1.05em;
+	flex-shrink: 0;
+	transition: background-color 0.15s ease, color 0.15s ease;
+
+	&:hover {
+		background: var(--MI_THEME-accentedBg);
+		color: var(--MI_THEME-fg);
+	}
+}
+
+.intro {
+	padding: 12px 20px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 }
 
 .title {
-	position: relative;
-	z-index: 1;
-	margin: 4px 0 0;
-	font-size: 1.38em;
+	margin: 0;
+	font-size: 1.32em;
 	font-weight: 800;
 	line-height: 1.3;
 	color: var(--MI_THEME-fg);
@@ -350,165 +260,137 @@ function closeByDismissOrSkip() {
 }
 
 .desc {
-	position: relative;
-	z-index: 1;
 	margin: 0;
 	font-size: 0.9em;
 	line-height: 1.55;
 	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: pre-wrap;
 	word-break: break-word;
-	max-height: 92px;
+	max-height: 88px;
 	overflow-y: auto;
 }
 
+.timeLine {
+	margin-top: 4px;
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+
+	> i {
+		margin-top: 2px;
+		flex-shrink: 0;
+	}
+}
+
+.timeRange {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2px;
+}
+
+.noBreak {
+	white-space: nowrap;
+}
+
 .body {
-	padding: 16px 22px 20px;
+	padding: 0 20px 18px;
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
 }
 
-.timeBox {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 11px 14px;
+.prizeBox {
 	border-radius: 12px;
 	background: var(--MI_THEME-bg);
 	border: 1px solid var(--MI_THEME-divider);
+	overflow: hidden;
 }
 
-.timeRow {
+.prizeBoxHead {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
-	font-size: 0.84em;
-}
-
-.timeLabel {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	color: var(--MI_THEME-fgTransparentWeak);
-	flex-shrink: 0;
-}
-
-.timeValue {
-	color: var(--MI_THEME-fg);
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 0 2px;
-}
-
-.timeNoBreak {
-	white-space: nowrap;
-}
-
-.countdown {
-	font-weight: 800;
-	color: var(--MI_THEME-accent);
-	font-variant-numeric: tabular-nums;
-}
-
-.prizeSection {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-
-.prizeHeader {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	font-size: 0.84em;
+	padding: 9px 12px;
+	font-size: 0.78em;
 	font-weight: 700;
-	color: var(--MI_THEME-fg);
-}
-
-.stockSummary {
-	font-weight: 600;
-	font-size: 0.92em;
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-variant-numeric: tabular-nums;
+	border-bottom: 1px solid var(--MI_THEME-divider);
 }
 
-.prizeList {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
+.stockText {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
 }
 
 .prizeRow {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 8px 11px;
-	border-radius: 10px;
+	padding: 9px 12px;
 	font-size: 0.86em;
-	background: var(--MI_THEME-bg);
-	border: 1px solid var(--MI_THEME-divider);
-}
+	border-bottom: 1px solid var(--MI_THEME-divider);
 
-.tier1 {
-	border-color: rgba(245, 158, 11, 0.45);
-	background: linear-gradient(90deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.03));
-
-	.prizeTierTag {
-		color: #d97706;
-		background: rgba(245, 158, 11, 0.18);
+	&:last-child {
+		border-bottom: none;
 	}
 }
 
-.tier2 {
-	border-color: rgba(139, 92, 246, 0.4);
-	background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), rgba(139, 92, 246, 0.03));
-
-	.prizeTierTag {
-		color: #7c3aed;
-		background: rgba(139, 92, 246, 0.16);
-	}
-}
-
-.tier3 {
-	border-color: rgba(14, 165, 233, 0.36);
-	background: linear-gradient(90deg, rgba(14, 165, 233, 0.12), rgba(14, 165, 233, 0.02));
-
-	.prizeTierTag {
-		color: #0284c7;
-		background: rgba(14, 165, 233, 0.15);
-	}
-}
-
-.tierOther {
-	.prizeTierTag {
-		color: var(--MI_THEME-accent);
-		background: var(--MI_THEME-accentedBg);
-	}
-}
-
-.prizeTierTag {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 8px;
-	border-radius: 999px;
-	font-size: 0.86em;
-	font-weight: 700;
+.tierBar {
+	width: 3px;
+	height: 16px;
+	border-radius: 2px;
 	flex-shrink: 0;
 }
 
-.prizeAmount {
+.barTier1 {
+	background: #e5a00d;
+}
+
+.barTier2 {
+	background: #9366f9;
+}
+
+.barTier3 {
+	background: #2b9ae3;
+}
+
+.barTierOther {
+	background: var(--MI_THEME-accent);
+}
+
+.tierName {
+	font-weight: 700;
+	flex-shrink: 0;
+	min-width: 44px;
+}
+
+.textTier1 {
+	color: #d99100;
+}
+
+.textTier2 {
+	color: #8b5cf6;
+}
+
+.textTier3 {
+	color: #218ad4;
+}
+
+.textTierOther {
+	color: var(--MI_THEME-accent);
+}
+
+.prizeVal {
 	flex: 1;
 	min-width: 0;
 	color: var(--MI_THEME-fg);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
 }
 
 .prizeQty {
@@ -518,48 +400,39 @@ function closeByDismissOrSkip() {
 	flex-shrink: 0;
 }
 
-.morePrizes {
+.moreHint {
+	padding: 8px 12px;
 	text-align: center;
-	font-size: 0.8em;
+	font-size: 0.78em;
 	color: var(--MI_THEME-fgTransparentWeak);
-	padding-top: 2px;
 }
 
 .enterBtn {
-	position: relative;
-	overflow: hidden;
 	width: 100%;
-	padding: 13px 18px;
-	border-radius: 14px;
+	height: 44px;
+	border-radius: 12px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
-	font-size: 1.02em;
-	font-weight: 800;
+	gap: 6px;
+	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
-	background: linear-gradient(135deg, var(--MI_THEME-accent), #f59e0b);
-	box-shadow: 0 8px 22px rgba(245, 158, 11, 0.28);
-	transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+	font-size: 0.96em;
+	font-weight: 700;
+	transition: opacity 0.15s ease, transform 0.12s ease;
 
 	&:hover:not(:disabled) {
-		transform: translateY(-1px);
-		box-shadow: 0 12px 28px rgba(245, 158, 11, 0.36);
+		opacity: 0.9;
+	}
+
+	&:active:not(:disabled) {
+		transform: scale(0.99);
 	}
 
 	&:disabled {
-		opacity: 0.65;
+		opacity: 0.6;
 		cursor: wait;
 	}
-}
-
-.enterBtnShine {
-	position: absolute;
-	inset: 0;
-	width: 42%;
-	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
-	animation: shineSweep 3.2s ease-in-out infinite;
-	pointer-events: none;
 }
 
 .dontShowRow {
@@ -567,7 +440,8 @@ function closeByDismissOrSkip() {
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	margin: 0 auto;
+	margin: -2px auto 0;
+	padding: 4px 8px;
 	font-size: 0.82em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	cursor: pointer;
@@ -587,12 +461,7 @@ function closeByDismissOrSkip() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.card,
-	.sparkleA,
-	.sparkleB,
-	.liveDot,
-	.emblem,
-	.enterBtnShine {
+	.card {
 		animation: none;
 	}
 }

@@ -5,28 +5,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader>
-	<div class="_spacer" style="--MI_SPACER-w: 880px;">
+	<div class="_spacer" style="--MI_SPACER-w: 780px;">
 		<MkLoading v-if="loading && !lottery"/>
 		<MkResult v-else-if="loadError && !lottery" type="error" :text="loadError">
 			<MkButton primary rounded @click="loadDetail(true)"><i class="ti ti-refresh"></i> 重试</MkButton>
 		</MkResult>
 
 		<div v-else-if="lottery" :class="$style.page" class="_gaps_m">
-			<!-- 顶部炫彩舞台：标题、简介、时间与实时中奖弹幕墙 -->
-			<section :class="$style.stageHero">
-				<div :class="$style.stageOrbA" aria-hidden="true"></div>
-				<div :class="$style.stageOrbB" aria-hidden="true"></div>
-				<div :class="$style.stageGridBg" aria-hidden="true"></div>
-				<canvas ref="confettiCanvas" :class="$style.confettiCanvas" aria-hidden="true"></canvas>
-
-				<!-- 头部元信息 -->
-				<div :class="$style.heroTopRow">
-					<button type="button" class="_button" :class="$style.backPill" @click="goBackList">
-						<i class="ti ti-arrow-left"></i> 全部抽奖
+			<!-- 活动信息头卡（仿 checkin.vue 原生双栏结构） -->
+			<section v-panel :class="$style.headerCard">
+				<div :class="$style.topBar">
+					<button type="button" class="_button" :class="$style.backLink" @click="goBackList">
+						<i class="ti ti-arrow-left"></i>
+						<span>全部抽奖</span>
 					</button>
 					<span
 						:class="[
-							$style.statusPill,
+							$style.statusBadge,
 							lottery.status === 'active' && lottery.remainingPrizes > 0 ? $style.statusActive :
 							lottery.status === 'scheduled' ? $style.statusScheduled :
 							lottery.status === 'stopped' ? $style.statusStopped :
@@ -38,49 +33,48 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</span>
 				</div>
 
-				<div :class="$style.heroHeadline">
-					<div :class="$style.heroEmblem">
-						<i class="ti ti-sparkles"></i>
+				<div :class="$style.headerMain">
+					<div :class="$style.headerInfo">
+						<h1 :class="$style.title">{{ lottery.name }}</h1>
+						<p v-if="lottery.description" :class="$style.desc">{{ lottery.description }}</p>
+						<div :class="$style.timeRow">
+							<i class="ti ti-clock"></i>
+							<span :class="$style.timeText">
+								<span :class="$style.noBreak">{{ formatLotteryDateTime(lottery.startsAt) }}</span>
+								<span> ～ </span>
+								<span :class="$style.noBreak">{{ formatLotteryDateTime(lottery.endsAt) }}</span>
+							</span>
+						</div>
 					</div>
-					<h1 :class="$style.heroTitle">{{ lottery.name }}</h1>
-					<p v-if="lottery.description" :class="$style.heroDesc">{{ lottery.description }}</p>
-				</div>
 
-				<!-- 活动时间、倒计时与统计胶囊 -->
-				<div :class="$style.metaStrip">
-					<div :class="$style.metaChip">
-						<i class="ti ti-calendar-event"></i>
-						<span>{{ formatLotteryDateTime(lottery.startsAt) }} ～ {{ formatLotteryDateTime(lottery.endsAt) }}</span>
-					</div>
-					<div v-if="lottery.status === 'active'" :class="[$style.metaChip, $style.metaChipAccent]">
-						<i class="ti ti-hourglass-high"></i>
-						<span>距结束 {{ countdownToEnd }}</span>
-					</div>
-					<div v-else-if="lottery.status === 'scheduled'" :class="[$style.metaChip, $style.metaChipAccent]">
-						<i class="ti ti-clock-play"></i>
-						<span>距开始 {{ countdownToStart }}</span>
-					</div>
-					<div :class="$style.metaChip">
-						<i class="ti ti-gift"></i>
-						<span>剩余 {{ lottery.remainingPrizes }} / {{ lottery.totalPrizes }} 份</span>
-					</div>
-					<div :class="$style.metaChip">
-						<i class="ti ti-users"></i>
-						<span>已中奖 {{ lottery.winnerCount }} 人</span>
+					<div :class="$style.countdownBox">
+						<span :class="$style.countdownLabel">
+							{{ lottery.status === 'active' ? '距结束' : lottery.status === 'scheduled' ? '距开始' : '活动状态' }}
+						</span>
+						<span :class="$style.countdownVal">
+							{{ lottery.status === 'active' ? countdownToEnd : lottery.status === 'scheduled' ? countdownToStart : lotteryStatusLabel(lottery.status, lottery.remainingPrizes) }}
+						</span>
+						<span :class="$style.countdownSub">余 {{ lottery.remainingPrizes }}/{{ lottery.totalPrizes }} 份 · {{ lottery.winnerCount }} 人中奖</span>
 					</div>
 				</div>
+			</section>
 
-				<!-- 实时中奖弹幕滚动墙 -->
-				<div :class="$style.danmakuStage" aria-label="实时中奖弹幕">
-					<div :class="$style.danmakuHeader">
-						<span :class="$style.danmakuTag"><i class="ti ti-broadcast"></i> 欧气弹幕</span>
-						<span :class="$style.danmakuHint">悬停可暂停查看 · 不同奖品等级呈现专属流光</span>
-					</div>
-					<div v-if="danmakuLanes.every(lane => lane.length === 0)" :class="$style.danmakuEmpty">
-						<i class="ti ti-sparkles"></i> 奖池已就绪，虚位以待，成为第一位欧皇吧！
+			<!-- 核心抽奖舞台：实时中奖弹幕 + 横卷抽奖机 + 开奖结果 -->
+			<section v-panel :class="$style.stageCard">
+				<canvas ref="confettiCanvas" :class="$style.confettiCanvas" aria-hidden="true"></canvas>
+
+				<!-- 实时中奖弹幕条 -->
+				<div :class="$style.danmakuBox" aria-label="实时中奖弹幕">
+					<div v-if="recentWinners.length === 0" :class="$style.danmakuEmpty">
+						<i class="ti ti-broadcast"></i>
+						<span>暂无中奖记录，开奖后将在此实时滚动展示</span>
 					</div>
 					<div v-else :class="$style.danmakuViewport">
-						<div v-for="(lane, laneIdx) in danmakuLanes" :key="laneIdx" :class="$style.danmakuLane">
+						<div
+							v-for="(lane, laneIdx) in danmakuLanes"
+							:key="laneIdx"
+							:class="[$style.danmakuLane, laneIdx === 2 ? $style.danmakuLaneDesktopOnly : null]"
+						>
 							<div
 								v-if="lane.length > 0"
 								:class="[
@@ -93,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										v-for="item in lane"
 										:key="`${dup}-${item.id}`"
 										:class="[
-											$style.danmakuBullet,
+											$style.danmakuItem,
 											item.tierOrder <= 1 ? $style.bulletTier1 :
 											item.tierOrder === 2 ? $style.bulletTier2 :
 											item.tierOrder === 3 ? $style.bulletTier3 :
@@ -105,12 +99,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<MkAvatar v-if="item.user" :user="item.user" :class="$style.bulletAvatar" :disablePreview="true"/>
 										<span v-else :class="$style.bulletAvatarFallback"><i class="ti ti-user"></i></span>
 										<span :class="$style.bulletUser">{{ displayWinnerName(item.user) }}</span>
-										<span :class="$style.bulletVerb">抽中</span>
-										<span :class="$style.bulletTierBadge">
+										<span :class="$style.bulletTier">
 											<i :class="tierIconClass(item.tierOrder)"></i>
 											{{ item.tierName }}
 										</span>
-										<span :class="$style.bulletCredit">+{{ formatLotteryCredit(item.creditAmount) }} 额度</span>
+										<span :class="$style.bulletCredit">+{{ formatLotteryCredit(item.creditAmount) }}</span>
 									</div>
 								</div>
 							</div>
@@ -118,165 +111,177 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 
-				<!-- 核心抽奖机 / 滚轮动画 / 中奖揭晓舞台 -->
-				<div :class="$style.machineBox">
-					<!-- 滚轮视窗 -->
-					<div ref="reelViewportEl" :class="[$style.reelViewport, isSpinning ? $style.reelViewportActive : null]">
-						<div :class="$style.reelPointerTop" aria-hidden="true"><i class="ti ti-caret-down-filled"></i></div>
-						<div :class="$style.reelPointerBottom" aria-hidden="true"><i class="ti ti-caret-up-filled"></i></div>
-						<div :class="$style.reelCenterHighlight" aria-hidden="true"></div>
-						<div :class="$style.reelMaskLeft" aria-hidden="true"></div>
-						<div :class="$style.reelMaskRight" aria-hidden="true"></div>
-
-						<div
-							ref="reelStripEl"
-							:class="[$style.reelStrip, reelTransitioning ? $style.reelStripAnimating : null]"
-							:style="{ transform: `translate3d(${reelTranslateX}px, 0, 0)` }"
-						>
-							<div
-								v-for="(card, idx) in reelCards"
-								:key="card.key"
-								:class="[
-									$style.reelCard,
-									card.tierOrder <= 1 ? $style.reelTier1 :
-									card.tierOrder === 2 ? $style.reelTier2 :
-									card.tierOrder === 3 ? $style.reelTier3 :
-									$style.reelTierOther,
-									landedCardIndex === idx ? $style.reelCardWinner : null,
-								]"
-							>
-								<div :class="$style.reelCardIcon">
-									<i :class="tierIconClass(card.tierOrder)"></i>
-								</div>
-								<div :class="$style.reelCardTier">{{ card.tierName }}</div>
-								<div :class="$style.reelCardAmount">{{ formatLotteryCredit(card.creditAmount) }}<small> 额度</small></div>
-							</div>
-						</div>
+				<!-- 滚轮抽奖机 -->
+				<div ref="reelViewportEl" :class="[$style.reelViewport, isSpinning ? $style.reelViewportSpinning : null]">
+					<div :class="[$style.reelPointerTop, isSpinning ? $style.pointerActive : null]" aria-hidden="true">
+						<i class="ti ti-caret-down-filled"></i>
 					</div>
+					<div :class="[$style.reelPointerBottom, isSpinning ? $style.pointerActive : null]" aria-hidden="true">
+						<i class="ti ti-caret-up-filled"></i>
+					</div>
+					<div :class="[$style.reelCenterFrame, isSpinning ? $style.reelCenterFrameSpinning : null]" aria-hidden="true"></div>
+					<div :class="$style.reelMaskLeft" aria-hidden="true"></div>
+					<div :class="$style.reelMaskRight" aria-hidden="true"></div>
 
-					<!-- 结果展示卡片（已中奖且动画完成时展示） -->
-					<Transition name="fade">
+					<div
+						ref="reelStripEl"
+						:class="[$style.reelStrip, reelTransitioning ? $style.reelStripAnimating : null]"
+						:style="{ transform: `translate3d(${reelTranslateX}px, 0, 0)` }"
+					>
 						<div
-							v-if="revealedWin && !isSpinning"
+							v-for="(card, idx) in reelCards"
+							:key="card.key"
 							:class="[
-								$style.winBanner,
-								revealedWin.tierOrder <= 1 ? $style.winTier1 :
-								revealedWin.tierOrder === 2 ? $style.winTier2 :
-								revealedWin.tierOrder === 3 ? $style.winTier3 :
-								$style.winTierOther,
+								$style.ticketCard,
+								card.tierOrder <= 1 ? $style.ticketTier1 :
+								card.tierOrder === 2 ? $style.ticketTier2 :
+								card.tierOrder === 3 ? $style.ticketTier3 :
+								$style.ticketTierOther,
+								landedCardIndex === idx ? $style.ticketWinner : null,
 							]"
 						>
-							<div :class="$style.winGlow" aria-hidden="true"></div>
-							<div :class="$style.winBadgeRow">
-								<span :class="$style.winTierChip">
-									<i :class="tierIconClass(revealedWin.tierOrder)"></i>
-									{{ revealedWin.tierName }}
-								</span>
-								<span v-if="justWon" :class="$style.winNewTag">刚刚抽中</span>
-							</div>
-							<div :class="$style.winAmountRow">
-								<span :class="$style.winPlus">+{{ formatLotteryCredit(revealedWin.creditAmount) }}</span>
-								<span :class="$style.winUnit">额度奖励</span>
-							</div>
-							<div v-if="revealedWin.prizeLabel" :class="$style.winSubLabel">{{ revealedWin.prizeLabel }}</div>
-							<div :class="$style.winNotice">
-								<i class="ti ti-circle-check"></i>
-								已自动发放至您的额度账户 · 类型：奖励 · 原因：{{ lottery.name }}
-								<template v-if="latestBalance != null"> · 当前余额 {{ latestBalance.toFixed(2) }}</template>
-							</div>
-							<div :class="$style.winActions">
-								<MkButton small rounded @click="goMyStats"><i class="ti ti-receipt"></i> 查看额度明细</MkButton>
-								<MkButton small rounded @click="fireConfetti(revealedWin.tierOrder)"><i class="ti ti-confetti"></i> 再撒一次花</MkButton>
-							</div>
-						</div>
-					</Transition>
-
-					<!-- 抽奖主动作区 -->
-					<div v-if="!revealedWin || isSpinning" :class="$style.drawActionArea">
-						<button
-							v-if="canDrawNow"
-							type="button"
-							class="_button"
-							:class="[$style.drawBtn, isSpinning ? $style.drawBtnSpinning : null]"
-							:disabled="isSpinning || drawPending"
-							@click="startDraw"
-						>
-							<span :class="$style.drawBtnGlow" aria-hidden="true"></span>
-							<i :class="isSpinning ? 'ti ti-loader-2' : 'ti ti-sparkles'" :style="isSpinning ? 'animation: spin 0.9s linear infinite;' : ''"></i>
-							<span>{{ isSpinning ? '幸运开奖中…' : '开始抽奖' }}</span>
-						</button>
-						<div v-else :class="$style.unavailableBox">
-							<i class="ti ti-info-circle"></i>
-							<span v-if="lottery.status === 'scheduled'">活动尚未开始，将于 {{ formatLotteryDateTime(lottery.startsAt) }} 开启</span>
-							<span v-else-if="lottery.status === 'stopped'">本场抽奖已由管理员提前停止</span>
-							<span v-else-if="lottery.status === 'ended'">本场抽奖已结束，感谢关注</span>
-							<span v-else-if="lottery.remainingPrizes <= 0">本场奖品已全部抽完，下次记得早点来哦！</span>
-						</div>
-						<div v-if="canDrawNow" :class="$style.drawSubHint">
-							每人限抽 1 次 · 抽中后额度将作为「奖励」立即到账
+							<span :class="$style.ticketTopBar" aria-hidden="true"></span>
+							<span :class="$style.ticketTier">
+								<i :class="tierIconClass(card.tierOrder)"></i>
+								{{ card.tierName }}
+							</span>
+							<span :class="$style.ticketAmount">{{ formatLotteryCredit(card.creditAmount) }}</span>
+							<span :class="$style.ticketUnit">额度</span>
 						</div>
 					</div>
+				</div>
+
+				<!-- 中奖揭晓卡 -->
+				<div
+					v-if="revealedWin && !isSpinning"
+					:class="[
+						$style.resultCard,
+						revealedWin.tierOrder <= 1 ? $style.resultTier1 :
+						revealedWin.tierOrder === 2 ? $style.resultTier2 :
+						revealedWin.tierOrder === 3 ? $style.resultTier3 :
+						$style.resultTierOther,
+					]"
+				>
+					<div :class="$style.resultLeft">
+						<div :class="$style.resultTierRow">
+							<span :class="$style.resultTierTag">
+								<i :class="tierIconClass(revealedWin.tierOrder)"></i>
+								{{ revealedWin.tierName }}
+							</span>
+							<span v-if="justWon" :class="$style.resultJustWon">已入账</span>
+						</div>
+						<div :class="$style.resultAmountLine">
+							<span :class="$style.resultAmount">+{{ formatLotteryCredit(revealedWin.creditAmount) }}</span>
+							<span :class="$style.resultUnit">额度奖励</span>
+						</div>
+						<div :class="$style.resultReceipt">
+							类型：奖励 · 原因：{{ lottery.name }}
+							<template v-if="revealedWin.prizeLabel"> · {{ revealedWin.prizeLabel }}</template>
+							<template v-if="latestBalance != null"> · 当前余额 {{ latestBalance.toFixed(2) }}</template>
+						</div>
+					</div>
+					<div :class="$style.resultActions">
+						<MkButton small rounded @click="goMyStats"><i class="ti ti-receipt"></i> 查看明细</MkButton>
+						<MkButton small rounded @click="fireConfetti(revealedWin.tierOrder)"><i class="ti ti-confetti"></i> 撒花</MkButton>
+					</div>
+				</div>
+
+				<!-- 抽奖按钮或不可抽提示 -->
+				<div v-else :class="$style.drawBar">
+					<button
+						v-if="canDrawNow"
+						type="button"
+						class="_button"
+						:class="[$style.drawBtn, isSpinning ? $style.drawBtnSpinning : null]"
+						:disabled="isSpinning || drawPending"
+						@click="startDraw"
+					>
+						<i v-if="isSpinning" class="ti ti-loader-2" :class="$style.spinIcon"></i>
+						<i v-else class="ti ti-gift"></i>
+						<span>{{ isSpinning ? '正在开奖…' : '开始抽奖' }}</span>
+					</button>
+					<div v-else :class="$style.unavailableNotice">
+						<i class="ti ti-info-circle"></i>
+						<span v-if="lottery.status === 'scheduled'">活动将于 {{ formatLotteryDateTime(lottery.startsAt) }} 开启</span>
+						<span v-else-if="lottery.status === 'stopped'">本场抽奖已由管理员提前停止</span>
+						<span v-else-if="lottery.status === 'ended'">本场抽奖已结束</span>
+						<span v-else-if="lottery.remainingPrizes <= 0">本场奖品已全部抽完</span>
+					</div>
+					<span v-if="canDrawNow" :class="$style.drawHint">每人限抽 1 次 · 抽中后额度将作为「奖励」自动发放</span>
 				</div>
 			</section>
 
-			<!-- 奖品等级一览 -->
+			<!-- 奖品等级与余量 -->
 			<section v-panel :class="$style.sectionCard">
 				<div :class="$style.sectionHead">
-					<h2 :class="$style.sectionTitle"><i class="ti ti-trophy"></i> 奖品等级与余量</h2>
-					<span :class="$style.sectionSub">共 {{ lottery.prizes.length }} 档 · 剩余 {{ lottery.remainingPrizes }} / {{ lottery.totalPrizes }} 份</span>
+					<h2 :class="$style.sectionTitle">奖品设置</h2>
+					<span :class="$style.sectionMeta">{{ lottery.prizes.length }} 档 · 余 {{ lottery.remainingPrizes }}/{{ lottery.totalPrizes }} 份</span>
 				</div>
-				<div :class="$style.prizeGrid">
+
+				<div :class="$style.prizeRows">
 					<div
 						v-for="p in lottery.prizes"
 						:key="p.id"
-						:class="[
-							$style.prizeCard,
-							p.tierOrder <= 1 ? $style.prizeCardTier1 :
-							p.tierOrder === 2 ? $style.prizeCardTier2 :
-							p.tierOrder === 3 ? $style.prizeCardTier3 :
-							$style.prizeCardTierOther,
-							p.remainingQuantity === 0 ? $style.prizeCardSoldOut : null,
-						]"
+						:class="[$style.prizeItem, p.remainingQuantity === 0 ? $style.prizeSoldOut : null]"
 					>
-						<div :class="$style.prizeCardTop">
-							<span :class="$style.prizeCardTag">
-								<i :class="tierIconClass(p.tierOrder)"></i>
-								{{ p.tierName }}
-							</span>
-							<span v-if="lottery.status === 'active' && lottery.remainingPrizes > 0 && p.remainingQuantity > 0" :class="$style.prizeChance">
-								当前概率 {{ ((p.remainingQuantity / lottery.remainingPrizes) * 100).toFixed(1) }}%
-							</span>
-							<span v-else-if="p.remainingQuantity === 0" :class="$style.prizeOutTag">已抽完</span>
-						</div>
-						<div :class="$style.prizeCardCredit">
-							{{ formatLotteryCredit(p.creditAmount) }}<small> 额度</small>
-						</div>
-						<div v-if="p.prizeLabel" :class="$style.prizeCardLabel">{{ p.prizeLabel }}</div>
-						<div :class="$style.prizeProgressWrap">
-							<div :class="$style.prizeProgressTrack">
+						<span
+							:class="[
+								$style.prizeSideBar,
+								p.tierOrder <= 1 ? $style.barTier1 :
+								p.tierOrder === 2 ? $style.barTier2 :
+								p.tierOrder === 3 ? $style.barTier3 :
+								$style.barTierOther,
+							]"
+						></span>
+						<div :class="$style.prizeItemBody">
+							<div :class="$style.prizeItemTop">
+								<div :class="$style.prizeItemTitle">
+									<span
+										:class="[
+											$style.prizeTierText,
+											p.tierOrder <= 1 ? $style.textTier1 :
+											p.tierOrder === 2 ? $style.textTier2 :
+											p.tierOrder === 3 ? $style.textTier3 :
+											$style.textTierOther,
+										]"
+									>{{ p.tierName }}</span>
+									<span :class="$style.prizeAmountText"><b>{{ formatLotteryCredit(p.creditAmount) }}</b> 额度</span>
+									<span v-if="p.prizeLabel" :class="$style.prizeExtraLabel">{{ p.prizeLabel }}</span>
+								</div>
+								<div :class="$style.prizeItemStats">
+									<span>余 {{ p.remainingQuantity }}/{{ p.totalQuantity }}</span>
+									<span v-if="lottery.status === 'active' && lottery.remainingPrizes > 0 && p.remainingQuantity > 0" :class="$style.prizeProb">
+										{{ ((p.remainingQuantity / lottery.remainingPrizes) * 100).toFixed(1) }}%
+									</span>
+									<span v-else-if="p.remainingQuantity === 0" :class="$style.prizeProb">已抽完</span>
+								</div>
+							</div>
+							<div :class="$style.progressTrack">
 								<div
-									:class="$style.prizeProgressBar"
+									:class="[
+										$style.progressFill,
+										p.tierOrder <= 1 ? $style.barTier1 :
+										p.tierOrder === 2 ? $style.barTier2 :
+										p.tierOrder === 3 ? $style.barTier3 :
+										$style.barTierOther,
+									]"
 									:style="{ width: `${p.totalQuantity > 0 ? Math.round((p.remainingQuantity / p.totalQuantity) * 100) : 0}%` }"
 								></div>
-							</div>
-							<div :class="$style.prizeProgressMeta">
-								<span>剩余 {{ p.remainingQuantity }} 份</span>
-								<span>共 {{ p.totalQuantity }} 份</span>
 							</div>
 						</div>
 					</div>
 				</div>
 			</section>
 
-			<!-- 最新中奖名单 -->
+			<!-- 中奖名单 -->
 			<section v-panel :class="$style.sectionCard">
 				<div :class="$style.sectionHead">
-					<h2 :class="$style.sectionTitle"><i class="ti ti-confetti"></i> 中奖榜单</h2>
-					<div :class="$style.tierFilters">
+					<h2 :class="$style.sectionTitle">中奖名单</h2>
+					<div :class="$style.segControl" role="tablist">
 						<button
 							type="button"
 							class="_button"
-							:class="[$style.filterPill, winnerTierFilter === null ? $style.filterPillActive : null]"
+							:class="[$style.segBtn, winnerTierFilter === null ? $style.segBtnActive : null]"
 							@click="winnerTierFilter = null"
 						>全部 ({{ recentWinners.length }})</button>
 						<button
@@ -284,16 +289,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 							:key="t.tierOrder"
 							type="button"
 							class="_button"
-							:class="[$style.filterPill, winnerTierFilter === t.tierOrder ? $style.filterPillActive : null]"
+							:class="[$style.segBtn, winnerTierFilter === t.tierOrder ? $style.segBtnActive : null]"
 							@click="winnerTierFilter = t.tierOrder"
 						>{{ t.tierName }}</button>
 					</div>
 				</div>
 
-				<div v-if="filteredWinners.length === 0" :class="$style.winnersEmpty">
-					暂无中奖记录
-				</div>
-				<div v-else :class="$style.winnersList">
+				<div v-if="filteredWinners.length === 0" :class="$style.emptyList">暂无中奖记录</div>
+				<div v-else :class="$style.winnerList">
 					<div
 						v-for="w in filteredWinners"
 						:key="w.id"
@@ -302,26 +305,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAvatar v-if="w.user" :user="w.user" :class="$style.winnerAvatar" link preview/>
 						<div v-else :class="$style.winnerAvatarFallback"><i class="ti ti-user"></i></div>
 						<div :class="$style.winnerInfo">
-							<div :class="$style.winnerNameLine">
+							<div :class="$style.winnerNameRow">
 								<MkUserName v-if="w.user" :user="w.user" :nowrap="false"/>
 								<span v-else>神秘用户</span>
-								<span v-if="w.user?.id === $i?.id" :class="$style.meBadge">我</span>
+								<span v-if="w.user?.id === $i?.id" :class="$style.meTag">我</span>
 							</div>
 							<div :class="$style.winnerTime"><MkTime :time="w.drawnAt" mode="relative"/></div>
 						</div>
-						<span
-							:class="[
-								$style.winnerTierChip,
-								w.tierOrder <= 1 ? $style.chipTier1 :
-								w.tierOrder === 2 ? $style.chipTier2 :
-								w.tierOrder === 3 ? $style.chipTier3 :
-								$style.chipTierOther,
-							]"
-						>
-							<i :class="tierIconClass(w.tierOrder)"></i>
-							{{ w.tierName }}
-						</span>
-						<span :class="$style.winnerCredit">+{{ formatLotteryCredit(w.creditAmount) }}</span>
+						<div :class="$style.winnerRight">
+							<span
+								:class="[
+									$style.winnerTierText,
+									w.tierOrder <= 1 ? $style.textTier1 :
+									w.tierOrder === 2 ? $style.textTier2 :
+									w.tierOrder === 3 ? $style.textTier3 :
+									$style.textTierOther,
+								]"
+							>{{ w.tierName }}</span>
+							<span :class="$style.winnerCredit">+{{ formatLotteryCredit(w.creditAmount) }}</span>
+						</div>
 					</div>
 				</div>
 			</section>
@@ -379,9 +381,9 @@ const nowMs = ref(Date.now());
 let tickTimer: number | null = null;
 let pollTimer: number | null = null;
 let spinFinishTimer: number | null = null;
+let resizeObserver: ResizeObserver | null = null;
 let loadSeq = 0;
 
-// 滚轮动画状态
 type ReelCard = {
 	key: string;
 	prizeId: string;
@@ -390,9 +392,6 @@ type ReelCard = {
 	creditAmount: number;
 };
 
-const REEL_CARD_WIDTH = 148;
-const REEL_CARD_GAP = 12;
-const REEL_STRIDE = REEL_CARD_WIDTH + REEL_CARD_GAP;
 const REEL_LANDING_INDEX = 28;
 const REEL_TOTAL_CARDS = 35;
 
@@ -403,8 +402,8 @@ const reelCards = ref<ReelCard[]>([]);
 const reelTranslateX = ref(0);
 const reelTransitioning = ref(false);
 const landedCardIndex = ref<number | null>(null);
+let activeCenterIndex = 0;
 
-// Canvas 礼花粒子状态
 type ConfettiParticle = {
 	x: number;
 	y: number;
@@ -466,20 +465,24 @@ const danmakuLanes = computed<DanmakuItem[][]>(() => {
 	const list = recentWinners.value;
 	if (list.length === 0) return lanes;
 
-	// 让高奖级和最新记录均匀铺满 3 条弹幕轨，且每条轨至少 4 条以保证无缝循环
-	const padded: LotteryWinner[] = list.length >= 12
-		? list
-		: Array.from({ length: Math.max(12, list.length * 3) }, (_, i) => list[i % list.length]);
-
-	padded.forEach((w, idx) => {
-		const laneIndex = idx % 3;
-		lanes[laneIndex].push({
+	// 先按条数分轨，再为每条非空轨错位补足至少 4 条以保证无缝循环且各轨不同步重复
+	list.forEach((w, idx) => {
+		lanes[idx % 3].push({
 			...w,
-			id: `${w.id}-${idx}`,
 			isMine: Boolean($i && w.user?.id === $i.id),
 		});
 	});
-	return lanes;
+
+	return lanes.map((lane, laneIdx) => {
+		const source = lane.length > 0 ? lane : list.map(w => ({ ...w, isMine: Boolean($i && w.user?.id === $i.id) }));
+		const offset = laneIdx % source.length;
+		const rotated = [...source.slice(offset), ...source.slice(0, offset)];
+		const targetLen = Math.max(4, rotated.length);
+		return Array.from({ length: targetLen }, (_, i) => {
+			const item = rotated[i % rotated.length];
+			return { ...item, id: `${laneIdx}-${i}-${item.id}` };
+		});
+	});
 });
 
 function computeCenterTranslateX(cardIndex: number): number {
@@ -489,7 +492,7 @@ function computeCenterTranslateX(cardIndex: number): number {
 	if (targetCard && targetCard.offsetWidth > 0) {
 		return Math.round(vpWidth / 2 - (targetCard.offsetLeft + targetCard.offsetWidth / 2));
 	}
-	return Math.round(vpWidth / 2 - (cardIndex * REEL_STRIDE + REEL_CARD_WIDTH / 2));
+	return Math.round(vpWidth / 2 - (cardIndex * 146 + 68));
 }
 
 async function buildIdleReel(prizes: LotteryPrize[]) {
@@ -525,6 +528,7 @@ async function buildIdleReel(prizes: LotteryPrize[]) {
 	reelCards.value = cards;
 	reelTransitioning.value = false;
 	landedCardIndex.value = myWin ? centerIdx : null;
+	activeCenterIndex = centerIdx;
 	await nextTick();
 	reelTranslateX.value = computeCenterTranslateX(centerIdx);
 }
@@ -544,7 +548,6 @@ function buildSpinReel(prizes: LotteryPrize[], win: { prizeId: string; tierOrder
 				creditAmount: win.creditAmount,
 			});
 		} else {
-			// 在落点前后穿插高档奖品增加视觉张力
 			const picked = (i === REEL_LANDING_INDEX - 1 || i === REEL_LANDING_INDEX + 1)
 				? pool[0]
 				: pool[Math.floor(Math.random() * pool.length)];
@@ -574,27 +577,27 @@ function fireConfetti(tierOrder: number) {
 	if (!ctx) return;
 
 	const palettes: Record<number, string[]> = {
-		1: ['#fbbf24', '#f59e0b', '#fef08a', '#fb923c', '#ffffff'],
-		2: ['#a78bfa', '#c084fc', '#f472b6', '#818cf8', '#fde68a'],
-		3: ['#38bdf8', '#0ea5e9', '#67e8f9', '#818cf8', '#ffffff'],
+		1: ['#e5a00d', '#fbbf24', '#fde68a', '#f59e0b', '#ffffff'],
+		2: ['#9366f9', '#a78bfa', '#c084fc', '#e879f9', '#fde68a'],
+		3: ['#2b9ae3', '#38bdf8', '#7dd3fc', '#60a5fa', '#ffffff'],
 	};
-	const colors = palettes[tierOrder] ?? ['#34d399', '#fbbf24', '#60a5fa', '#f472b6', '#ffffff'];
-	const count = tierOrder <= 1 ? 110 : tierOrder === 2 ? 80 : 60;
+	const colors = palettes[tierOrder] ?? ['#34d399', '#fbbf24', '#60a5fa', '#ffffff'];
+	const count = tierOrder <= 1 ? 96 : tierOrder === 2 ? 72 : 52;
 	const originX = rect.width / 2;
-	const originY = rect.height * 0.52;
+	const originY = rect.height * 0.48;
 
 	for (let i = 0; i < count; i++) {
-		const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.45;
-		const speed = 3.5 + Math.random() * (tierOrder <= 1 ? 8.5 : 6.5);
+		const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
+		const speed = 3.2 + Math.random() * (tierOrder <= 1 ? 7.8 : 6.0);
 		confettiParticles.push({
-			x: originX + (Math.random() - 0.5) * 40,
-			y: originY + (Math.random() - 0.5) * 20,
+			x: originX + (Math.random() - 0.5) * 32,
+			y: originY + (Math.random() - 0.5) * 16,
 			vx: Math.cos(angle) * speed,
-			vy: Math.sin(angle) * speed - 1.5,
-			size: 5 + Math.random() * 6,
+			vy: Math.sin(angle) * speed - 1.2,
+			size: 4.5 + Math.random() * 5,
 			color: colors[i % colors.length],
 			rot: Math.random() * Math.PI * 2,
-			vRot: (Math.random() - 0.5) * 0.25,
+			vRot: (Math.random() - 0.5) * 0.24,
 			alpha: 1,
 			shape: Math.random() > 0.35 ? 'rect' : 'circle',
 		});
@@ -611,7 +614,7 @@ function fireConfetti(tierOrder: number) {
 			p.vy += 0.16;
 			p.vx *= 0.99;
 			p.rot += p.vRot;
-			p.alpha -= 0.012;
+			p.alpha -= 0.013;
 			if (p.alpha <= 0) continue;
 			ctx.save();
 			ctx.globalAlpha = Math.max(0, p.alpha);
@@ -651,7 +654,6 @@ async function loadDetail(showLoading = false) {
 		clockOffsetMs.value = new Date(res.serverNow).getTime() - Date.now();
 		nowMs.value = Date.now() + clockOffsetMs.value;
 
-		// 兜底标记已进入抽奖页：直接打开链接时下次同样不再弹引导窗
 		if (res.lottery.status === 'active' && !res.lottery.myEntry?.enteredAt) {
 			void lotteryApi.enter(res.lottery.id).catch(() => {});
 		}
@@ -683,6 +685,7 @@ async function startDraw() {
 
 		isSpinning.value = true;
 		landedCardIndex.value = null;
+		activeCenterIndex = REEL_LANDING_INDEX;
 		reelTransitioning.value = false;
 		reelCards.value = cards;
 		reelTranslateX.value = 0;
@@ -694,7 +697,6 @@ async function startDraw() {
 			reelTranslateX.value = targetX;
 			finishDrawReveal(win, res.remainingPrizes);
 		} else {
-			// 双 RAF 确保浏览器提交起始帧后再启动平滑减速动画
 			window.requestAnimationFrame(() => {
 				window.requestAnimationFrame(() => {
 					reelTransitioning.value = true;
@@ -755,7 +757,6 @@ function finishDrawReveal(
 		};
 	}
 
-	// 立即把自己的中奖信息注入弹幕和榜单
 	if ($i) {
 		const alreadyIn = recentWinners.value.some(w => w.id === win.id);
 		if (!alreadyIn) {
@@ -792,6 +793,21 @@ watch(() => props.lotteryId, () => {
 	void loadDetail(true);
 });
 
+watch(reelViewportEl, (el) => {
+	if (resizeObserver) {
+		resizeObserver.disconnect();
+		resizeObserver = null;
+	}
+	if (el && typeof ResizeObserver !== 'undefined') {
+		resizeObserver = new ResizeObserver(() => {
+			if (!isSpinning.value && reelCards.value.length > 0) {
+				reelTranslateX.value = computeCenterTranslateX(activeCenterIndex);
+			}
+		});
+		resizeObserver.observe(el);
+	}
+});
+
 onMounted(() => {
 	void loadDetail(true);
 	tickTimer = window.setInterval(() => {
@@ -806,6 +822,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
 	setLotterySpinningState(false);
+	if (resizeObserver) resizeObserver.disconnect();
 	if (tickTimer != null) window.clearInterval(tickTimer);
 	if (pollTimer != null) window.clearInterval(pollTimer);
 	if (spinFinishTimer != null) window.clearTimeout(spinFinishTimer);
@@ -814,40 +831,19 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" module>
-@keyframes orbFloat {
-	0%, 100% { transform: translate(0, 0) scale(1); }
-	50% { transform: translate(18px, -16px) scale(1.08); }
-}
-
-@keyframes pulseRing {
-	0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-	50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
-}
-
-@keyframes statusBlink {
-	0%, 100% { transform: scale(1); opacity: 1; }
-	50% { transform: scale(1.45); opacity: 0.45; }
-}
-
 @keyframes danmakuScroll {
 	0% { transform: translate3d(0, 0, 0); }
 	100% { transform: translate3d(-50%, 0, 0); }
 }
 
 @keyframes goldSheen {
-	0% { transform: translateX(-140%) skewX(-24deg); }
-	40%, 100% { transform: translateX(300%) skewX(-24deg); }
+	0% { transform: translateX(-140%) skewX(-22deg); }
+	40%, 100% { transform: translateX(300%) skewX(-22deg); }
 }
 
 @keyframes epicBreath {
-	0%, 100% { box-shadow: 0 2px 10px rgba(139, 92, 246, 0.28); }
-	50% { box-shadow: 0 2px 18px rgba(192, 132, 252, 0.56); }
-}
-
-@keyframes winnerPop {
-	0% { transform: scale(0.92); opacity: 0; }
-	65% { transform: scale(1.03); opacity: 1; }
-	100% { transform: scale(1); opacity: 1; }
+	0%, 100% { border-color: rgba(147, 102, 249, 0.42); }
+	50% { border-color: rgba(180, 145, 255, 0.85); }
 }
 
 @keyframes spin {
@@ -855,61 +851,178 @@ onBeforeUnmount(() => {
 	to { transform: rotate(360deg); }
 }
 
-.page {
-	padding-bottom: 32px;
+@keyframes resultEnter {
+	from { transform: translateY(8px); opacity: 0; }
+	to { transform: translateY(0); opacity: 1; }
 }
 
-.stageHero {
-	position: relative;
-	overflow: hidden;
-	border-radius: 22px;
-	padding: 22px 22px 26px;
-	background:
-		radial-gradient(circle at 20% 0%, rgba(245, 158, 11, 0.18), transparent 52%),
-		radial-gradient(circle at 85% 10%, var(--MI_THEME-accentedBg), transparent 55%),
-		var(--MI_THEME-panel);
-	border: 1px solid var(--MI_THEME-divider);
-	box-shadow: 0 14px 40px rgba(0, 0, 0, 0.12);
+.page {
+	padding-bottom: 28px;
+}
+
+/* 活动信息头卡 */
+.headerCard {
+	padding: 16px 20px 18px;
+	border-radius: var(--MI-radius);
 	display: flex;
 	flex-direction: column;
+	gap: 14px;
+}
+
+.topBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.backLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.85em;
+	font-weight: 600;
+	color: var(--MI_THEME-fgTransparentWeak);
+	padding: 4px 8px 4px 2px;
+	border-radius: 8px;
+	transition: color 0.15s ease, background-color 0.15s ease;
+
+	&:hover {
+		color: var(--MI_THEME-fg);
+		background: var(--MI_THEME-accentedBg);
+	}
+}
+
+.statusBadge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.8em;
+	font-weight: 700;
+}
+
+.statusDot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.statusActive {
+	color: var(--MI_THEME-success);
+}
+
+.statusScheduled {
+	color: var(--MI_THEME-accent);
+}
+
+.statusStopped {
+	color: var(--MI_THEME-error);
+}
+
+.statusEnded {
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.headerMain {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
 	gap: 18px;
 }
 
-.stageOrbA,
-.stageOrbB {
-	position: absolute;
-	border-radius: 50%;
-	filter: blur(42px);
-	pointer-events: none;
-	opacity: 0.48;
-	animation: orbFloat 9s ease-in-out infinite;
+.headerInfo {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 }
 
-.stageOrbA {
-	top: -60px;
-	left: -40px;
-	width: 240px;
-	height: 240px;
-	background: rgba(251, 191, 36, 0.35);
+.title {
+	margin: 0;
+	font-size: 1.42em;
+	font-weight: 800;
+	line-height: 1.28;
+	color: var(--MI_THEME-fg);
+	word-break: break-word;
 }
 
-.stageOrbB {
-	right: -50px;
-	top: -30px;
-	width: 220px;
-	height: 220px;
-	background: var(--MI_THEME-accent);
-	opacity: 0.22;
-	animation-delay: 2.5s;
+.desc {
+	margin: 0;
+	font-size: 0.9em;
+	line-height: 1.55;
+	color: var(--MI_THEME-fgTransparentWeak);
+	white-space: pre-wrap;
+	word-break: break-word;
 }
 
-.stageGridBg {
-	position: absolute;
-	inset: 0;
-	background-image: radial-gradient(rgba(128, 128, 128, 0.14) 1px, transparent 1px);
-	background-size: 20px 20px;
-	pointer-events: none;
-	mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent 82%);
+.timeRow {
+	margin-top: 2px;
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+
+	> i {
+		margin-top: 2px;
+		flex-shrink: 0;
+	}
+}
+
+.timeText {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2px;
+}
+
+.noBreak {
+	white-space: nowrap;
+}
+
+.countdownBox {
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+	padding: 12px 16px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 8%, transparent);
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 18%, transparent);
+}
+
+.countdownLabel {
+	font-size: 0.74em;
+	font-weight: 600;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.countdownVal {
+	font-size: 1.48em;
+	font-weight: 800;
+	line-height: 1.15;
+	color: var(--MI_THEME-accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.countdownSub {
+	font-size: 0.76em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+}
+
+/* 核心抽奖舞台 */
+.stageCard {
+	position: relative;
+	overflow: hidden;
+	padding: 18px 20px 20px;
+	border-radius: var(--MI-radius);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
 }
 
 .confettiCanvas {
@@ -921,190 +1034,32 @@ onBeforeUnmount(() => {
 	z-index: 6;
 }
 
-.heroTopRow {
+/* 弹幕条 */
+.danmakuBox {
 	position: relative;
 	z-index: 2;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-}
-
-.backPill {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 6px 12px;
-	border-radius: 999px;
-	font-size: 0.84em;
-	font-weight: 600;
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fg);
-	border: 1px solid var(--MI_THEME-divider);
-	transition: opacity 0.15s ease;
-
-	&:hover {
-		opacity: 0.8;
-	}
-}
-
-.statusPill {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 5px 12px;
-	border-radius: 999px;
-	font-size: 0.82em;
-	font-weight: 700;
-}
-
-.statusActive {
-	background: rgba(16, 185, 129, 0.16);
-	color: #10b981;
-	border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.statusScheduled {
-	background: rgba(59, 130, 246, 0.16);
-	color: #3b82f6;
-	border: 1px solid rgba(59, 130, 246, 0.35);
-}
-
-.statusStopped {
-	background: rgba(239, 68, 68, 0.14);
-	color: #ef4444;
-	border: 1px solid rgba(239, 68, 68, 0.32);
-}
-
-.statusEnded {
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fgTransparentWeak);
-	border: 1px solid var(--MI_THEME-divider);
-}
-
-.statusDot {
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: #10b981;
-	animation: statusBlink 1.6s ease-in-out infinite;
-}
-
-.heroHeadline {
-	position: relative;
-	z-index: 2;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: 8px;
-}
-
-.heroEmblem {
-	width: 56px;
-	height: 56px;
-	border-radius: 18px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 1.75em;
-	color: #fff;
-	background: linear-gradient(135deg, #f59e0b, var(--MI_THEME-accent));
-	box-shadow: 0 10px 26px rgba(245, 158, 11, 0.32);
-}
-
-.heroTitle {
-	margin: 0;
-	font-size: 1.65em;
-	font-weight: 900;
-	line-height: 1.25;
-	color: var(--MI_THEME-fg);
-	word-break: break-word;
-}
-
-.heroDesc {
-	margin: 0;
-	max-width: 600px;
-	font-size: 0.94em;
-	line-height: 1.6;
-	color: var(--MI_THEME-fgTransparentWeak);
-	white-space: pre-wrap;
-	word-break: break-word;
-}
-
-.metaStrip {
-	position: relative;
-	z-index: 2;
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 8px;
-}
-
-.metaChip {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 6px 12px;
-	border-radius: 999px;
-	font-size: 0.82em;
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-	background: var(--MI_THEME-bg);
-	color: var(--MI_THEME-fg);
-	border: 1px solid var(--MI_THEME-divider);
-}
-
-.metaChipAccent {
-	color: var(--MI_THEME-accent);
-	border-color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
-}
-
-/* 弹幕墙 */
-.danmakuStage {
-	position: relative;
-	z-index: 2;
-	border-radius: 16px;
-	padding: 12px 0 14px;
+	border-radius: 12px;
 	background: var(--MI_THEME-bg);
 	border: 1px solid var(--MI_THEME-divider);
 	overflow: hidden;
 }
 
-.danmakuHeader {
+.danmakuEmpty {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 0 14px 10px;
-	font-size: 0.8em;
-}
-
-.danmakuTag {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font-weight: 800;
-	color: var(--MI_THEME-accent);
-}
-
-.danmakuHint {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.danmakuEmpty {
-	padding: 20px 14px;
-	text-align: center;
-	font-size: 0.88em;
+	justify-content: center;
+	gap: 6px;
+	padding: 11px 14px;
+	font-size: 0.82em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
 .danmakuViewport {
+	padding: 9px 0;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+	gap: 7px;
+	mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 
 	&:hover .danmakuTrack {
 		animation-play-state: paused;
@@ -1114,7 +1069,7 @@ onBeforeUnmount(() => {
 .danmakuLane {
 	overflow: hidden;
 	width: 100%;
-	min-height: 36px;
+	min-height: 30px;
 	display: flex;
 	align-items: center;
 }
@@ -1129,97 +1084,85 @@ onBeforeUnmount(() => {
 }
 
 .trackSpeedA {
-	animation-duration: 26s;
+	animation-duration: 28s;
 }
 
 .trackSpeedB {
-	animation-duration: 33s;
-	animation-delay: -7s;
+	animation-duration: 34s;
+	animation-delay: -9s;
 }
 
 .trackSpeedC {
-	animation-duration: 29s;
-	animation-delay: -14s;
+	animation-duration: 31s;
+	animation-delay: -16s;
 }
 
 .danmakuGroup {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding-right: 12px;
+	gap: 10px;
+	padding-right: 10px;
 }
 
-.danmakuBullet {
+.danmakuItem {
 	position: relative;
 	overflow: hidden;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 12px 4px 6px;
+	padding: 3px 10px 3px 5px;
 	border-radius: 999px;
-	font-size: 0.82em;
+	font-size: 0.8em;
 	white-space: nowrap;
-	border: 1px solid var(--MI_THEME-divider);
 	background: var(--MI_THEME-panel);
+	border: 1px solid var(--MI_THEME-divider);
 	color: var(--MI_THEME-fg);
 }
 
 .bulletTier1 {
-	border-color: rgba(245, 158, 11, 0.72);
-	background: linear-gradient(90deg, rgba(245, 158, 11, 0.28), rgba(251, 191, 36, 0.14));
-	box-shadow: 0 2px 14px rgba(245, 158, 11, 0.34);
+	border-color: rgba(229, 160, 13, 0.6);
 
-	.bulletTierBadge {
-		background: linear-gradient(135deg, #f59e0b, #d97706);
-		color: #fff;
+	.bulletTier {
+		color: #d99100;
 	}
 
 	.bulletCredit {
-		color: #d97706;
-		font-weight: 900;
+		color: #d99100;
+		font-weight: 800;
 	}
 }
 
 .bulletTier2 {
-	border-color: rgba(139, 92, 246, 0.6);
-	background: linear-gradient(90deg, rgba(139, 92, 246, 0.24), rgba(236, 72, 153, 0.12));
+	border-color: rgba(147, 102, 249, 0.5);
 	animation: epicBreath 2.8s ease-in-out infinite;
 
-	.bulletTierBadge {
-		background: linear-gradient(135deg, #8b5cf6, #ec4899);
-		color: #fff;
+	.bulletTier {
+		color: #8b5cf6;
 	}
 
 	.bulletCredit {
 		color: #8b5cf6;
-		font-weight: 800;
+		font-weight: 700;
 	}
 }
 
 .bulletTier3 {
-	border-color: rgba(14, 165, 233, 0.5);
-	background: linear-gradient(90deg, rgba(14, 165, 233, 0.2), rgba(56, 189, 248, 0.08));
+	border-color: rgba(43, 154, 227, 0.45);
 
-	.bulletTierBadge {
-		background: linear-gradient(135deg, #0284c7, #38bdf8);
-		color: #fff;
+	.bulletTier {
+		color: #218ad4;
 	}
 
 	.bulletCredit {
-		color: #0284c7;
-		font-weight: 800;
+		color: #218ad4;
+		font-weight: 700;
 	}
 }
 
 .bulletTierOther {
-	border-color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
+	border-color: color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
 
-	.bulletTierBadge {
-		background: var(--MI_THEME-accent);
-		color: var(--MI_THEME-fgOnAccent);
-	}
-
+	.bulletTier,
 	.bulletCredit {
 		color: var(--MI_THEME-accent);
 		font-weight: 700;
@@ -1227,56 +1170,49 @@ onBeforeUnmount(() => {
 }
 
 .bulletMine {
-	outline: 2px solid var(--MI_THEME-accent);
+	outline: 1.5px solid var(--MI_THEME-accent);
 	outline-offset: 1px;
 }
 
 .bulletSheen {
 	position: absolute;
 	inset: 0;
-	width: 38%;
-	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
-	animation: goldSheen 3.4s ease-in-out infinite;
+	width: 34%;
+	background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.28), transparent);
+	animation: goldSheen 3.6s ease-in-out infinite;
 	pointer-events: none;
 }
 
 .bulletAvatar {
-	width: 22px;
-	height: 22px;
+	width: 20px;
+	height: 20px;
 	border-radius: 50%;
 	flex-shrink: 0;
 }
 
 .bulletAvatarFallback {
-	width: 22px;
-	height: 22px;
+	width: 20px;
+	height: 20px;
 	border-radius: 50%;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fgTransparentWeak);
-	font-size: 0.85em;
+	font-size: 0.8em;
 }
 
 .bulletUser {
-	font-weight: 700;
-	max-width: 110px;
+	font-weight: 600;
+	max-width: 96px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.bulletVerb {
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.bulletTierBadge {
+.bulletTier {
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
-	padding: 1px 7px;
-	border-radius: 999px;
-	font-size: 0.86em;
 	font-weight: 700;
 }
 
@@ -1284,30 +1220,22 @@ onBeforeUnmount(() => {
 	font-variant-numeric: tabular-nums;
 }
 
-/* 滚轮抽奖机 */
-.machineBox {
-	position: relative;
-	z-index: 2;
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-}
-
+/* 横卷抽奖机 */
 .reelViewport {
 	position: relative;
+	z-index: 2;
 	overflow: hidden;
-	height: 152px;
-	border-radius: 18px;
+	height: 136px;
+	border-radius: 14px;
 	background: var(--MI_THEME-bg);
-	border: 2px solid var(--MI_THEME-divider);
+	border: 1px solid var(--MI_THEME-divider);
 	display: flex;
 	align-items: center;
-	transition: border-color 0.25s ease, box-shadow 0.25s ease;
+	transition: border-color 0.2s ease;
 }
 
-.reelViewportActive {
-	border-color: #f59e0b;
-	box-shadow: 0 0 28px rgba(245, 158, 11, 0.26);
+.reelViewportSpinning {
+	border-color: var(--MI_THEME-accent);
 }
 
 .reelPointerTop,
@@ -1316,11 +1244,15 @@ onBeforeUnmount(() => {
 	left: 50%;
 	transform: translateX(-50%);
 	z-index: 4;
-	color: #f59e0b;
-	font-size: 1.25em;
+	color: var(--MI_THEME-accent);
+	font-size: 1.05em;
 	line-height: 1;
-	filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.55));
 	pointer-events: none;
+	transition: color 0.2s ease;
+}
+
+.pointerActive {
+	color: #e5a00d;
 }
 
 .reelPointerTop {
@@ -1331,18 +1263,22 @@ onBeforeUnmount(() => {
 	bottom: 2px;
 }
 
-.reelCenterHighlight {
+.reelCenterFrame {
 	position: absolute;
 	left: 50%;
 	top: 12px;
 	bottom: 12px;
-	width: 156px;
+	width: 144px;
 	transform: translateX(-50%);
-	border-radius: 16px;
-	border: 2px solid rgba(245, 158, 11, 0.55);
-	background: rgba(245, 158, 11, 0.06);
+	border-radius: 13px;
+	border: 2px solid color-mix(in srgb, var(--MI_THEME-accent) 65%, transparent);
 	pointer-events: none;
 	z-index: 3;
+	transition: border-color 0.2s ease;
+}
+
+.reelCenterFrameSpinning {
+	border-color: #e5a00d;
 }
 
 .reelMaskLeft,
@@ -1350,7 +1286,7 @@ onBeforeUnmount(() => {
 	position: absolute;
 	top: 0;
 	bottom: 0;
-	width: 68px;
+	width: 56px;
 	z-index: 3;
 	pointer-events: none;
 }
@@ -1368,7 +1304,7 @@ onBeforeUnmount(() => {
 .reelStrip {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
 	will-change: transform;
 }
 
@@ -1376,118 +1312,88 @@ onBeforeUnmount(() => {
 	transition: transform 3.2s cubic-bezier(0.08, 0.88, 0.16, 1);
 }
 
-.reelCard {
+.ticketCard {
+	position: relative;
+	overflow: hidden;
 	box-sizing: border-box;
-	width: 148px;
-	height: 112px;
+	width: 136px;
+	height: 100px;
 	flex-shrink: 0;
-	border-radius: 14px;
-	padding: 12px 10px;
+	border-radius: 11px;
+	padding: 14px 10px 10px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 5px;
+	gap: 3px;
 	background: var(--MI_THEME-panel);
-	border: 1.5px solid var(--MI_THEME-divider);
+	border: 1px solid var(--MI_THEME-divider);
 	text-align: center;
-	transition: transform 0.3s ease, box-shadow 0.3s ease;
+	transition: transform 0.25s ease, border-color 0.25s ease;
 }
 
-.reelTier1 {
-	border-color: rgba(245, 158, 11, 0.65);
-	background: linear-gradient(155deg, rgba(245, 158, 11, 0.22), var(--MI_THEME-panel));
-
-	.reelCardIcon {
-		background: linear-gradient(135deg, #f59e0b, #d97706);
-		color: #fff;
-	}
-
-	.reelCardAmount {
-		color: #d97706;
-	}
+.ticketTopBar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 3px;
 }
 
-.reelTier2 {
-	border-color: rgba(139, 92, 246, 0.55);
-	background: linear-gradient(155deg, rgba(139, 92, 246, 0.2), var(--MI_THEME-panel));
-
-	.reelCardIcon {
-		background: linear-gradient(135deg, #8b5cf6, #ec4899);
-		color: #fff;
-	}
-
-	.reelCardAmount {
-		color: #8b5cf6;
-	}
+.ticketTier1 {
+	.ticketTopBar { background: #e5a00d; }
+	.ticketTier { color: #d99100; }
 }
 
-.reelTier3 {
-	border-color: rgba(14, 165, 233, 0.5);
-	background: linear-gradient(155deg, rgba(14, 165, 233, 0.18), var(--MI_THEME-panel));
-
-	.reelCardIcon {
-		background: linear-gradient(135deg, #0284c7, #38bdf8);
-		color: #fff;
-	}
-
-	.reelCardAmount {
-		color: #0284c7;
-	}
+.ticketTier2 {
+	.ticketTopBar { background: #9366f9; }
+	.ticketTier { color: #8b5cf6; }
 }
 
-.reelTierOther {
+.ticketTier3 {
+	.ticketTopBar { background: #2b9ae3; }
+	.ticketTier { color: #218ad4; }
+}
+
+.ticketTierOther {
+	.ticketTopBar { background: var(--MI_THEME-accent); }
+	.ticketTier { color: var(--MI_THEME-accent); }
+}
+
+.ticketWinner {
+	transform: scale(1.03);
 	border-color: var(--MI_THEME-accent);
-	background: linear-gradient(155deg, var(--MI_THEME-accentedBg), var(--MI_THEME-panel));
-
-	.reelCardIcon {
-		background: var(--MI_THEME-accent);
-		color: var(--MI_THEME-fgOnAccent);
-	}
-
-	.reelCardAmount {
-		color: var(--MI_THEME-accent);
-	}
 }
 
-.reelCardWinner {
-	transform: scale(1.05);
-	box-shadow: 0 0 24px rgba(245, 158, 11, 0.45);
-}
-
-.reelCardIcon {
-	width: 34px;
-	height: 34px;
-	border-radius: 10px;
-	display: flex;
+.ticketTier {
+	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	font-size: 1.15em;
-}
-
-.reelCardTier {
-	font-size: 0.82em;
-	font-weight: 800;
-	color: var(--MI_THEME-fg);
+	gap: 4px;
+	font-size: 0.78em;
+	font-weight: 700;
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.reelCardAmount {
-	font-size: 1.05em;
-	font-weight: 900;
+.ticketAmount {
+	font-size: 1.32em;
+	font-weight: 800;
+	line-height: 1.15;
+	color: var(--MI_THEME-fg);
 	font-variant-numeric: tabular-nums;
-
-	> small {
-		font-size: 0.72em;
-		font-weight: 600;
-	}
 }
 
-/* 抽奖主按钮 */
-.drawActionArea {
+.ticketUnit {
+	font-size: 0.72em;
+	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+/* 抽奖动作栏 */
+.drawBar {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1495,233 +1401,168 @@ onBeforeUnmount(() => {
 }
 
 .drawBtn {
-	position: relative;
-	overflow: hidden;
-	min-width: 240px;
-	padding: 15px 36px;
-	border-radius: 999px;
+	min-width: 220px;
+	height: 46px;
+	padding: 0 28px;
+	border-radius: 12px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 10px;
-	font-size: 1.12em;
-	font-weight: 900;
-	letter-spacing: 0.04em;
-	color: #fff;
-	background: linear-gradient(135deg, #f59e0b, var(--MI_THEME-accent));
-	box-shadow: 0 10px 28px rgba(245, 158, 11, 0.36);
-	animation: pulseRing 2.2s ease-in-out infinite;
-	transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+	gap: 8px;
+	font-size: 1em;
+	font-weight: 700;
+	background: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fgOnAccent);
+	transition: opacity 0.15s ease, transform 0.12s ease;
 
 	&:hover:not(:disabled) {
-		transform: translateY(-2px) scale(1.02);
-		box-shadow: 0 14px 34px rgba(245, 158, 11, 0.45);
+		opacity: 0.9;
+	}
+
+	&:active:not(:disabled) {
+		transform: scale(0.99);
 	}
 
 	&:disabled {
-		opacity: 0.8;
+		opacity: 0.7;
 		cursor: wait;
 	}
 }
 
 .drawBtnSpinning {
-	animation: none;
+	opacity: 0.85;
 }
 
-.drawBtnGlow {
-	position: absolute;
-	inset: 0;
-	width: 40%;
-	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
-	animation: goldSheen 2.8s ease-in-out infinite;
-	pointer-events: none;
+.spinIcon {
+	animation: spin 0.9s linear infinite;
 }
 
-.drawSubHint {
-	font-size: 0.82em;
+.drawHint {
+	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
+	text-align: center;
 }
 
-.unavailableBox {
+.unavailableNotice {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	padding: 11px 18px;
-	border-radius: 12px;
-	font-size: 0.9em;
-	font-weight: 600;
-	background: var(--MI_THEME-bg);
+	gap: 6px;
+	padding: 10px 16px;
+	border-radius: 10px;
+	font-size: 0.88em;
 	color: var(--MI_THEME-fgTransparentWeak);
+	background: var(--MI_THEME-bg);
 	border: 1px solid var(--MI_THEME-divider);
 }
 
-/* 中奖结果揭晓卡 */
-.winBanner {
+/* 中奖结果卡 */
+.resultCard {
 	position: relative;
-	overflow: hidden;
-	border-radius: 18px;
-	padding: 20px 22px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 14px;
+	padding: 16px 18px;
+	border-radius: 12px;
+	background: var(--MI_THEME-bg);
+	border: 1px solid var(--MI_THEME-divider);
+	animation: resultEnter 0.3s ease;
+}
+
+.resultTier1 {
+	box-shadow: inset 4px 0 0 #e5a00d;
+	.resultTierTag { color: #d99100; }
+	.resultAmount { color: #d99100; }
+}
+
+.resultTier2 {
+	box-shadow: inset 4px 0 0 #9366f9;
+	.resultTierTag { color: #8b5cf6; }
+	.resultAmount { color: #8b5cf6; }
+}
+
+.resultTier3 {
+	box-shadow: inset 4px 0 0 #2b9ae3;
+	.resultTierTag { color: #218ad4; }
+	.resultAmount { color: #218ad4; }
+}
+
+.resultTierOther {
+	box-shadow: inset 4px 0 0 var(--MI_THEME-accent);
+	.resultTierTag,
+	.resultAmount { color: var(--MI_THEME-accent); }
+}
+
+.resultLeft {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	gap: 10px;
-	border: 1.5px solid var(--MI_THEME-divider);
-	background: var(--MI_THEME-bg);
-	animation: winnerPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+	gap: 4px;
+	min-width: 0;
 }
 
-.winTier1 {
-	border-color: rgba(245, 158, 11, 0.72);
-	background: linear-gradient(145deg, rgba(245, 158, 11, 0.2), var(--MI_THEME-bg));
-
-	.winTierChip {
-		background: linear-gradient(135deg, #f59e0b, #d97706);
-		color: #fff;
-	}
-
-	.winPlus {
-		color: #d97706;
-	}
-}
-
-.winTier2 {
-	border-color: rgba(139, 92, 246, 0.6);
-	background: linear-gradient(145deg, rgba(139, 92, 246, 0.18), var(--MI_THEME-bg));
-
-	.winTierChip {
-		background: linear-gradient(135deg, #8b5cf6, #ec4899);
-		color: #fff;
-	}
-
-	.winPlus {
-		color: #8b5cf6;
-	}
-}
-
-.winTier3 {
-	border-color: rgba(14, 165, 233, 0.55);
-	background: linear-gradient(145deg, rgba(14, 165, 233, 0.16), var(--MI_THEME-bg));
-
-	.winTierChip {
-		background: linear-gradient(135deg, #0284c7, #38bdf8);
-		color: #fff;
-	}
-
-	.winPlus {
-		color: #0284c7;
-	}
-}
-
-.winTierOther {
-	border-color: var(--MI_THEME-accent);
-	background: linear-gradient(145deg, var(--MI_THEME-accentedBg), var(--MI_THEME-bg));
-
-	.winTierChip {
-		background: var(--MI_THEME-accent);
-		color: var(--MI_THEME-fgOnAccent);
-	}
-
-	.winPlus {
-		color: var(--MI_THEME-accent);
-	}
-}
-
-.winGlow {
-	position: absolute;
-	top: -40px;
-	left: 50%;
-	transform: translateX(-50%);
-	width: 240px;
-	height: 110px;
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(251, 191, 36, 0.28), transparent 70%);
-	pointer-events: none;
-}
-
-.winBadgeRow {
-	position: relative;
-	z-index: 1;
-	display: inline-flex;
+.resultTierRow {
+	display: flex;
 	align-items: center;
 	gap: 8px;
 }
 
-.winTierChip {
+.resultTierTag {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
-	padding: 4px 12px;
-	border-radius: 999px;
-	font-size: 0.9em;
+	gap: 4px;
+	font-size: 0.88em;
 	font-weight: 800;
 }
 
-.winNewTag {
-	padding: 2px 8px;
-	border-radius: 999px;
-	font-size: 0.78em;
+.resultJustWon {
+	font-size: 0.75em;
 	font-weight: 700;
-	background: rgba(16, 185, 129, 0.18);
-	color: #10b981;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--MI_THEME-success) 15%, transparent);
+	color: var(--MI_THEME-success);
 }
 
-.winAmountRow {
-	position: relative;
-	z-index: 1;
+.resultAmountLine {
 	display: flex;
 	align-items: baseline;
 	gap: 6px;
 }
 
-.winPlus {
-	font-size: 2.35em;
-	font-weight: 900;
-	line-height: 1.1;
+.resultAmount {
+	font-size: 1.9em;
+	font-weight: 800;
+	line-height: 1.15;
 	font-variant-numeric: tabular-nums;
 }
 
-.winUnit {
-	font-size: 0.95em;
-	font-weight: 700;
+.resultUnit {
+	font-size: 0.86em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.winSubLabel {
-	font-size: 0.92em;
-	font-weight: 600;
-	color: var(--MI_THEME-fg);
-}
-
-.winNotice {
-	position: relative;
-	z-index: 1;
-	display: inline-flex;
-	align-items: center;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 5px;
-	font-size: 0.84em;
+.resultReceipt {
+	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
+	word-break: break-word;
 }
 
-.winActions {
-	position: relative;
-	z-index: 1;
+.resultActions {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
+	align-items: center;
 	gap: 8px;
-	margin-top: 4px;
+	flex-shrink: 0;
 }
 
-/* 奖品等级卡片与中奖榜单 */
+/* 奖品列表 & 中奖名单通用块 */
 .sectionCard {
-	padding: 18px 20px;
-	border-radius: 18px;
+	padding: 16px 20px;
+	border-radius: var(--MI-radius);
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: 12px;
 }
 
 .sectionHead {
@@ -1734,241 +1575,201 @@ onBeforeUnmount(() => {
 
 .sectionTitle {
 	margin: 0;
-	font-size: 1.05em;
+	font-size: 0.98em;
 	font-weight: 800;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
 	color: var(--MI_THEME-fg);
 }
 
-.sectionSub {
-	font-size: 0.84em;
+.sectionMeta {
+	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-variant-numeric: tabular-nums;
 }
 
-.prizeGrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+.prizeRows {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.prizeItem {
+	display: flex;
+	align-items: stretch;
 	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: var(--MI_THEME-bg);
 }
 
-.prizeCard {
-	padding: 14px 16px;
-	border-radius: 14px;
-	background: var(--MI_THEME-bg);
-	border: 1px solid var(--MI_THEME-divider);
+.prizeSoldOut {
+	opacity: 0.55;
+}
+
+.prizeSideBar {
+	width: 3px;
+	border-radius: 2px;
+	flex-shrink: 0;
+}
+
+.barTier1 { background: #e5a00d; }
+.barTier2 { background: #9366f9; }
+.barTier3 { background: #2b9ae3; }
+.barTierOther { background: var(--MI_THEME-accent); }
+
+.textTier1 { color: #d99100; }
+.textTier2 { color: #8b5cf6; }
+.textTier3 { color: #218ad4; }
+.textTierOther { color: var(--MI_THEME-accent); }
+
+.prizeItemBody {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 7px;
 }
 
-.prizeCardTier1 {
-	border-color: rgba(245, 158, 11, 0.55);
-	background: linear-gradient(155deg, rgba(245, 158, 11, 0.12), var(--MI_THEME-bg));
-
-	.prizeCardTag {
-		background: rgba(245, 158, 11, 0.18);
-		color: #d97706;
-	}
-
-	.prizeProgressBar {
-		background: linear-gradient(90deg, #f59e0b, #fbbf24);
-	}
-}
-
-.prizeCardTier2 {
-	border-color: rgba(139, 92, 246, 0.45);
-	background: linear-gradient(155deg, rgba(139, 92, 246, 0.1), var(--MI_THEME-bg));
-
-	.prizeCardTag {
-		background: rgba(139, 92, 246, 0.16);
-		color: #8b5cf6;
-	}
-
-	.prizeProgressBar {
-		background: linear-gradient(90deg, #8b5cf6, #ec4899);
-	}
-}
-
-.prizeCardTier3 {
-	border-color: rgba(14, 165, 233, 0.42);
-	background: linear-gradient(155deg, rgba(14, 165, 233, 0.1), var(--MI_THEME-bg));
-
-	.prizeCardTag {
-		background: rgba(14, 165, 233, 0.16);
-		color: #0284c7;
-	}
-
-	.prizeProgressBar {
-		background: linear-gradient(90deg, #0284c7, #38bdf8);
-	}
-}
-
-.prizeCardTierOther {
-	.prizeCardTag {
-		background: var(--MI_THEME-accentedBg);
-		color: var(--MI_THEME-accent);
-	}
-
-	.prizeProgressBar {
-		background: var(--MI_THEME-accent);
-	}
-}
-
-.prizeCardSoldOut {
-	opacity: 0.62;
-}
-
-.prizeCardTop {
+.prizeItemTop {
 	display: flex;
-	align-items: center;
+	align-items: baseline;
 	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
+
+.prizeItemTitle {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
 	gap: 8px;
 }
 
-.prizeCardTag {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 3px 9px;
-	border-radius: 999px;
-	font-size: 0.82em;
+.prizeTierText {
+	font-size: 0.88em;
 	font-weight: 800;
 }
 
-.prizeChance {
-	font-size: 0.78em;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-variant-numeric: tabular-nums;
-}
-
-.prizeOutTag {
-	font-size: 0.78em;
-	font-weight: 700;
-	color: var(--MI_THEME-fgTransparentWeak);
-}
-
-.prizeCardCredit {
-	font-size: 1.45em;
-	font-weight: 900;
+.prizeAmountText {
+	font-size: 0.94em;
 	color: var(--MI_THEME-fg);
 	font-variant-numeric: tabular-nums;
 
-	> small {
-		font-size: 0.56em;
-		font-weight: 600;
-		color: var(--MI_THEME-fgTransparentWeak);
+	> b {
+		font-size: 1.12em;
 	}
 }
 
-.prizeCardLabel {
-	font-size: 0.84em;
+.prizeExtraLabel {
+	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.prizeProgressWrap {
+.prizeItemStats {
 	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	margin-top: auto;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
 }
 
-.prizeProgressTrack {
-	height: 6px;
+.prizeProb {
+	opacity: 0.78;
+}
+
+.progressTrack {
+	height: 4px;
 	border-radius: 999px;
 	background: var(--MI_THEME-divider);
 	overflow: hidden;
 }
 
-.prizeProgressBar {
+.progressFill {
 	height: 100%;
 	border-radius: 999px;
-	transition: width 0.35s ease;
+	transition: width 0.3s ease;
 }
 
-.prizeProgressMeta {
+/* 分段筛选（仿 square.vue sortSwitch） */
+.segControl {
 	display: flex;
-	justify-content: space-between;
-	font-size: 0.78em;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-variant-numeric: tabular-nums;
-}
-
-.tierFilters {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.filterPill {
-	padding: 4px 10px;
-	border-radius: 999px;
-	font-size: 0.8em;
-	font-weight: 600;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 9px;
 	background: var(--MI_THEME-bg);
+	overflow-x: auto;
+	max-width: 100%;
+}
+
+.segBtn {
+	padding: 4px 10px;
+	border-radius: 7px;
+	font-size: 0.78em;
+	font-weight: 600;
+	white-space: nowrap;
 	color: var(--MI_THEME-fgTransparentWeak);
-	border: 1px solid var(--MI_THEME-divider);
+	transition: background-color 0.15s ease, color 0.15s ease;
 
 	&:hover {
 		color: var(--MI_THEME-fg);
 	}
 }
 
-.filterPillActive {
-	background: var(--MI_THEME-accent);
-	color: var(--MI_THEME-fgOnAccent);
-	border-color: var(--MI_THEME-accent);
-
-	&:hover {
-		color: var(--MI_THEME-fgOnAccent);
-	}
+.segBtnActive {
+	background: var(--MI_THEME-panel);
+	color: var(--MI_THEME-fg);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
-.winnersEmpty {
-	padding: 24px 0;
+.emptyList {
+	padding: 20px 0;
 	text-align: center;
-	font-size: 0.9em;
+	font-size: 0.86em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.winnersList {
+.winnerList {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
 }
 
 .winnerRow {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 9px 12px;
-	border-radius: 12px;
-	background: var(--MI_THEME-bg);
-	border: 1px solid var(--MI_THEME-divider);
+	padding: 10px 4px;
+	border-bottom: 1px solid var(--MI_THEME-divider);
+
+	&:last-child {
+		border-bottom: none;
+		padding-bottom: 2px;
+	}
 }
 
 .winnerRowMine {
-	border-color: var(--MI_THEME-accent);
-	background: var(--MI_THEME-accentedBg);
+	background: color-mix(in srgb, var(--MI_THEME-accent) 7%, transparent);
+	padding-left: 10px;
+	padding-right: 10px;
+	border-radius: 10px;
+	border-bottom-color: transparent;
 }
 
 .winnerAvatar {
-	width: 34px;
-	height: 34px;
+	width: 32px;
+	height: 32px;
 	border-radius: 50%;
 	flex-shrink: 0;
 }
 
 .winnerAvatarFallback {
-	width: 34px;
-	height: 34px;
+	width: 32px;
+	height: 32px;
 	border-radius: 50%;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: var(--MI_THEME-panel);
+	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fgTransparentWeak);
 	flex-shrink: 0;
 }
@@ -1981,97 +1782,139 @@ onBeforeUnmount(() => {
 	gap: 2px;
 }
 
-.winnerNameLine {
+.winnerNameRow {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: 0.92em;
+	font-size: 0.9em;
 	font-weight: 700;
 	color: var(--MI_THEME-fg);
 }
 
-.meBadge {
-	padding: 1px 6px;
+.meTag {
+	padding: 0 6px;
 	border-radius: 999px;
 	font-size: 0.72em;
-	font-weight: 800;
+	font-weight: 700;
 	background: var(--MI_THEME-accent);
 	color: var(--MI_THEME-fgOnAccent);
 }
 
 .winnerTime {
-	font-size: 0.78em;
+	font-size: 0.76em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.winnerTierChip {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 3px 9px;
-	border-radius: 999px;
-	font-size: 0.8em;
-	font-weight: 700;
+.winnerRight {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 2px;
 	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
 }
 
-.chipTier1 {
-	background: rgba(245, 158, 11, 0.18);
-	color: #d97706;
-}
-
-.chipTier2 {
-	background: rgba(139, 92, 246, 0.16);
-	color: #8b5cf6;
-}
-
-.chipTier3 {
-	background: rgba(14, 165, 233, 0.16);
-	color: #0284c7;
-}
-
-.chipTierOther {
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
+.winnerTierText {
+	font-size: 0.78em;
+	font-weight: 700;
 }
 
 .winnerCredit {
-	font-size: 0.95em;
+	font-size: 0.92em;
 	font-weight: 800;
-	color: var(--MI_THEME-accent);
-	font-variant-numeric: tabular-nums;
-	flex-shrink: 0;
+	color: var(--MI_THEME-fg);
 }
 
-@media (max-width: 600px) {
-	.stageHero {
-		padding: 16px 14px 20px;
+/* 手机端深度适配 */
+@media (max-width: 560px) {
+	.headerCard,
+	.stageCard,
+	.sectionCard {
+		padding: 14px;
 	}
 
-	.heroTitle {
-		font-size: 1.35em;
+	.headerMain {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 12px;
 	}
 
-	.danmakuHint {
+	.title {
+		font-size: 1.24em;
+	}
+
+	.countdownBox {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		padding: 10px 12px;
+	}
+
+	.countdownVal {
+		font-size: 1.22em;
+	}
+
+	.countdownSub {
+		width: 100%;
+	}
+
+	.danmakuLaneDesktopOnly {
 		display: none;
+	}
+
+	.reelViewport {
+		height: 122px;
+	}
+
+	.reelCenterFrame {
+		width: 120px;
+		top: 10px;
+		bottom: 10px;
+	}
+
+	.ticketCard {
+		width: 112px;
+		height: 90px;
+		padding: 12px 8px 8px;
+	}
+
+	.ticketAmount {
+		font-size: 1.16em;
 	}
 
 	.reelMaskLeft,
 	.reelMaskRight {
-		width: 34px;
+		width: 24px;
+	}
+
+	.drawBtn {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.resultCard {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.resultActions {
+		width: 100%;
+
+		> * {
+			flex: 1;
+			justify-content: center;
+		}
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.stageOrbA,
-	.stageOrbB,
-	.statusDot,
 	.danmakuTrack,
 	.bulletTier2,
 	.bulletSheen,
-	.drawBtn,
-	.drawBtnGlow,
-	.winBanner {
+	.resultCard,
+	.spinIcon {
 		animation: none;
 	}
 }

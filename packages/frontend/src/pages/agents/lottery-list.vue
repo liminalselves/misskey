@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkResult v-else-if="loadError && items.length === 0" type="error" :text="loadError">
 		<MkButton primary rounded @click="loadList"><i class="ti ti-refresh"></i> 重试</MkButton>
 	</MkResult>
-	<MkResult v-else-if="items.length === 0" type="empty" text="暂无抽奖活动，敬请期待！"/>
+	<MkResult v-else-if="items.length === 0" type="empty" text="暂无抽奖活动"/>
 
 	<div v-else :class="$style.list">
 		<div
@@ -18,68 +18,74 @@ SPDX-License-Identifier: AGPL-3.0-only
 			v-panel
 			:class="[$style.card, item.status === 'active' && item.remainingPrizes > 0 ? $style.cardActive : null]"
 		>
-			<div :class="$style.cardTop">
-				<div :class="$style.titleWrap">
-					<span :class="$style.cardIcon">
-						<i class="ti ti-gift"></i>
-					</span>
-					<div :class="$style.titleCol">
-						<div :class="$style.cardTitle">{{ item.name }}</div>
-						<div :class="$style.cardTime">
-							<i class="ti ti-clock"></i>
-							{{ formatLotteryDateTime(item.startsAt) }} ～ {{ formatLotteryDateTime(item.endsAt) }}
-						</div>
+			<div :class="$style.cardHead">
+				<div :class="$style.titleCol">
+					<div :class="$style.titleRow">
+						<span :class="$style.cardTitle">{{ item.name }}</span>
+						<span
+							:class="[
+								$style.statusLabel,
+								item.status === 'active' && item.remainingPrizes > 0 ? $style.statusActive :
+								item.status === 'scheduled' ? $style.statusScheduled :
+								item.status === 'stopped' ? $style.statusStopped :
+								$style.statusEnded,
+							]"
+						>
+							<span v-if="item.status === 'active' && item.remainingPrizes > 0" :class="$style.statusDot"></span>
+							{{ lotteryStatusLabel(item.status, item.remainingPrizes) }}
+						</span>
+					</div>
+					<div :class="$style.cardTime">
+						<span :class="$style.noBreak">{{ formatLotteryDateTime(item.startsAt) }}</span>
+						<span> ～ </span>
+						<span :class="$style.noBreak">{{ formatLotteryDateTime(item.endsAt) }}</span>
 					</div>
 				</div>
-				<span
-					:class="[
-						$style.statusChip,
-						item.status === 'active' && item.remainingPrizes > 0 ? $style.statusActive :
-						item.status === 'scheduled' ? $style.statusScheduled :
-						item.status === 'stopped' ? $style.statusStopped :
-						$style.statusEnded,
-					]"
-				>
-					{{ lotteryStatusLabel(item.status, item.remainingPrizes) }}
-				</span>
 			</div>
 
 			<p v-if="item.description" :class="$style.cardDesc">{{ item.description }}</p>
 
-			<div :class="$style.prizesStrip">
-				<span
+			<div :class="$style.prizeList">
+				<div
 					v-for="p in item.prizes.slice(0, 4)"
 					:key="p.id"
-					:class="[
-						$style.prizeChip,
-						p.tierOrder <= 1 ? $style.chipTier1 :
-						p.tierOrder === 2 ? $style.chipTier2 :
-						p.tierOrder === 3 ? $style.chipTier3 :
-						$style.chipTierOther,
-					]"
+					:class="$style.prizeItem"
 				>
-					<i :class="tierIconClass(p.tierOrder)"></i>
-					{{ p.tierName }} · {{ formatLotteryCredit(p.creditAmount) }}额度 ×{{ p.totalQuantity }}
-				</span>
-				<span v-if="item.prizes.length > 4" :class="$style.prizeChipMore">+{{ item.prizes.length - 4 }} 档</span>
+					<span
+						:class="[
+							$style.tierDot,
+							p.tierOrder <= 1 ? $style.dotTier1 :
+							p.tierOrder === 2 ? $style.dotTier2 :
+							p.tierOrder === 3 ? $style.dotTier3 :
+							$style.dotTierOther,
+						]"
+					></span>
+					<span :class="$style.prizeTier">{{ p.tierName }}</span>
+					<span :class="$style.prizeCredit">{{ formatLotteryCredit(p.creditAmount) }} 额度</span>
+					<span :class="$style.prizeCount">×{{ p.totalQuantity }}</span>
+				</div>
+				<span v-if="item.prizes.length > 4" :class="$style.prizeMore">+{{ item.prizes.length - 4 }} 档</span>
 			</div>
 
 			<div :class="$style.cardFooter">
-				<div :class="$style.footerStats">
-					<span><i class="ti ti-package"></i> 剩余 {{ item.remainingPrizes }} / {{ item.totalPrizes }} 份</span>
-					<span><i class="ti ti-users"></i> 已中奖 {{ item.winnerCount }} 人</span>
-					<span v-if="item.myEntry?.drawnAt" :class="$style.myWinBadge">
-						<i class="ti ti-trophy"></i> 已抽中 {{ item.myEntry.tierName }} (+{{ formatLotteryCredit(item.myEntry.creditAmount ?? 0) }})
-					</span>
+				<div :class="$style.footerMeta">
+					<span>余 {{ item.remainingPrizes }}/{{ item.totalPrizes }} 份</span>
+					<span :class="$style.metaSep">·</span>
+					<span>{{ item.winnerCount }} 人已中奖</span>
+					<template v-if="item.myEntry?.drawnAt">
+						<span :class="$style.metaSep">·</span>
+						<span :class="$style.myWin">已中 {{ item.myEntry.tierName }} (+{{ formatLotteryCredit(item.myEntry.creditAmount ?? 0) }})</span>
+					</template>
 				</div>
 				<MkButton
 					:primary="item.status === 'active' && item.remainingPrizes > 0 && !item.myEntry?.drawnAt"
 					rounded
 					small
+					:class="$style.actionBtn"
 					@click="openLottery(item.id)"
 				>
-					<i class="ti ti-sparkles"></i>
-					{{ item.myEntry?.drawnAt ? '查看中奖详情' : item.status === 'active' && item.remainingPrizes > 0 ? '进入抽奖' : '查看活动' }}
+					{{ item.myEntry?.drawnAt ? '查看结果' : item.status === 'active' && item.remainingPrizes > 0 ? '进入抽奖' : '查看详情' }}
+					<i class="ti ti-chevron-right"></i>
 				</MkButton>
 			</div>
 		</div>
@@ -98,7 +104,6 @@ import {
 	formatLotteryDateTime,
 	lotteryApi,
 	lotteryStatusLabel,
-	tierIconClass,
 } from '@/utility/agent-lottery.js';
 import type { PublicLottery } from '@/utility/agent-lottery.js';
 
@@ -137,55 +142,41 @@ onMounted(() => {
 .list {
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: 12px;
 }
 
 .card {
-	padding: 18px;
-	border-radius: 16px;
+	padding: 16px 18px;
+	border-radius: var(--MI-radius);
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	border: 1px solid var(--MI_THEME-divider);
+	gap: 10px;
 }
 
 .cardActive {
-	border-color: rgba(245, 158, 11, 0.5);
-	background: linear-gradient(155deg, rgba(245, 158, 11, 0.08), var(--MI_THEME-panel));
+	box-shadow: inset 3px 0 0 var(--MI_THEME-accent);
 }
 
-.cardTop {
+.cardHead {
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
-	gap: 12px;
-}
-
-.titleWrap {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	min-width: 0;
-}
-
-.cardIcon {
-	width: 42px;
-	height: 42px;
-	border-radius: 12px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 1.3em;
-	color: #fff;
-	background: linear-gradient(135deg, #f59e0b, var(--MI_THEME-accent));
-	flex-shrink: 0;
+	gap: 10px;
 }
 
 .titleCol {
 	min-width: 0;
+	flex: 1;
 	display: flex;
 	flex-direction: column;
-	gap: 3px;
+	gap: 4px;
+}
+
+.titleRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
 }
 
 .cardTitle {
@@ -195,87 +186,115 @@ onMounted(() => {
 	word-break: break-word;
 }
 
-.cardTime {
-	font-size: 0.8em;
-	color: var(--MI_THEME-fgTransparentWeak);
-	font-variant-numeric: tabular-nums;
-}
-
-.statusChip {
-	padding: 4px 10px;
-	border-radius: 999px;
+.statusLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	font-size: 0.78em;
 	font-weight: 700;
 	flex-shrink: 0;
 }
 
+.statusDot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
 .statusActive {
-	background: rgba(16, 185, 129, 0.16);
-	color: #10b981;
+	color: var(--MI_THEME-success);
 }
 
 .statusScheduled {
-	background: rgba(59, 130, 246, 0.16);
-	color: #3b82f6;
+	color: var(--MI_THEME-accent);
 }
 
 .statusStopped {
-	background: rgba(239, 68, 68, 0.14);
-	color: #ef4444;
+	color: var(--MI_THEME-error);
 }
 
 .statusEnded {
-	background: var(--MI_THEME-bg);
 	color: var(--MI_THEME-fgTransparentWeak);
+}
+
+.cardTime {
+	font-size: 0.8em;
+	color: var(--MI_THEME-fgTransparentWeak);
+	font-variant-numeric: tabular-nums;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2px;
+}
+
+.noBreak {
+	white-space: nowrap;
 }
 
 .cardDesc {
 	margin: 0;
-	font-size: 0.9em;
+	font-size: 0.88em;
 	line-height: 1.55;
 	color: var(--MI_THEME-fgTransparentWeak);
 	white-space: pre-wrap;
 	word-break: break-word;
 }
 
-.prizesStrip {
+.prizeList {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: 6px 14px;
+	padding: 8px 12px;
+	border-radius: 10px;
+	background: var(--MI_THEME-bg);
 }
 
-.prizeChip {
+.prizeItem {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 4px 10px;
-	border-radius: 999px;
-	font-size: 0.8em;
+	gap: 5px;
+	font-size: 0.82em;
+	font-variant-numeric: tabular-nums;
+}
+
+.tierDot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.dotTier1 {
+	background: #e5a00d;
+}
+
+.dotTier2 {
+	background: #9366f9;
+}
+
+.dotTier3 {
+	background: #2b9ae3;
+}
+
+.dotTierOther {
+	background: var(--MI_THEME-accent);
+}
+
+.prizeTier {
 	font-weight: 700;
+	color: var(--MI_THEME-fg);
 }
 
-.chipTier1 {
-	background: rgba(245, 158, 11, 0.16);
-	color: #d97706;
+.prizeCredit {
+	color: var(--MI_THEME-fgTransparentWeak);
 }
 
-.chipTier2 {
-	background: rgba(139, 92, 246, 0.15);
-	color: #8b5cf6;
+.prizeCount {
+	color: var(--MI_THEME-fgTransparentWeak);
+	opacity: 0.78;
 }
 
-.chipTier3 {
-	background: rgba(14, 165, 233, 0.15);
-	color: #0284c7;
-}
-
-.chipTierOther {
-	background: var(--MI_THEME-accentedBg);
-	color: var(--MI_THEME-accent);
-}
-
-.prizeChipMore {
-	padding: 4px 8px;
+.prizeMore {
 	font-size: 0.8em;
 	color: var(--MI_THEME-fgTransparentWeak);
 }
@@ -290,18 +309,38 @@ onMounted(() => {
 	border-top: 1px solid var(--MI_THEME-divider);
 }
 
-.footerStats {
+.footerMeta {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 12px;
+	gap: 6px;
 	font-size: 0.82em;
 	color: var(--MI_THEME-fgTransparentWeak);
 	font-variant-numeric: tabular-nums;
 }
 
-.myWinBadge {
-	color: #d97706;
+.metaSep {
+	opacity: 0.45;
+}
+
+.myWin {
+	color: var(--MI_THEME-accent);
 	font-weight: 700;
+}
+
+@media (max-width: 500px) {
+	.card {
+		padding: 14px;
+	}
+
+	.cardFooter {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.actionBtn {
+		width: 100%;
+		justify-content: center;
+	}
 }
 </style>

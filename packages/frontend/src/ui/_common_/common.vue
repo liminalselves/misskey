@@ -192,8 +192,8 @@ if ($i) {
 		lotteryPopupCheckedThisLoad = true;
 		lotteryApi.popup().then(res => {
 			if (!res?.lottery) return;
-			// 用户本就在该抽奖页时不重复弹引导窗
-			if (window.location.pathname === `/agents/lottery/${res.lottery.id}`) return;
+			// 用户本就在该抽奖页或后台管理页时不打断操作
+			if (window.location.pathname === `/agents/lottery/${res.lottery.id}` || window.location.pathname.startsWith('/admin/')) return;
 			const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/LotteryIntroPopup.vue')), {
 				lottery: res.lottery,
 				serverNow: res.serverNow,
