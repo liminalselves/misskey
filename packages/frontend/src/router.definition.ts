@@ -127,6 +127,10 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/agents/character-guide.vue')),
 	loginRequired: true,
 }, {
+	path: '/agents/lottery/:lotteryId',
+	component: page(() => import('@/pages/agents/lottery.vue')),
+	loginRequired: true,
+}, {
 	path: '/agents',
 	component: page(() => import('@/pages/agents/index.vue')),
 	loginRequired: true,

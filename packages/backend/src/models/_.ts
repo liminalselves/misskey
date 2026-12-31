@@ -37,6 +37,9 @@ import { MiAgentModelReport } from '@/models/AgentModelReport.js';
 import { MiAgentKnowledgeSource } from '@/models/AgentKnowledgeSource.js';
 import { MiAgentModelAnnouncement } from '@/models/AgentModelAnnouncement.js';
 import { MiAgentCheckinRecord } from '@/models/AgentCheckinRecord.js';
+import { MiAgentLottery } from '@/models/AgentLottery.js';
+import { MiAgentLotteryPrize } from '@/models/AgentLotteryPrize.js';
+import { MiAgentLotteryEntry } from '@/models/AgentLotteryEntry.js';
 import { MiAgentRedeemCode } from '@/models/AgentRedeemCode.js';
 import { MiAgentSession } from '@/models/AgentSession.js';
 import { MiAgentSessionCompressionSticky } from '@/models/AgentSessionCompressionSticky.js';
@@ -213,6 +216,9 @@ export {
 	MiAgentKnowledgeSource,
 	MiAgentModelAnnouncement,
 	MiAgentCheckinRecord,
+	MiAgentLottery,
+	MiAgentLotteryPrize,
+	MiAgentLotteryEntry,
 	MiAgentRedeemCode,
 	MiAgentPublishedVersion,
 	MiAgentCreditMigration,
@@ -317,6 +323,9 @@ export type AgentModelReportsRepository = Repository<MiAgentModelReport> & MiRep
 export type AgentKnowledgeSourcesRepository = Repository<MiAgentKnowledgeSource> & MiRepository<MiAgentKnowledgeSource>;
 export type AgentModelAnnouncementsRepository = Repository<MiAgentModelAnnouncement> & MiRepository<MiAgentModelAnnouncement>;
 export type AgentCheckinRecordsRepository = Repository<MiAgentCheckinRecord> & MiRepository<MiAgentCheckinRecord>;
+export type AgentLotteriesRepository = Repository<MiAgentLottery> & MiRepository<MiAgentLottery>;
+export type AgentLotteryPrizesRepository = Repository<MiAgentLotteryPrize> & MiRepository<MiAgentLotteryPrize>;
+export type AgentLotteryEntriesRepository = Repository<MiAgentLotteryEntry> & MiRepository<MiAgentLotteryEntry>;
 export type AgentRedeemCodesRepository = Repository<MiAgentRedeemCode> & MiRepository<MiAgentRedeemCode>;
 export type AgentSessionCompressionStickyRepository = Repository<MiAgentSessionCompressionSticky> & MiRepository<MiAgentSessionCompressionSticky>;
 export type AgentPublishedVersionsRepository = Repository<MiAgentPublishedVersion> & MiRepository<MiAgentPublishedVersion>;

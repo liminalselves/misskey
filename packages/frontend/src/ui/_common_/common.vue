@@ -121,6 +121,8 @@ import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
 import { isEmbeddedAppShell } from '@/utility/is-embedded-app-shell.js';
+import { mainRouter } from '@/router.js';
+import { lotteryApi } from '@/utility/agent-lottery.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
@@ -178,7 +180,27 @@ if ($i) {
 	// SPA 会话常驻跨过北京时间 0 点时自动再触发，无需刷新页面。
 	// 后台标签页的定时器可能被浏览器节流或随系统休眠暂停，因此在页面重新可见时兜底校验
 	let lastCheckinDate: string | null = null;
+	let lotteryPopupCheckedThisLoad = false;
 	const beijingDate = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+
+	function maybeShowLotteryPopup() {
+		if (lotteryPopupCheckedThisLoad) return;
+		lotteryPopupCheckedThisLoad = true;
+		lotteryApi.popup().then(res => {
+			if (!res?.lottery) return;
+			// 用户本就在该抽奖页时不重复弹引导窗
+			if (window.location.pathname === `/agents/lottery/${res.lottery.id}`) return;
+			const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/LotteryIntroPopup.vue')), {
+				lottery: res.lottery,
+				serverNow: res.serverNow,
+			}, {
+				participate: (lotteryId: string) => {
+					mainRouter.push(`/agents/lottery/${lotteryId}` as '/agents/lottery/:lotteryId');
+				},
+				closed: () => dispose(),
+			});
+		}).catch(() => {});
+	}
 
 	function runCheckin() {
 		misskeyApi('agents/checkin' as any, {}).then((res: any) => {
@@ -192,10 +214,19 @@ if ($i) {
 					roleMultiplier: res.roleMultiplier,
 					dayMultiplier: res.dayMultiplier,
 				}, {
-					closed: () => dispose(),
+					closed: () => {
+						dispose();
+						// 层级低于签到：先显示签到，签到关闭后再显示抽奖引导窗
+						maybeShowLotteryPopup();
+					},
 				});
+			} else {
+				maybeShowLotteryPopup();
 			}
-		}).catch(() => {}); // 失败时不记录日期，下次触发会自动重试
+		}).catch(() => {
+			// 失败时不记录日期，下次触发会自动重试；仍继续检查抽奖弹窗
+			maybeShowLotteryPopup();
+		});
 	}
 
 	function maybeCheckin() {

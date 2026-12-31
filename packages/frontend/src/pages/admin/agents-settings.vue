@@ -997,6 +997,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				@revokeToday="revokeTodayCheckin"
 			/>
 
+			<XLotteryPanel v-if="activeLeaf === 'lottery'"/>
+
 			<XCreditGrants v-if="activeLeaf === 'credits'"/>
 
 			<XCreditsPanel
@@ -1153,6 +1155,7 @@ import MkTabs from '@/components/MkTabs.vue';
 import XCheckinReports from './agents-checkin-reports.vue';
 import XModelReports from '@/components/agent-report/site/SiteModelReport.vue';
 import XCheckinPanel from './agents-settings-checkin.vue';
+import XLotteryPanel from './agents-settings-lottery.vue';
 import XCreditsPanel from './agents-settings-credits.vue';
 import XCreditGrants from './agents-settings-credit-grants.vue';
 import XMigrationPanel from './agents-settings-migration.vue';

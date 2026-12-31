@@ -105,6 +105,9 @@ import { MiAgentModelReport } from '@/models/AgentModelReport.js';
 import { MiAgentKnowledgeSource } from '@/models/AgentKnowledgeSource.js';
 import { MiAgentModelAnnouncement } from '@/models/AgentModelAnnouncement.js';
 import { MiAgentCheckinRecord } from '@/models/AgentCheckinRecord.js';
+import { MiAgentLottery } from '@/models/AgentLottery.js';
+import { MiAgentLotteryPrize } from '@/models/AgentLotteryPrize.js';
+import { MiAgentLotteryEntry } from '@/models/AgentLotteryEntry.js';
 import { MiAgentRedeemCode } from '@/models/AgentRedeemCode.js';
 import { MiAgentPublishedVersion } from '@/models/AgentPublishedVersion.js';
 import { MiAgentCreditMigration } from '@/models/AgentCreditMigration.js';
@@ -294,6 +297,9 @@ export const entities = [
 	MiAgentKnowledgeSource,
 	MiAgentModelAnnouncement,
 	MiAgentCheckinRecord,
+	MiAgentLottery,
+	MiAgentLotteryPrize,
+	MiAgentLotteryEntry,
 	MiAgentRedeemCode,
 	MiAgentPublishedVersion,
 	MiAgentCreditMigration,
